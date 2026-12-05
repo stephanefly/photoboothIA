@@ -1,4 +1,20 @@
-# Vérification du prototype 0.3.2
+# Vérification du prototype 0.3.3
+
+## Temps de traitement — 0.3.3
+
+Compteur Qt mis à jour toutes les 100 ms avec une horloge monotone. Il démarre
+quand la capture reçue lance son traitement et se fige à la réception du résultat,
+y compris en cas d’échec. La durée reste visible sous la photo et n’inclut pas
+le compte à rebours ni l’impression. Une reprise manuelle mesure une nouvelle
+tentative ; Recommencer réinitialise l’affichage. Même composant dans l’essai
+opérateur, avec remise à zéro lors de l’import d’une autre photo.
+
+Tests avec horloge contrôlée et tâches Qt réelles : actualisation en attente,
+figement, parcours classique et manga simulés, échec puis reprise mesurée
+séparément, retour accueil et test opérateur. Les boutons et la durée restent
+visibles à 900 × 650. Les valeurs de test ne constituent pas une mesure de
+latence réelle de la RX580 ou d’OpenAI. L’objectif invité est de 5 à 7 secondes,
+à évaluer lors des essais sur le PC.
 
 ## Détails Local et compatibilité DirectML — 0.3.2
 
@@ -276,7 +292,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**147 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**152 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 

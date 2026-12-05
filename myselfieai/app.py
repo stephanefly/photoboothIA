@@ -15,7 +15,7 @@ from .local_ai import local_ready
 from .instance import acquire_app_lock
 from .printing import PDF_PRINTER, print_image
 from .settings_ui import SettingsDialog
-from .widgets import ImageView, Job, STYLESHEET, button, label, panel, restyle, show_diagnostic
+from .widgets import ElapsedTimeLabel, ImageView, Job, STYLESHEET, button, label, panel, restyle, show_diagnostic
 from .workflow import create_session, finish_session, write_print_receipt
 from .windows_shortcuts import repair_update_shortcut
 
@@ -158,6 +158,8 @@ class BoothWindow(QMainWindow):
         content.addWidget(self.processing_title)
         self.processing_note = label("", "muted", True)
         content.addWidget(self.processing_note)
+        self.processing_clock = ElapsedTimeLabel()
+        content.addWidget(self.processing_clock)
         progress = QProgressBar()
         progress.setRange(0, 0)
         progress.setTextVisible(False)
@@ -170,6 +172,9 @@ class BoothWindow(QMainWindow):
         page = self.page("result")
         self.result_image = ImageView()
         page.addWidget(self.result_image, 1)
+        self.result_duration = label("", "muted", True)
+        self.result_duration.hide()
+        page.addWidget(self.result_duration)
         self.result_status = label("", "status", True)
         notice = QHBoxLayout()
         notice.addWidget(self.result_status, 1)
@@ -343,6 +348,9 @@ class BoothWindow(QMainWindow):
 
     def start_processing(self):
         self.return_timer.stop()
+        self.result_duration.clear()
+        self.result_duration.hide()
+        self.processing_clock.start()
         self.busy = True
         self.processing_title.setText("Transformation…" if self.manga else "Préparation…")
         simulated = self.manga and self.settings.ai_provider == "simulation"
@@ -375,6 +383,8 @@ class BoothWindow(QMainWindow):
         job.deleteLater()
 
     def on_processed(self, session):
+        self.result_duration.setText(self.processing_clock.stop())
+        self.result_duration.setVisible(self.processing_clock.elapsed is not None)
         self.session = session
         self.busy = False
         if self.quitting:
@@ -405,6 +415,7 @@ class BoothWindow(QMainWindow):
                 self.arm_return()
 
     def processing_failed(self, message):
+        self.processing_clock.stop()
         self.busy = False
         if self.quitting:
             return
@@ -469,6 +480,9 @@ class BoothWindow(QMainWindow):
     def go_home(self):
         if self.busy:
             return
+        self.processing_clock.reset()
+        self.result_duration.clear()
+        self.result_duration.hide()
         self.return_timer.stop()
         self.countdown_timer.stop()
         if self.camera_thread and self.camera_thread.isRunning():

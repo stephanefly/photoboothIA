@@ -111,8 +111,10 @@ def test_result_buttons_fit_on_compact_touch_screen(studio_app, tmp_path, failed
     try:
         window.resize(900, 650)
         window.show()
+        window.start_processing()
         window.on_processed(session)
         studio_app.processEvents()
+        assert_inside(window, window.result_duration)
         assert window.size() == QSize(900, 650)
         controls = [window.retry_ai, window.keep_photo] if failed else [window.print_button]
         for control in controls + [window.restart_button]:

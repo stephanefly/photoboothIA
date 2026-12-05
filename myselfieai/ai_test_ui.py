@@ -6,7 +6,7 @@ from PySide6.QtGui import QDesktopServices, QImage
 from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QMessageBox, QProgressBar, QVBoxLayout
 
 from .images import jpeg_bytes, open_photo
-from .widgets import ImageView, Job, button, label, pil_qimage, restyle, show_diagnostic
+from .widgets import ElapsedTimeLabel, ImageView, Job, button, label, pil_qimage, restyle, show_diagnostic
 from .workflow import create_session, finish_session
 
 
@@ -57,6 +57,8 @@ class AITestDialog(QDialog):
         self.progress.setMaximumHeight(12)
         self.progress.hide()
         layout.addWidget(self.progress)
+        self.processing_clock = ElapsedTimeLabel()
+        layout.addWidget(self.processing_clock)
         self.status = label("Sélectionnez une photo JPG ou PNG pour commencer.", "status", True)
         layout.addWidget(self.status)
         actions = QHBoxLayout()
@@ -89,6 +91,7 @@ class AITestDialog(QDialog):
             self.after.set_image(QImage())
             self.photo_path = str(path)
             self.session = None
+            self.processing_clock.reset()
             self.details_button.hide()
             restyle(self.status, "tone", "normal")
             self.generate_button.setEnabled(True)
@@ -100,6 +103,7 @@ class AITestDialog(QDialog):
     def transform(self):
         if self.job or not self.photo_path:
             return
+        self.processing_clock.start()
         settings = copy.deepcopy(self.settings)
         path = self.photo_path
         self.after.set_image(QImage())
@@ -122,6 +126,7 @@ class AITestDialog(QDialog):
         self.job.start()
 
     def on_result(self, session):
+        self.processing_clock.stop()
         self.session = session
         self.details_button.setVisible(bool(session.ai_error and session.ai_details))
         self.files_button.setEnabled(True)
@@ -133,6 +138,7 @@ class AITestDialog(QDialog):
         self.status.setText("Transformation enregistrée. Aucune impression lancée.\n" + str(session.directory))
 
     def on_failure(self, message):
+        self.processing_clock.stop()
         restyle(self.status, "tone", "error")
         self.status.setText("Test interrompu : " + message)
 

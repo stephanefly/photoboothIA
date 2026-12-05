@@ -48,6 +48,8 @@ def main():
     window.begin()
     app.processEvents()
     window.grab().save(str(examples / "apercu_choix.png"))
+    window.manga = True
+    window.start_processing()
     session = create_session(jpeg_bytes(demo_photo()), settings)
     finish_session(session, settings, manga=True)
     window.on_processed(session)

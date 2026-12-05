@@ -1,10 +1,51 @@
 """Quelques composants Qt, sans logique métier."""
 import logging
+from time import perf_counter
 
-from PySide6.QtCore import QRectF, Qt, QThread, Signal
+from PySide6.QtCore import QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabel,
                               QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+
+
+class ElapsedTimeLabel(QLabel):
+    """Temps réel de la tentative : démarre à zéro, puis reste figé au résultat."""
+    def __init__(self):
+        super().__init__()
+        self.setObjectName('muted')
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.started_at = None
+        self.elapsed = None
+        self.timer = QTimer(self)
+        self.timer.setInterval(100)
+        self.timer.timeout.connect(self.refresh)
+        self.hide()
+
+    def start(self):
+        self.started_at = perf_counter()
+        self.elapsed = 0.0
+        self.setText('Traitement : 0,0 s')
+        self.show()
+        self.timer.start()
+
+    def refresh(self):
+        if self.started_at is not None:
+            self.elapsed = max(0.0, perf_counter() - self.started_at)
+            seconds = f'{self.elapsed:.1f}'.replace('.', ',')
+            self.setText(f'Traitement : {seconds} s')
+
+    def stop(self):
+        self.refresh()
+        self.started_at = None
+        self.timer.stop()
+        return self.text()
+
+    def reset(self):
+        self.timer.stop()
+        self.started_at = None
+        self.elapsed = None
+        self.clear()
+        self.hide()
 
 
 class ImageView(QWidget):

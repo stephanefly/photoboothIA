@@ -3,6 +3,19 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
+## Compteur de traitement — version 0.3.3
+
+Un compteur tourne pendant la préparation de la photo, puis reste affiché sous
+le résultat : **Traitement : 6,4 s** (exemple). Il mesure le délai de réception
+de la capture au résultat du traitement : sauvegarde, chargement local ou appel
+API, transformation et composition. Le compte à rebours photo et l’impression
+se font en dehors de cette mesure. En cas d’échec, la durée de la tentative reste
+visible ; Réessayer repart de zéro. Recommencer réinitialise l’affichage.
+Le même compteur est disponible dans l’essai sur photo de l’opérateur.
+
+Ce temps réel permet de comparer les essais à l’objectif de 5 à 7 secondes ;
+les performances du moteur restent à mesurer sur la borne.
+
 ## Détails des erreurs locales — version 0.3.2
 
 En cas d’erreur Local, **Détails** ouvre une fenêtre défilante avec **Copier** et
