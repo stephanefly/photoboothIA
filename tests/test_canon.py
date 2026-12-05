@@ -1,6 +1,7 @@
 """Contrats EDSDK avec SDK de test : aucune DLL ni caméra physique."""
 import ctypes as C
 from io import BytesIO
+import json
 import threading
 from types import SimpleNamespace
 
@@ -263,8 +264,10 @@ def test_sdk_structures_and_dll_architecture(tmp_path):
         canon.check_dll_architecture(dll)
 
 
-def test_canon_guest_flow_reaches_pdf_with_sdk_double(qt_app, sdk, tmp_path):
-    window = BoothWindow(Settings(camera='canon', output_dir=str(tmp_path), countdown=1))
+@pytest.mark.parametrize("wired_flash", [False, True])
+def test_canon_guest_flow_reaches_pdf_with_sdk_double(qt_app, sdk, tmp_path, wired_flash):
+    window = BoothWindow(Settings(camera='canon', output_dir=str(tmp_path), countdown=1,
+                                  canon_wired_flash=wired_flash))
     try:
         window.show()
         window.begin()
@@ -320,35 +323,103 @@ def test_camera_panel_shows_only_selected_source_fields(qt_app):
         dialog.close()
 
 
-def test_operator_wired_flash_mode_tests_capture_without_opening_live_view(qt_app, sdk, tmp_path, monkeypatch):
+def test_operator_wired_flash_mode_tests_and_saves_capture_sequence(qt_app, sdk, tmp_path, monkeypatch):
     root = tmp_path / 'settings'
     photos = tmp_path / 'photos'
     monkeypatch.setattr('myselfieai.config.data_dir', lambda: root)
     original_call = sdk.call
-    live_view_writes = []
+    events = []
 
     def track_live_view(operation, *args):
         if operation == 'EdsSetPropertyData' and args[1] in {canon.EVF_MODE, canon.EVF_OUTPUT}:
-            live_view_writes.append(args[1])
+            value = C.cast(args[4], C.POINTER(canon.U32)).contents.value
+            events.append((args[1], value))
+        if operation == 'EdsSendCommand' and args[2] == canon.COMPLETELY:
+            assert sdk.properties[canon.EVF_MODE] == 0
+            assert not sdk.properties[canon.EVF_OUTPUT] & canon.EVF_PC
+            events.append('capture')
+        if operation == 'EdsDownloadComplete':
+            events.append('JPEG')
         return original_call(operation, *args)
 
     sdk.call = track_live_view
     dialog = SettingsDialog(Settings(camera='canon', output_dir=str(photos)))
     try:
-        assert dialog.canon_mode.currentData() is True
-        dialog.canon_mode.setCurrentIndex(dialog.canon_mode.findData(False))
+        assert dialog.canon_mode.currentData() == 'live'
+        dialog.canon_mode.setCurrentIndex(dialog.canon_mode.findData('wired'))
         assert 'Flash studio filaire' in dialog.canon_mode.currentText()
-        assert dialog.canon_test_button.text() == 'Tester la connexion Canon'
+        assert 'aperçu' in dialog.canon_test_button.text()
         dialog.canon_capture_button.click()
         wait_until(qt_app, lambda: not dialog.jobs)
         assert 'Photo enregistrée' in dialog.canon_status.text()
         assert len(list(photos.glob('*/original.jpg'))) == 1
-        assert not live_view_writes and sdk.closed
+        assert events == [
+            (canon.EVF_MODE, 1), (canon.EVF_OUTPUT, 3),
+            (canon.EVF_OUTPUT, 1), (canon.EVF_MODE, 0),
+            'capture', 'JPEG', (canon.EVF_MODE, 1), (canon.EVF_OUTPUT, 3),
+            (canon.EVF_OUTPUT, 1), (canon.EVF_MODE, 0),
+        ]
+        assert sdk.closed
         dialog.save()
         assert dialog.result() == dialog.DialogCode.Accepted
-        assert Settings.load(root).canon_live_view is False
+        saved = Settings.load(root)
+        assert saved.canon_live_view and saved.canon_wired_flash
     finally:
         dialog.close()
+
+
+def test_legacy_wired_flash_mode_migrates_but_new_no_preview_mode_stays_off(tmp_path):
+    (tmp_path / 'settings.json').write_text(json.dumps({'camera': 'canon', 'canon_live_view': False}),
+                                           encoding='utf-8')
+    migrated = Settings.load(tmp_path)
+    assert migrated.canon_wired_flash and migrated.canon_live_view
+    Settings(camera='canon', canon_live_view=False).save(tmp_path)
+    reloaded = Settings.load(tmp_path)
+    assert not reloaded.canon_live_view and not reloaded.canon_wired_flash
+
+
+def test_wired_flash_retries_busy_live_view_setting_before_one_shot(sdk, monkeypatch):
+    call = sdk.call
+    busy_attempts = []
+
+    def busy_once(operation, *args):
+        if operation == 'EdsSetPropertyData' and args[1] == canon.EVF_MODE:
+            value = C.cast(args[4], C.POINTER(canon.U32)).contents.value
+            if value == 0 and not busy_attempts:
+                busy_attempts.append(True)
+                raise canon.CanonError(operation, canon.DEVICE_BUSY)
+        return call(operation, *args)
+
+    monkeypatch.setattr(sdk, 'call', busy_once)
+    camera = canon.CanonCamera(Settings(canon_wired_flash=True))
+    try:
+        assert camera.read() is not None
+        assert camera.capture().size == (321, 215)
+        assert sdk.commands == [(canon.PRESS_SHUTTER, canon.COMPLETELY), (canon.PRESS_SHUTTER, 0)]
+        assert busy_attempts and sdk.properties[canon.EVF_MODE] == 1
+    finally:
+        camera.close()
+
+
+def test_wired_flash_does_not_trigger_if_live_view_stays_on(sdk, monkeypatch):
+    camera = canon.CanonCamera(Settings(canon_wired_flash=True))
+    write = camera._set_property
+    times = iter([0, 3])
+    monkeypatch.setattr(canon, 'monotonic', lambda: next(times, 4))
+
+    def refuse_evff_off(prop, value):
+        if (prop, value) != (canon.EVF_MODE, 0):
+            write(prop, value)
+
+    monkeypatch.setattr(camera, '_set_property', refuse_evff_off)
+    try:
+        with pytest.raises(RuntimeError, match='ne s’est pas arrêté'):
+            camera.capture()
+        assert not sdk.commands
+        assert sdk.properties[canon.EVF_OUTPUT] & canon.EVF_PC
+    finally:
+        monkeypatch.setattr(camera, '_set_property', write)
+        camera.close()
 
 
 def test_exposure_is_verified_and_restored_and_capture_can_skip_live_view_and_af(sdk):

@@ -113,6 +113,7 @@ class Settings:
     webcam_index: int = 0
     canon_sdk_dir: str = ""
     canon_live_view: bool = True
+    canon_wired_flash: bool = False
     canon_autofocus: bool = True
     canon_rotation: int = 0
     canon_exposure: dict = field(default_factory=dict)
@@ -223,6 +224,11 @@ class Settings:
         raw = json.loads(target.read_text(encoding="utf-8"))
         known = {f.name for f in fields(cls)}
         value = cls(**{k: v for k, v in raw.items() if k in known})
+        if (value.camera == "canon" and raw.get("canon_live_view") is False
+                and "canon_wired_flash" not in raw):
+            # L'ancien choix « Flash studio filaire » enregistrait uniquement la coupure de l'aperçu.
+            value.canon_live_view = True
+            value.canon_wired_flash = True
         value.openai_model = current_openai_model(value.openai_model)
         if not value.style_prompts:
             value.prompt = current_ai_prompt(value.prompt)

@@ -19,6 +19,7 @@ from .images import open_photo
 U32, I32, U64, REF = C.c_uint32, C.c_int32, C.c_uint64, C.c_void_p
 CALLBACK = getattr(C, 'WINFUNCTYPE', C.CFUNCTYPE)(U32, U32, REF, REF)
 SAVE_TO, EVF_OUTPUT, EVF_MODE = 0x0B, 0x500, 0x501
+EVF_PC, EVF_PC_SMALL = 0x02, 0x08
 OBJECT_ALL, REQUEST_TRANSFER = 0x200, 0x208
 PRESS_SHUTTER, COMPLETELY, SHUTTER_OFF = 4, 3, 0
 COMPLETELY_WITHOUT_AF = 0x00010003
@@ -46,6 +47,7 @@ FRACTIONS = {0x48: 4, 0x4B: 5, 0x4C: 6, 0x4D: 6, 0x50: 8, 0x53: 10, 0x54: 10, 0x
              0x80: 500, 0x83: 640, 0x84: 750, 0x85: 800, 0x88: 1000, 0x8B: 1250,
              0x8C: 1500, 0x8D: 1600, 0x90: 2000, 0x93: 2500, 0x94: 3000, 0x95: 3200, 0x98: 4000}
 NOT_READY = 0xA102
+DEVICE_BUSY = 0x81
 _sdk_lock = threading.Lock()
 
 
@@ -56,7 +58,7 @@ class CanonDisconnected(RuntimeError):
 class CanonError(RuntimeError):
     def __init__(self, operation, code):
         self.code = code
-        hints = {0x81: 'Boîtier occupé. Fermer EOS Utility et dslrBooth.',
+        hints = {DEVICE_BUSY: 'Boîtier occupé. Fermer EOS Utility et dslrBooth.',
                  0x8D01: 'Autofocus impossible. Vérifier lumière, objectif et mise au point.'}
         super().__init__(f'Canon {operation} : 0x{code:08X}. ' +
                          hints.get(code, 'Vérifier boîtier, mode photo et réglage JPEG.'))
@@ -203,6 +205,8 @@ class EdsSdk:
 
 
 class CanonCamera:
+    flash_settle_seconds = 0.2
+
     def __init__(self, settings, stop_event=None):
         self.stop_event = stop_event if stop_event is not None else threading.Event()
         self.sdk, self.camera = None, REF()
@@ -212,6 +216,7 @@ class CanonCamera:
         self.jpeg = None
         self.capturing = False
         self.live_view = settings.canon_live_view
+        self.wired_flash = settings.canon_wired_flash and self.live_view
         self.shutter_command = COMPLETELY if settings.canon_autofocus else COMPLETELY_WITHOUT_AF
         self.locked = _sdk_lock.acquire(blocking=False)
         if not self.locked:
@@ -243,7 +248,7 @@ class CanonCamera:
                 for prop in (EVF_MODE, EVF_OUTPUT):
                     self.original_properties[prop] = self._get_property(prop)
                 self._set_property(EVF_MODE, 1)
-                self._set_property(EVF_OUTPUT, self.original_properties[EVF_OUTPUT] | 2)
+                self._set_property(EVF_OUTPUT, self.original_properties[EVF_OUTPUT] | EVF_PC)
             self.last_frame = monotonic()
         except Exception:
             self.close()
@@ -355,13 +360,43 @@ class CanonCamera:
             self.sdk.release(ref)
         return 0
 
+    def pause_live_view(self):
+        deadline = monotonic() + 2
+        while not self.stop_event.is_set():
+            try:
+                self.sdk.call('EdsGetEvent')
+                output = self._get_property(EVF_OUTPUT)
+                pc_active = bool(output & (EVF_PC | EVF_PC_SMALL))
+                if pc_active:
+                    self._set_property(EVF_OUTPUT, output & ~(EVF_PC | EVF_PC_SMALL))
+                if self._get_property(EVF_MODE) != 0:
+                    self._set_property(EVF_MODE, 0)
+                elif not pc_active:
+                    # Laisser le boîtier terminer la bascule mécanique avant le déclenchement.
+                    if not self.stop_event.wait(self.flash_settle_seconds):
+                        return
+                    break
+            except CanonError as error:
+                if error.code != DEVICE_BUSY:
+                    raise
+            if monotonic() >= deadline:
+                raise RuntimeError('Le Live View Canon ne s’est pas arrêté à temps pour le flash filaire.')
+            self.stop_event.wait(0.02)
+        raise RuntimeError('Capture Canon annulée avant déclenchement.')
+
     def capture(self):
         if self.stop_event.is_set():
             raise RuntimeError('Capture Canon annulée avant déclenchement.')
         self.photo, self.jpeg, self.transfer_error = None, None, None
-        self.capturing = True
-        deadline = monotonic() + 30
+        preview_output = None
         try:
+            if self.wired_flash:
+                preview_output = self.original_properties[EVF_OUTPUT] | EVF_PC
+                self.pause_live_view()
+            if self.stop_event.is_set():
+                raise RuntimeError('Capture Canon annulée avant déclenchement.')
+            self.capturing = True
+            deadline = monotonic() + 30
             try:
                 self.sdk.call('EdsSendCommand', self.camera, PRESS_SHUTTER, self.shutter_command)
             except Exception:
@@ -385,6 +420,14 @@ class CanonCamera:
                 self.stop_event.wait(0.02)
         finally:
             self.capturing = False
+            if preview_output is not None and not self.stop_event.is_set():
+                try:
+                    self._set_property(EVF_MODE, 1)
+                    self._set_property(EVF_OUTPUT, preview_output)
+                    self.last_frame = monotonic()
+                except Exception:
+                    # Le JPEG déjà reçu reste disponible même si la reprise de l’aperçu échoue.
+                    logging.warning('Impossible de reprendre le Live View après la capture au flash.')
 
     def close(self):
         if self.sdk:

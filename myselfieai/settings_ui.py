@@ -46,10 +46,11 @@ class SettingsDialog(QDialog):
         self.photo = QLineEdit(settings.simulation_image)
         camera_form = self.tab("Caméra")
         camera_form.addRow("Source", self.camera)
-        self.canon_mode = self.combo([("Aperçu en direct (Live View)", True),
-                                     ("Flash studio filaire", False)],
-                                    settings.canon_live_view)
-        self.canon_mode.setToolTip("Le mode Flash studio filaire coupe l’aperçu en direct de l’application.")
+        canon_mode = "wired" if settings.canon_wired_flash else ("live" if settings.canon_live_view else "off")
+        self.canon_mode = self.combo([("Aperçu en direct (Live View)", "live"),
+                                     ("Flash studio filaire", "wired"),
+                                     ("Sans aperçu", "off")], canon_mode)
+        self.canon_mode.setToolTip("Pour le flash filaire, le Live View est coupé juste avant la photo.")
         camera_form.addRow("Mode Canon", self.canon_mode)
         self.canon_capture_button = button('Prendre et enregistrer une photo test', self.test_canon_capture, True)
         camera_form.addRow(self.canon_capture_button)
@@ -557,7 +558,7 @@ class SettingsDialog(QDialog):
         job.start()
 
     def update_canon_mode(self):
-        self.canon_test_button.setText('Tester le Canon — aperçu sans déclencher' if self.canon_mode.currentData()
+        self.canon_test_button.setText('Tester le Canon — aperçu sans déclencher' if self.canon_mode.currentData() != "off"
                                        else 'Tester la connexion Canon')
         self.canon_status.clear()
         self.canon_preview.set_image(QImage())
@@ -565,7 +566,9 @@ class SettingsDialog(QDialog):
 
     def read_canon_controls(self, value):
         value.canon_sdk_dir = self.canon_sdk.text().strip()
-        value.canon_live_view = self.canon_mode.currentData()
+        mode = self.canon_mode.currentData()
+        value.canon_live_view = mode != "off"
+        value.canon_wired_flash = mode == "wired"
         value.canon_autofocus = self.canon_autofocus.isChecked()
         value.canon_rotation = self.canon_rotation.currentData()
         value.canon_exposure = {name: control.currentData() for name, control in self.canon_exposure.items()
