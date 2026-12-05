@@ -1,4 +1,4 @@
-"""Conserver la photo entière et, si demandé, poser le cadre PNG par-dessus."""
+"""Composer le tirage et appliquer le cadre PNG choisi."""
 from hashlib import file_digest
 from io import BytesIO
 
@@ -64,10 +64,10 @@ def frame_placement(settings, fingerprint):
     if profile is not None:
         return profile
     zone = None if tuple(settings.photo_zone) == (0, 0, 100, 100) else settings.photo_zone
-    return {"zone": zone, "fill": False}
+    return {"zone": zone, "fill": True}
 
 
-def compose_in_frame(photo, overlay, zone, fill=False):
+def compose_in_frame(photo, overlay, zone, fill):
     size = overlay.size
     x, y, w, h = zone
     left, top = round(x * size[0] / 100), round(y * size[1] / 100)

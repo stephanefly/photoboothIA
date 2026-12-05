@@ -37,6 +37,7 @@ def test_draw_move_resize_and_restore_automatic(qt_app, tmp_path):
     editor.show()
     qt_app.processEvents()
     try:
+        assert editor.placement() == {"zone": None, "fill": True}
         editor.canvas.arm_drawing()
         drag(editor.canvas, (20, 20), (65, 65))
         assert editor.placement()["zone"] == pytest.approx([20, 20, 45, 45], abs=0.5)
@@ -44,8 +45,8 @@ def test_draw_move_resize_and_restore_automatic(qt_app, tmp_path):
         assert editor.placement()["zone"] == pytest.approx([20, 20, 55, 50], abs=0.5)
         drag(editor.canvas, (40, 40), (50, 45))
         assert editor.placement()["zone"] == pytest.approx([30, 25, 55, 50], abs=0.6)
-        editor.fill.setChecked(True)
-        assert editor.placement()["fill"]
+        editor.fill.setChecked(False)
+        assert editor.placement()["fill"] is False
         editor.restore_automatic()
         assert editor.placement()["zone"] is None
         assert editor.canvas.zone.getRect() == pytest.approx((10, 10, 80, 80))
@@ -107,6 +108,6 @@ def test_manual_zone_applies_after_import_and_matches_only_that_png(qt_app, tmp_
         loaded.template = str(other)
         fallback = compose(photo, loaded)
         assert fallback.getpixel((fallback.width // 5, fallback.height // 2)) == (0, 0, 255)
-        assert fallback.getpixel((fallback.width // 2, fallback.height // 4)) == (255, 255, 255)
+        assert fallback.getpixel((fallback.width // 2, fallback.height // 4)) == (0, 0, 255)
     finally:
         dialog.close()

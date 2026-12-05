@@ -135,6 +135,7 @@ class FrameEditor(QDialog):
         layout.addWidget(self.canvas, 1)
         options = QHBoxLayout()
         self.fill = QCheckBox("Remplir avec recadrage")
+        self.fill.setToolTip("Décoche cette option pour conserver la photo entière avec des marges si nécessaire.")
         self.fill.setChecked(saved["fill"])
         self.fill.toggled.connect(self.render)
         options.addWidget(self.fill)

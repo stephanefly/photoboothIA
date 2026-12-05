@@ -134,6 +134,7 @@ class Settings:
     # Zone photo en pourcentage de la page : x, y, largeur, hauteur.
     photo_zone: list = field(default_factory=lambda: [0, 0, 100, 100])
     frame_layouts: dict = field(default_factory=dict)
+    frame_layout_version: int = 1
     countdown: int = 3
     return_seconds: int = 45
     printer: str = "PDF (test)"
@@ -226,6 +227,11 @@ class Settings:
         if not value.style_prompts:
             value.prompt = current_ai_prompt(value.prompt)
         value.validate()
+        if raw.get("frame_layout_version", 0) == 0:
+            # Les anciens placements automatiques pouvaient enregistrer la valeur par défaut.
+            for placement in value.frame_layouts.values():
+                if placement["zone"] is None:
+                    placement["fill"] = True
         return value
 
     def output_path(self):
