@@ -26,7 +26,13 @@ def create_session(photo_bytes, settings):
     directory = settings.output_path() / name
     directory.mkdir(parents=True, exist_ok=False)
     original = directory / "original.jpg"
-    open_photo(photo_bytes).save(original, quality=98)
+    photo = open_photo(photo_bytes)
+    pending = directory / "original.tmp"
+    if photo_bytes.startswith(b"\xff\xd8"):
+        pending.write_bytes(photo_bytes)
+    else:
+        photo.save(pending, "JPEG", quality=98)
+    pending.replace(original)
     return Session(directory, original)
 
 

@@ -26,7 +26,7 @@ stub = ModuleType('engine')
 class Engine:
     stage = 'generate'
     device_name = 'AMD Radeon RX 580'
-    def transform(self, source, output, prompt):
+    def transform(self, source, output, prompt, *, resolution, steps):
         raise RuntimeError('Cannot set version_counter for inference tensor ' + prompt + ' ' + source + ' sk-private-example')
 stub.MangaEngine = Engine
 stub.download_model = lambda: None

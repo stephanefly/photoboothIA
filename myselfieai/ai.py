@@ -33,7 +33,7 @@ class OpenAIProvider:
     Documentation : https://developers.openai.com/api/reference/resources/images/methods/edit
     Multipart avec la photo source ; aucune génération texte seule ni réessai payant automatique.
     """
-    def __init__(self, key, model=DEFAULT_OPENAI_MODEL, quality="medium", opener=None):
+    def __init__(self, key, model=DEFAULT_OPENAI_MODEL, quality="medium", opener=None, *, size="auto"):
         key = key.strip()
         if not key:
             raise ValueError("Ajouter une clé API OpenAI dans les paramètres pour activer le manga.")
@@ -45,6 +45,7 @@ class OpenAIProvider:
             raise ValueError("Qualité OpenAI incorrecte.")
         model = current_openai_model(model)
         self.key, self.model, self.quality = key, model, quality
+        self.size = size
         self.opener = opener or request.urlopen
 
     def transform(self, photo, prompt):
@@ -53,7 +54,7 @@ class OpenAIProvider:
         fields = {
             "model": self.model, "prompt": prompt,
             "quality": self.quality, "n": "1", "output_format": "png",
-            "size": openai_output_size(photo, self.model),
+            "size": openai_output_size(photo, self.model) if self.size == "auto" else self.size,
         }
         boundary = "MySelfieAI_" + uuid4().hex
         parts = []
@@ -151,11 +152,11 @@ class GeminiProvider:
 def make_provider(settings, key=""):
     if settings.ai_provider == "local":
         from .local_ai import LocalMangaProvider
-        return LocalMangaProvider()
+        return LocalMangaProvider(resolution=settings.local_resolution, steps=settings.local_steps)
     if settings.ai_provider == "simulation":
         return SimulationProvider()
     if settings.ai_provider == "gemini":
         return GeminiProvider(key, settings.ai_model)
     if settings.ai_provider == "openai":
-        return OpenAIProvider(key, settings.openai_model, settings.openai_quality)
+        return OpenAIProvider(key, settings.openai_model, settings.openai_quality, size=settings.openai_size)
     raise ValueError("Connecteur IA inconnu.")

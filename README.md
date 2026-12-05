@@ -3,7 +3,13 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
-## Installation rapide — version 0.5.0
+## Préparation matérielle et version Windows
+
+Le guide [matériel](MATERIEL.md) détaille les réglages Canon, les formats DNP,
+le diagnostic Windows et le banc de validation. Le dossier construit contient
+un exécutable autonome et le script `windows/Creer_raccourci_EXE.cmd`.
+
+## Installation rapide
 
 Au premier lancement, l'assistant **Préparons votre photobooth** recherche le
 Canon USB, les DLL Canon déjà présentes et les files DS620 avec un format 4 × 6.

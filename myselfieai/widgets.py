@@ -191,7 +191,7 @@ QPushButton#chromeButton:hover { background: #1b293b; color: #ffffff; }
 QPushButton#quitButton:hover { background: #3a202b; border-color: #854455; color: #ffc2ca; }
 QPushButton#chromeButton:disabled { color: #53647b; border-color: #1d2b3c; }
 QPushButton#guestButton { font-size: 32px; border-radius: 24px; padding: 16px 24px; }
-QPushButton#guestButton[compact="true"] { font-size: 28px; }
+QPushButton#guestButton[compact="true"] { font-size: 20px; }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit { background: #0d1623; border: 1px solid #34465e; border-radius: 8px; padding: 9px 10px; color: #edf3fa; selection-background-color: #35695e; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus { border: 1px solid #74e2c2; }
 QLineEdit:disabled { color: #60718a; border-color: #253247; }

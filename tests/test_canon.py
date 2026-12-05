@@ -32,6 +32,7 @@ class FakeSdk:
     def __init__(self):
         self.dll = self
         self.properties = {canon.SAVE_TO: 1, canon.EVF_MODE: 0, canon.EVF_OUTPUT: 1}
+        self.properties[canon.EXPOSURE['iso']] = 0x48
         self.original = self.properties.copy()
         self.names = [b'Canon EOS 550D']
         self.released, self.commands, self.cancelled = [], [], []
@@ -57,6 +58,11 @@ class FakeSdk:
             put(args[4], canon.U32, self.properties[args[1]])
         elif name == 'EdsSetPropertyData':
             self.properties[args[1]] = C.cast(args[4], C.POINTER(canon.U32)).contents.value
+        elif name == 'EdsGetPropertyDesc':
+            desc = C.cast(args[2], C.POINTER(canon.PropertyDesc)).contents
+            if args[1] == canon.EXPOSURE['iso']:
+                desc.count = 2
+                desc.codes[:2] = [0x48, 0x50]
         elif name == 'EdsSetObjectEventHandler':
             self.handler = args[2]
         elif name == 'EdsCreateMemoryStream':
@@ -72,7 +78,7 @@ class FakeSdk:
             put(args[1], canon.REF, C.addressof(self.streams[number(args[0])]))
         elif name == 'EdsSendCommand':
             self.commands.append(args[1:])
-            if args[2] == canon.COMPLETELY and not self.no_transfer:
+            if args[2] in {canon.COMPLETELY, canon.COMPLETELY_WITHOUT_AF} and not self.no_transfer:
                 self.queue.extend([98, 99] if self.raw_first else [99])
         elif name == 'EdsGetEvent' and self.queue:
             ref = self.queue.pop(0)
@@ -299,3 +305,61 @@ def test_camera_panel_shows_only_selected_source_fields(qt_app):
         assert dialog.webcam.isVisible() and not dialog.canon_sdk_row.isVisible()
     finally:
         dialog.close()
+
+
+def test_exposure_is_verified_and_restored_and_capture_can_skip_live_view_and_af(sdk):
+    settings = Settings(canon_exposure={'iso': 0x50}, canon_live_view=False, canon_autofocus=False)
+    camera = canon.CanonCamera(settings)
+    try:
+        assert camera.read() is None
+        assert sdk.properties[canon.EXPOSURE['iso']] == 0x50 and sdk.properties[canon.EVF_MODE] == 0
+        assert camera.capture().size == (321, 215)
+        assert camera.jpeg == jpeg((321, 215))
+        assert sdk.commands[0] == (canon.PRESS_SHUTTER, canon.COMPLETELY_WITHOUT_AF)
+    finally:
+        camera.close()
+    assert sdk.properties == sdk.original
+    with pytest.raises(RuntimeError, match='indisponible'):
+        canon.CanonCamera(Settings(canon_exposure={'iso': 0x58}))
+    assert not canon._sdk_lock.locked()
+
+
+def test_reconnect_after_interrupted_capture_does_not_trigger_automatically(qt_app, monkeypatch):
+    from myselfieai import camera
+    attempts, commands, ready, notifications = [], [], [], []
+
+    class Source:
+        def __init__(self, settings, stop):
+            attempts.append(self)
+            self.closed = False
+
+        def read(self):
+            return Image.new('RGB', (32, 24))
+
+        def capture(self):
+            commands.append(self)
+            if self is attempts[0]:
+                raise canon.CanonDisconnected('USB')
+            return self.read()
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(camera, 'CanonCamera', Source)
+    thread = camera.CameraThread(Settings(camera='canon'))
+    thread.reconnect_interval = 0.02
+    thread.ready.connect(lambda: ready.append(True))
+    thread.reconnecting.connect(notifications.append)
+    try:
+        thread.start()
+        wait_until(qt_app, lambda: len(ready) == 1)
+        thread.shutter.set()
+        wait_until(qt_app, lambda: len(ready) == 2)
+        assert len(attempts) == 2 and commands == [attempts[0]] and attempts[0].closed
+        assert notifications and 'Capture interrompue' in notifications[0]
+        thread.shutter.set()
+        wait_until(qt_app, lambda: not thread.isRunning())
+        assert commands == attempts
+    finally:
+        thread.stop()
+        assert thread.wait(2000)

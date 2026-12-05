@@ -92,6 +92,21 @@ def test_detection_uses_windows_presence_and_preserves_duplicate_models(monkeypa
     assert names == ['EOS 550D', 'EOS 550D'] and not warning and len(seen) == 1
 
 
+def test_usb_uses_pnputil_when_windows_cim_is_unavailable(monkeypatch):
+    monkeypatch.setattr(setup.sys, 'platform', 'win32')
+    replies = iter([
+        SimpleNamespace(returncode=1, stdout=''),
+        SimpleNamespace(returncode=0, stdout=(
+            'Identifiant : USB\\VID_04A9&PID_1234\\1\nDescription : Canon EOS 550D\n\n'
+            'Identifiant : USB\\VID_04A9&PID_9999\\2\nDescription : Canon PIXMA\n\n'
+            'Identifiant : USB\\VID_0000&PID_0002\\3\nDescription : Périphérique inconnu\n'
+        )),
+    ])
+    monkeypatch.setattr(setup.subprocess, 'run', lambda *args, **kwargs: next(replies))
+    names, note = setup.canon_usb_devices()
+    assert names == ['Canon EOS 550D'] and 'PnPUtil' in note
+
+
 def test_discovery_checks_driver_paper_and_local_needs_no_key(qt_app, locations, monkeypatch):
     monkeypatch.setattr(setup, 'find_sdk', lambda settings: 'SDK/Dll')
     monkeypatch.setattr(setup, 'canon_usb_devices', lambda: (['Canon 550D'], ''))

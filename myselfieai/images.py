@@ -32,7 +32,8 @@ def compose(photo, settings, preview=False):
             result.thumbnail((1000, 1000))
         return result
     # 300 dpi, formats physiques 100 × 150 mm (dimensions arrondies en pixels).
-    size = (1772, 1181) if settings.orientation == "paysage" else (1181, 1772)
+    short = 1181 if settings.paper_format == "photo" else 591
+    size = (1772, short) if settings.orientation == "paysage" else (short, 1772)
     if preview:
         size = tuple(round(n / 2) for n in size)
     page = Image.new("RGBA", size, "white")
@@ -46,7 +47,7 @@ def compose(photo, settings, preview=False):
         with Image.open(settings.template) as frame:
             # Ne jamais déformer un cadre dont les proportions sont incorrectes.
             if abs(frame.width / frame.height / (size[0] / size[1]) - 1) > 0.03:
-                raise ValueError("Le cadre doit avoir le même format 2:3 ou 3:2 que la page choisie.")
+                raise ValueError("Le cadre PNG doit avoir le même format et la même orientation que la page.")
             page.alpha_composite(frame.convert("RGBA").resize(size, Image.Resampling.LANCZOS))
     return page.convert("RGB")
 

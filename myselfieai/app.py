@@ -2,6 +2,7 @@ import argparse
 import copy
 import logging
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 import sys
 
 from PySide6.QtCore import QEvent, QTimer, Qt
@@ -187,9 +188,11 @@ class BoothWindow(QMainWindow):
         controls = QWidget()
         controls.setMinimumWidth(816)
         controls.setMaximumWidth(1080)
-        actions = QHBoxLayout(controls)
+        actions = self.result_actions = QGridLayout(controls)
         actions.setContentsMargins(0, 0, 0, 0)
         actions.setSpacing(18)
+        actions.setColumnStretch(0, 1)
+        actions.setColumnStretch(1, 1)
         self.retry_ai = button("Réessayer l’IA", lambda: self.process_existing(False))
         self.keep_photo = button("Garder l’original", lambda: self.process_existing(True), True)
         self.print_button = button("Imprimer", self.submit_print)
@@ -198,7 +201,10 @@ class BoothWindow(QMainWindow):
             control.setObjectName("guestButton")
             control.setProperty("compact", True)
             control.setMinimumSize(260, 100)
-            actions.addWidget(control, 1)
+        actions.addWidget(self.print_button, 0, 0)
+        actions.addWidget(self.retry_ai, 0, 0)
+        actions.addWidget(self.keep_photo, 0, 1)
+        actions.addWidget(self.restart_button, 0, 1)
         for control in (self.retry_ai, self.keep_photo):
             control.hide()
         page.addWidget(controls, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -268,12 +274,17 @@ class BoothWindow(QMainWindow):
         self.manga = manga
         self.session_prompt = self.settings.available_styles().get(style, self.settings.prompt)
         self.shutter_button.setEnabled(False)
+        self.shutter_button.setToolTip("")
+        self.live.placeholder = ("Aperçu désactivé" if self.settings.camera == "canon"
+                                 and not self.settings.canon_live_view else "Ouverture de la caméra…")
         self.live.set_image(QImage())
         self.count_label.hide()
         self.show_page("capture")
         thread = CameraThread(copy.deepcopy(self.settings), self)
         self.camera_thread = thread
         thread.preview.connect(self.on_preview)
+        thread.ready.connect(self.camera_ready)
+        thread.reconnecting.connect(self.camera_reconnecting)
         thread.captured.connect(self.on_captured)
         thread.failed.connect(self.camera_failed)
         thread.finished.connect(lambda: self.camera_finished(thread))
@@ -282,8 +293,24 @@ class BoothWindow(QMainWindow):
     def on_preview(self, image):
         if self.page_name == "capture":
             self.live.set_image(image)
-            if not self.busy:
-                self.shutter_button.setEnabled(True)
+
+    def camera_ready(self):
+        if self.page_name == "capture" and not self.busy:
+            self.count_label.hide()
+            self.shutter_button.setEnabled(True)
+
+    def camera_reconnecting(self, message):
+        if self.quitting or self.page_name != "capture":
+            return
+        self.countdown_timer.stop()
+        self.busy = False
+        self.shutter_button.setEnabled(False)
+        self.live.set_image(QImage())
+        self.count_label.setText("Reconnexion Canon…")
+        restyle(self.count_label, "counting", False)
+        self.count_label.show()
+        self.shutter_button.setToolTip(message)
+        self.show_page("capture")
 
     def camera_finished(self, thread):
         if self.camera_thread is thread:
@@ -396,6 +423,11 @@ class BoothWindow(QMainWindow):
         self.retry_ai.setVisible(failed)
         self.keep_photo.setVisible(failed)
         self.print_button.setVisible(not failed)
+        self.result_actions.removeWidget(self.restart_button)
+        if failed:
+            self.result_actions.addWidget(self.restart_button, 1, 0, 1, 2)
+        else:
+            self.result_actions.addWidget(self.restart_button, 0, 1)
         self.print_button.setEnabled(not failed)
         self.print_button.setText("PDF de test" if self.settings.printer == PDF_PRINTER else "Imprimer")
         self.result_image.set_image(session.original if failed else session.final)
@@ -571,10 +603,22 @@ def main():
     parser = argparse.ArgumentParser(description="MySelfieAI — photobooth Windows")
     parser.add_argument("--windowed", action="store_true", help="Démarrer en fenêtre (F11 bascule le plein écran)")
     parser.add_argument('--setup', action='store_true', help='Ouvrir la préparation du matériel')
+    parser.add_argument('--diagnostic', type=Path, help='Écrire un diagnostic matériel JSON et quitter')
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
     app.setApplicationName("MySelfieAI")
     app.setStyleSheet(STYLESHEET)
+    if args.diagnostic:
+        import json
+        import platform
+        from .hardware_setup import discover
+        from .printing import printer_names
+        settings = Settings.load()
+        report = discover(settings)
+        report.update(system=platform.platform(), python=platform.python_version(),
+                      architecture=platform.machine(), queues=printer_names())
+        args.diagnostic.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+        return
     try:
         app_lock = acquire_app_lock()
     except RuntimeError as exc:

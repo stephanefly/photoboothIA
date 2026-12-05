@@ -84,6 +84,10 @@ def local_ready():
 
 
 class LocalMangaProvider:
+    def __init__(self, *, resolution=512, steps=20):
+        self.resolution = resolution
+        self.steps = steps
+
     def transform(self, photo, prompt):
         try:
             return self._transform(photo, prompt)
@@ -106,7 +110,8 @@ class LocalMangaProvider:
             photo.save(source, format="PNG")
             payload = folder / "request.json"
             payload.write_text(json.dumps({"source": str(source), "output": str(output),
-                                           "response": str(response), "prompt": prompt},
+                                           "response": str(response), "prompt": prompt,
+                                           "resolution": self.resolution, "steps": self.steps},
                                           ensure_ascii=False), encoding="utf-8")
             environment = os.environ.copy()
             environment.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",

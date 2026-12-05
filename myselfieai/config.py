@@ -39,6 +39,13 @@ def current_ai_prompt(prompt):
     return DEFAULT_PROMPT if prompt == LEGACY_PROMPT else prompt
 
 
+RETRO_PROMPT = (
+    "Transforme la photo en un portrait de studio inspiré des années 80, avec un éclairage "
+    "néon rose et bleu et un grain argentique léger. Conserve les visages reconnaissables, "
+    "le nombre de personnes, leurs poses et la composition. Aucun texte ni logo."
+)
+
+
 def data_dir():
     root = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share"))
     return root / "MySelfieAI"
@@ -105,17 +112,24 @@ class Settings:
     camera: str = "simulation"
     webcam_index: int = 0
     canon_sdk_dir: str = ""
+    canon_live_view: bool = True
+    canon_autofocus: bool = True
+    canon_exposure: dict = field(default_factory=dict)
     setup_completed: bool = False
     simulation_image: str = ""
     ai_provider: str = "simulation"
     ai_model: str = "gemini-2.5-flash-image"
     openai_model: str = DEFAULT_OPENAI_MODEL
     openai_quality: str = "medium"
+    openai_size: str = "auto"
+    local_resolution: int = 512
+    local_steps: int = 20
     prompt: str = DEFAULT_PROMPT
     style_prompts: dict = field(default_factory=dict)
     mode: str = "choix"
     template: str = ""
     orientation: str = "paysage"
+    paper_format: str = "photo"
     # Zone photo en pourcentage de la page : x, y, largeur, hauteur.
     photo_zone: list = field(default_factory=lambda: [0, 0, 100, 100])
     countdown: int = 3
@@ -139,8 +153,19 @@ class Settings:
             raise ValueError("Fournisseur IA inconnu.")
         if self.openai_quality not in {"low", "medium", "high"}:
             raise ValueError("Qualité OpenAI incorrecte.")
+        if self.openai_size not in {"auto", "1024x1024", "1536x1024", "1024x1536"}:
+            raise ValueError("Résolution OpenAI incorrecte.")
+        if (type(self.local_resolution) is not int or self.local_resolution not in {256, 384, 512}
+                or type(self.local_steps) is not int or not 8 <= self.local_steps <= 32):
+            raise ValueError("Résolution ou nombre de pas du moteur local incorrect.")
         if self.orientation not in {"paysage", "portrait"}:
             raise ValueError("Orientation incorrecte.")
+        if self.paper_format not in {"photo", "strip", "strip_cut"}:
+            raise ValueError("Format papier inconnu.")
+        if (not isinstance(self.canon_exposure, dict) or
+                any(name not in {"iso", "aperture", "speed"} or type(code) is not int
+                    or not 0 <= code <= 0xFFFFFFFF for name, code in self.canon_exposure.items())):
+            raise ValueError("Réglages d’exposition Canon invalides.")
         if self.mode not in {"choix", "classique", "manga"}:
             raise ValueError("Mode incorrect.")
         if not 0 <= self.webcam_index <= 20:
@@ -185,7 +210,7 @@ class Settings:
         root = Path(root or data_dir())
         target = root / "settings.json"
         if not target.exists():
-            return cls()
+            return cls(style_prompts={"Manga": DEFAULT_PROMPT, "Années 80": RETRO_PROMPT})
         raw = json.loads(target.read_text(encoding="utf-8"))
         known = {f.name for f in fields(cls)}
         value = cls(**{k: v for k, v in raw.items() if k in known})

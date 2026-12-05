@@ -1,9 +1,8 @@
 # Canon EOS 550D et DNP DS620 — préparation Windows 11
 
-Le logiciel contient un connecteur Canon EDSDK et un profil DS620. Les pilotes
-Windows et les DLL propriétaires doivent être obtenus séparément auprès des
-fabricants, puis installés sur le PC de la borne. Aucun matériel physique ni
-DLL Canon n'a été testé dans l'environnement de développement Linux.
+Le logiciel utilise Canon EDSDK pour la capture et le pilote Windows DNP
+pour l'impression. Obtenir les pilotes et les DLL officielles auprès des
+fabricants, puis les installer sur le PC de la borne.
 
 `windows/Aide_materiel.cmd` ouvre les deux sites officiels et le dossier local
 proposé pour le SDK ; ce lanceur n'installe aucun pilote et n'accepte aucune licence.
@@ -60,23 +59,27 @@ la liaison USB. Les étapes manuelles ci-dessous restent disponibles si nécessa
 3. Relier le 550D en USB, l'allumer et fermer **EOS Utility, dslrBooth** et les
    autres logiciels qui réservent l'appareil. Une seule caméra 550D connectée
    pour ce prototype. Prévoir une alimentation stable pour une prestation.
-4. Sur le boîtier : mode **photo**, par exemple M ou P, qualité **JPEG**.
-   Le prototype ne décode pas les RAW et n'utilise pas la bibliothèque RAW
-   Canon. Régler exposition, ISO et objectif sur le boîtier. La commande de
-   déclenchement respecte le réglage AF/MF ; vérifier autofocus et éclairage.
+4. Sur le boîtier, choisir le mode **photo**, par exemple M ou P, et la qualité
+   **JPEG**. Régler l'objectif sur AF pour autoriser l'autofocus. Le test de
+   connexion renseigne les valeurs ISO, ouverture et vitesse proposées par le
+   boîtier dans son mode actuel. Le choix **Réglage du boîtier** garde la valeur
+   du boîtier. Les valeurs choisies dans l'application sont appliquées pendant
+   la session puis restaurées à la fermeture si la liaison répond encore.
 5. Ouvrir **Paramètres → Caméra** : source **Canon EOS 550D — EDSDK**, sélectionner
    le dossier qui contient `EDSDK.dll`, puis **Tester le Canon — aperçu sans
    déclencher**. Ce test ouvre une session et le live view, puis les referme ;
-   il ne prend pas de photo et ne déclenche pas le flash.
+   il ne prend pas de photo et ne déclenche pas le flash. Live View est facultatif.
+   **Prendre et enregistrer une photo test** déclenche réellement, avec la
+   possibilité d'activer le flash, et enregistre le JPEG dans un dossier de
+   session sans traitement IA ni impression.
 6. Enregistrer et tester **Commencer → Classique → Prendre la photo**, d'abord
    vers **PDF (test)**. Vérifier la netteté, l'orientation et la résolution de
-   `original.jpg`. La capture télécharge le JPEG du boîtier ; le live view n'est
-   pas utilisé comme photo finale. La sauvegarde JPEG existante peut réencoder
-   cette image ; il ne s'agit pas d'une archive RAW ni d'une copie binaire du JPEG.
+   `original.jpg`. Le fichier contient les octets du JPEG téléchargé du boîtier.
 7. Tester le flash réel, les reconnexions, le redémarrage du logiciel et le
    comportement en veille. Le logiciel restaure SaveTo et les propriétés du
-   live view à la fermeture si le boîtier répond encore. Aucune suppression de
-   fichier sur la carte mémoire n'est effectuée par le connecteur.
+   live view à la fermeture si le boîtier répond encore. En capture invité,
+   une déconnexion signalée par le SDK déclenche une recherche pendant une minute.
+   Il faut appuyer de nouveau après une capture interrompue.
 
 ### Dépannage Canon
 
@@ -116,11 +119,11 @@ Sources Canon consultées le 5 décembre 2026 :
    Choisir **4 × 6 pouces / 10 × 15 cm** dans les préférences Windows du pilote.
    Ne pas sélectionner un mode bande, multi-coupe ou panoramique pour ce test.
 3. Dans **Paramètres → Impression**, cliquer **Actualiser les imprimantes**,
-   sélectionner la file DNP, puis profil **DNP DS620 — 4 × 6**. Le mode
+   sélectionner la file DNP, puis profil **DNP DS620**. Le mode
    **Automatique** reconnaît aussi DS620 dans le nom/la description exposés par Qt.
-4. **Vérifier le pilote et le papier** montre les informations disponibles et
-   le format reconnu, sans imprimer. Ce diagnostic ne vérifie pas physiquement
-   le ruban, le papier ni la connexion USB.
+4. **Vérifier le pilote et le papier** montre le format reconnu, le nombre de
+   travaux et les alertes transmises par Windows. Pour lire le consommable,
+   utiliser un outil DNP compatible, tel que Hot Folder Print.
 5. Régler orientation, **1 copie**, impression automatique désactivée. Le moteur
    sélectionne le 4 × 6 déclaré par le pilote (généralement 101,6 × 152,4 mm),
    demande 300 dpi et place l'image entière dans la zone imprimable. Le profil
@@ -135,10 +138,25 @@ dans les préférences du pilote. Un travail accepté par Windows ne prouve pas
 la sortie papier. Après une panne, vérifier la file avant de réimprimer ;
 la composition est conservée et aucun renvoi automatique n'est déclenché.
 
+### Bandes 5 × 15 cm
+
+- Choisir **Bande 5 × 15 cm** si le pilote déclare le format natif 2 × 6 pouces.
+- Si le pilote propose la coupe dans ses options avancées, réserver une file
+  Windows à cet usage. Régler son papier sur 4 × 6 pouces et activer **2inch cut**.
+  Sélectionner cette file avec **Bandes DNP 5 × 15 cm · file avec coupe 2 pouces**.
+  Le pilote découpe la feuille et l'application y place deux bandes. Un nombre
+  impair de copies laisse la dernière demi-feuille vierge. Utiliser une file
+  avec coupe désactivée pour les photos 10 × 15.
+- Valider d'abord en PDF, puis vérifier sur une feuille le sens de coupe, le
+  cadrage et le nombre de bandes. Utiliser un PNG du même ratio que la bande
+  dans l'orientation choisie.
+
 Sources DNP :
 
 - Pilote Windows 11 : https://dnpphoto.eu/downloads/
 - Modèle, USB, médias 4 × 6 et systèmes : https://dnpphoto.eu/fr/produit/imprimantes-a-sublimation-thermique/ds620/
+- Coupe 2 pouces : https://dnp-newprod-wp-content.cellar-c2.services.clever-cloud.com/uploads/2025/08/DP-DS620_PrinterDriverInstruction_For7810_V1.0.5.2_1_English.pdf#page=20
+- Consommable : https://dnpphoto.eu/product/software-solutions/hot-folder-print/
 
 ## Source et EXE
 
@@ -147,10 +165,22 @@ Pour un EXE, conserver le SDK dans le dossier utilisateur local choisi ou dans
 un dossier externe dont le chemin est renseigné dans Caméra. Les DLL ne sont
 pas incorporées automatiquement par PyInstaller. Le lanceur d'aide et ce guide
 sont copiés à côté de l'application par le script de construction, ainsi que
-`windows/Configurer.cmd` qui ouvre l'EXE avec `--setup`. Le moteur local et son
-installateur restent externes dans le dossier distribué. Aucun EXE construit
-pour cette version n'a été testé ici.
+`windows/Configurer.cmd` qui ouvre l'EXE avec `--setup`. Depuis le dossier
+extrait, lancer `windows/Creer_raccourci_EXE.cmd` pour créer **MySelfieAI (EXE)**
+sur le bureau. Le moteur local et son installateur restent externes.
+
+Pour enregistrer un inventaire de diagnostic de la borne, utiliser
+`MySelfieAI.exe --diagnostic diagnostic.json` depuis un dossier accessible en
+écriture. Voir aussi `%LOCALAPPDATA%\MySelfieAI\myselfieai.log`.
 
 Les DLL, installateurs, dossiers `canon_sdk/` et `drivers/`, poids et environnements
 Python sont exclus des archives source. Aucun pilote/DLL propriétaire n'est
 publié dans le dépôt. La simulation et le PDF restent disponibles sans matériel.
+
+## Banc de validation
+
+Depuis la racine du dépôt, lancer
+`python -m tools.validate_booth artifacts/validation-100` dans le Python du
+projet pour effectuer 100 captures simulées et vérifier les PDF. Pour une
+endurance de huit heures, ajouter `--hours 8 --interval 60` et choisir un nouveau
+dossier. Le banc vérifie l'intégrité de chaque JPEG et la relecture des réglages.
