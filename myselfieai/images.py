@@ -1,6 +1,6 @@
 """Conserver la photo entière et, si demandé, poser le cadre PNG par-dessus."""
+from hashlib import file_digest
 from io import BytesIO
-from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -42,14 +42,12 @@ def frame_photo_zone(frame):
             100 * width / frame.width, 100 * height / frame.height)
 
 
-def compose(photo, settings, preview=False):
-    settings.validate()
-    if not settings.template:
-        # Le fichier sans cadre garde exactement les dimensions de la photo.
-        result = photo.convert("RGB").copy()
-        if preview:
-            result.thumbnail((1000, 1000))
-        return result
+def frame_fingerprint(path):
+    with open(path, "rb") as png:
+        return file_digest(png, "sha256").hexdigest()
+
+
+def load_print_frame(settings, preview=False):
     # 300 dpi, formats physiques 100 × 150 mm (dimensions arrondies en pixels).
     short = 1181 if settings.paper_format == "photo" else 591
     size = (1772, short) if settings.orientation == "paysage" else (short, 1772)
@@ -58,18 +56,45 @@ def compose(photo, settings, preview=False):
     frame = validate_template(settings.template)
     if abs(frame.width / frame.height / (size[0] / size[1]) - 1) > 0.03:
         raise ValueError("Le cadre PNG doit avoir le même format et la même orientation que la page.")
-    zone = tuple(settings.photo_zone)
-    if zone == (0, 0, 100, 100):
-        zone = frame_photo_zone(frame)
+    return frame, size
+
+
+def frame_placement(settings, fingerprint):
+    profile = settings.frame_layouts.get(fingerprint)
+    if profile is not None:
+        return profile
+    zone = None if tuple(settings.photo_zone) == (0, 0, 100, 100) else settings.photo_zone
+    return {"zone": zone, "fill": False}
+
+
+def compose_in_frame(photo, overlay, zone, fill=False):
+    size = overlay.size
     x, y, w, h = zone
     left, top = round(x * size[0] / 100), round(y * size[1] / 100)
     right, bottom = round((x + w) * size[0] / 100), round((y + h) * size[1] / 100)
     width, height = max(1, right - left), max(1, bottom - top)
     page = Image.new("RGBA", size, "white")
-    fitted = fit_without_crop(photo, (width, height))
+    if fill:
+        fitted = ImageOps.fit(photo.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS)
+    else:
+        fitted = fit_without_crop(photo, (width, height))
     page.paste(fitted, (left, top))
-    page.alpha_composite(frame.resize(size, Image.Resampling.LANCZOS))
+    page.alpha_composite(overlay)
     return page.convert("RGB")
+
+
+def compose(photo, settings, preview=False):
+    settings.validate()
+    if not settings.template:
+        result = photo.convert("RGB").copy()
+        if preview:
+            result.thumbnail((1000, 1000))
+        return result
+    frame, size = load_print_frame(settings, preview=preview)
+    fingerprint = frame_fingerprint(settings.template) if settings.frame_layouts else None
+    placement = frame_placement(settings, fingerprint)
+    zone = placement["zone"] or frame_photo_zone(frame)
+    return compose_in_frame(photo, frame.resize(size, Image.Resampling.LANCZOS), zone, placement["fill"])
 
 
 def demo_photo():

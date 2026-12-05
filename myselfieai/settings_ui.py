@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFil
 from .config import RETRO_PROMPT, data_dir, get_api_key, save_api_key
 from .images import compose, demo_photo, open_photo, rotate_photo
 from .ai_test_ui import AITestDialog
+from .frame_editor import FrameEditor
 from .local_ai import local_ready
 from .printing import DNP_DRIVER_URL, print_image, printer_diagnostic, printer_names
 from .canon import CanonCamera, EXPOSURE, exposure_label
@@ -182,9 +183,13 @@ class SettingsDialog(QDialog):
         self.test_status = label("", "muted")
         output_form.addRow(self.test_status)
         output_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
-        output_form.addRow(label("Facultatif · PNG transparent ajouté après l’IA. Photo entière, sans recadrage.", "muted"))
+        output_form.addRow(label("Facultatif · Le cadre PNG est ajouté après l’IA.", "muted"))
         output_form.addRow("Format", self.paper_format)
         output_form.addRow("Orientation", self.orientation)
+        edit_zone = button("Régler la zone photo…", self.edit_frame, True)
+        edit_zone.setEnabled(bool(self.template.text().strip()))
+        self.template.textChanged.connect(lambda text: edit_zone.setEnabled(bool(text.strip())))
+        output_form.addRow(edit_zone)
         output_form.addRow(button("Aperçu", self.update_preview, True))
         output_form.addRow(self.preview)
         # Onglets fixes en premier, puis un onglet par prompt utilisateur.
@@ -397,6 +402,17 @@ class SettingsDialog(QDialog):
             self.preview.set_image(pil_qimage(self.preview_image(self.collect())))
         except Exception as exc:
             QMessageBox.warning(self, "Composition", str(exc))
+
+    def edit_frame(self):
+        try:
+            editor = FrameEditor(self.collect(), self)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Placement de la photo", str(exc))
+            return
+        if editor.exec() == QDialog.DialogCode.Accepted:
+            self.value.frame_layouts[editor.fingerprint] = editor.placement()
+            self.update_preview()
+        editor.deleteLater()
 
     def save(self):
         if self.jobs:

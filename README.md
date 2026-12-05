@@ -365,6 +365,12 @@ dans cette ouverture. Si la scène est couchée dès l’aperçu Canon, sélecti
 **Paramètres → Caméra → Rotation du Canon**. La rotation s’applique à l’aperçu et au
 résultat. Le JPEG original reste disponible dans le dossier de session.
 
+Dans **Paramètres → Impression → Régler la zone photo**, tracer le rectangle dans
+l’aperçu. Glisser le rectangle pour le déplacer et tirer un coin pour le redimensionner.
+Essayer le placement avec une photo locale. **Remplir avec recadrage** remplit le
+rectangle lorsque les proportions diffèrent. Cliquer sur **Appliquer**, puis
+**Enregistrer**. Le placement est retrouvé quand le même PNG est sélectionné à nouveau.
+
 - Créer le cadre dans Canva, Photoshop ou un autre outil et l’exporter en **PNG transparent**.
 - Format paysage **3:2**, idéalement 1772 × 1181 pixels ; portrait **2:3**,
   idéalement 1181 × 1772 pixels (100 × 150 mm à 300 dpi).

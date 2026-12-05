@@ -67,6 +67,12 @@ class ImageView(QWidget):
             self.image = self.image.transformed(QTransform().rotate(rotation))
         self.update()
 
+    def image_rect(self):
+        area = self.rect().adjusted(12, 12, -12, -12)
+        size = self.image.size().scaled(area.size(), Qt.AspectRatioMode.KeepAspectRatio)
+        return QRectF((self.width() - size.width()) / 2, (self.height() - size.height()) / 2,
+                      size.width(), size.height())
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -85,9 +91,7 @@ class ImageView(QWidget):
             text = QRectF(bounds.left() + 14, center.y() + 12, bounds.width() - 28, 62)
             painter.drawText(text, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, self.placeholder)
             return
-        area = self.rect().adjusted(12, 12, -12, -12)
-        size = self.image.size().scaled(area.size(), Qt.AspectRatioMode.KeepAspectRatio)
-        target = QRectF((self.width() - size.width()) / 2, (self.height() - size.height()) / 2, size.width(), size.height())
+        target = self.image_rect()
         clip = QPainterPath()
         clip.addRoundedRect(target, 10, 10)
         painter.setClipPath(clip)

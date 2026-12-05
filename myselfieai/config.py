@@ -133,6 +133,7 @@ class Settings:
     paper_format: str = "photo"
     # Zone photo en pourcentage de la page : x, y, largeur, hauteur.
     photo_zone: list = field(default_factory=lambda: [0, 0, 100, 100])
+    frame_layouts: dict = field(default_factory=dict)
     countdown: int = 3
     return_seconds: int = 45
     printer: str = "PDF (test)"
@@ -177,11 +178,15 @@ class Settings:
             raise ValueError("Délai incorrect.")
         if not 1 <= self.copies <= 5:
             raise ValueError("Choisir entre 1 et 5 copies.")
-        if len(self.photo_zone) != 4:
-            raise ValueError("La zone photo doit comporter quatre valeurs.")
-        x, y, w, h = self.photo_zone
-        if min(x, y) < 0 or min(w, h) <= 0 or x + w > 100 or y + h > 100:
-            raise ValueError("La zone photo doit rester dans la page (0 à 100 %).")
+        validate_photo_zone(self.photo_zone)
+        if not isinstance(self.frame_layouts, dict):
+            raise ValueError("Placements des cadres invalides.")
+        for key, layout in self.frame_layouts.items():
+            if (not isinstance(key, str) or len(key) != 64 or not isinstance(layout, dict)
+                    or set(layout) != {"zone", "fill"} or type(layout["fill"]) is not bool):
+                raise ValueError("Placement du cadre invalide.")
+            if layout["zone"] is not None:
+                validate_photo_zone(layout["zone"])
         if not isinstance(self.prompt, str) or not self.prompt.strip():
             raise ValueError("Le prompt IA ne doit pas être vide.")
         if not isinstance(self.style_prompts, dict):
@@ -228,6 +233,15 @@ class Settings:
 
     def capture_rotation(self):
         return self.canon_rotation if self.camera == "canon" else 0
+
+
+def validate_photo_zone(zone):
+    if (not isinstance(zone, (tuple, list)) or len(zone) != 4
+            or any(type(value) not in {int, float} or not 0 <= value <= 100 for value in zone)):
+        raise ValueError("La zone photo doit comporter quatre valeurs entre 0 et 100 %.")
+    x, y, width, height = zone
+    if min(width, height) <= 0 or x + width > 100 + 1e-8 or y + height > 100 + 1e-8:
+        raise ValueError("La zone photo doit rester dans la page (0 à 100 %).")
 
 
 def get_api_key(provider="openai"):
