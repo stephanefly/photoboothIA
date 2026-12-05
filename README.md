@@ -3,12 +3,16 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
-## Interface studio — version 0.2.0
+## Interface tactile — version 0.2.1
 
-Interface native sombre, accents turquoise, grandes cartes Classique / Manga IA,
-étapes visibles et aperçu photo agrandi avec les actions d’impression à côté.
-L’accueil indique la source photo, le fournisseur IA et la sortie sélectionnés.
-Les indications de configuration ne remplacent pas un test de connexion matériel/API.
+Accueil avec un seul bouton **Commencer** au centre. Choix **Classique / Manga**
+en grands boutons, liste des styles tactile, compte à rebours superposé à la photo,
+puis grands boutons **Imprimer / Recommencer** sous le résultat. Les slogans,
+paragraphes, indicateurs techniques et étapes ont été retirés des écrans invités.
+Le bouton Commencer mesure 540 × 150 pixels logiques ; les actions de capture et
+de résultat ont une hauteur de 100 pixels. La disposition est vérifiée à 900 × 650.
+Le mode test et le manga simulé restent signalés brièvement ; les erreurs restent
+visibles. Les détails de caméra, IA et imprimante sont dans **⚙ Paramètres**.
 Les paramètres sont répartis en quatre onglets ; le champ clé comporte les boutons
 **Coller** et **Afficher / Masquer**. Une clé YAML reste prioritaire sur ce champ.
 

@@ -223,7 +223,7 @@ def test_gemini_key_does_not_enable_openai_guest_mode(qt_app, monkeypatch):
     monkeypatch.setattr("myselfieai.app.get_api_key", lambda provider: "gemini-key" if provider == "gemini" else "")
     window = BoothWindow(Settings(ai_provider="openai"))
     assert not window.manga_button.isEnabled()
-    assert "OpenAI" in window.mode_label.text()
+    assert "Manga indisponible" in window.choice_note.text()
     window.close()
 
 

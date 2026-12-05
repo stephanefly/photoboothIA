@@ -3,7 +3,7 @@ import logging
 
 from PySide6.QtCore import QRectF, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFrame, QLabel, QListView, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 
 class ImageView(QWidget):
@@ -44,6 +44,22 @@ class ImageView(QWidget):
         painter.setClipPath(clip)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.drawImage(target, self.image)
+
+
+class TouchCombo(QComboBox):
+    """Liste tactile, avec une flèche lisible quel que soit le thème Windows."""
+    def __init__(self):
+        super().__init__()
+        self.setView(QListView())
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor("#93a5bb"), 2))
+        x, y = self.width() - 23, self.height() // 2
+        painter.drawLine(x - 6, y - 3, x, y + 3)
+        painter.drawLine(x, y + 3, x + 6, y - 3)
 
 
 class Job(QThread):
@@ -103,66 +119,6 @@ def restyle(widget, name, value):
     widget.style().polish(widget)
 
 
-class InfoTile(QFrame):
-    def __init__(self, title):
-        super().__init__()
-        self.setObjectName("infoTile")
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(4)
-        layout.addWidget(label(title.upper(), "eyebrow"))
-        self.value = label("", "tileValue")
-        self.note = label("", "small")
-        layout.addWidget(self.value)
-        layout.addWidget(self.note)
-
-    def set_value(self, value, note):
-        self.value.setText(value)
-        self.note.setText(note)
-
-
-class StepBar(QFrame):
-    def __init__(self):
-        super().__init__()
-        self.setObjectName("stepBar")
-        row = QHBoxLayout(self)
-        row.setContentsMargins(14, 8, 14, 8)
-        row.setSpacing(16)
-        self.items = []
-        for i, title in enumerate(("Votre univers", "Prise de vue", "Votre portrait")):
-            item = label(f"0{i + 1}   {title}", "step")
-            item.setWordWrap(False)
-            self.items.append(item)
-            row.addWidget(item, 1)
-
-    def set_step(self, index):
-        for i, item in enumerate(self.items):
-            restyle(item, "active", i == index)
-
-
-class ChoiceCard(QPushButton):
-    def __init__(self, title, description, number, callback, featured=False):
-        super().__init__()
-        self.setObjectName("choiceCard")
-        self.setProperty("featured", featured)
-        self.setAccessibleName("Photo " + title)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumHeight(190)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 22, 24, 22)
-        layout.setSpacing(12)
-        for text, name in [(number, "eyebrow"), (title, "cardTitle"), (description, "muted")]:
-            text_widget = label(text, name)
-            text_widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            layout.addWidget(text_widget)
-        layout.addStretch()
-        action = label("Choisir cet univers  →", "cardAction")
-        action.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        layout.addWidget(action)
-        self.clicked.connect(callback)
-
-
 STYLESHEET = """
 QWidget { background: transparent; color: #edf3fa; font-family: 'Segoe UI', sans-serif; font-size: 15px; }
 QMainWindow, QDialog { background: #0b111b; }
@@ -170,22 +126,15 @@ QLabel { border: 0; }
 QLabel#brand { font-size: 17px; font-weight: 750; letter-spacing: 1.5px; }
 QLabel#brandMark { background: #74e2c2; color: #0c2020; border-radius: 11px; font-size: 18px; font-weight: 800; }
 QLabel#title { font-size: 32px; font-weight: 700; }
-QLabel#hero { font-size: 42px; font-weight: 750; }
 QLabel#eyebrow { color: #87a0bb; font-size: 11px; font-weight: 650; letter-spacing: 1.6px; }
 QLabel#muted { color: #9babbe; font-size: 15px; }
 QLabel#small { color: #8c9eb5; font-size: 12px; }
 QLabel#tileValue { color: #e7eef8; font-size: 16px; font-weight: 650; }
-QLabel#cardTitle { color: #f2f7fc; font-size: 28px; font-weight: 700; }
-QLabel#cardAction { color: #79e7ca; font-size: 15px; font-weight: 650; }
-QLabel#badge { color: #9cebd6; background: #16352f; border-radius: 7px; padding: 6px 10px; font-size: 12px; }
 QLabel#status, QLabel#notice { color: #a7e8d6; background: #142a29; border: 1px solid #24463f; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
 QLabel#status[tone="error"], QLabel#notice[tone="error"] { color: #ffc0ba; background: #321f27; border-color: #59303b; }
-QLabel#countdown { color: #83e7cc; font-size: 30px; font-weight: 650; }
-QFrame#panel, QFrame#previewPanel { background: #111c2a; border: 1px solid #243246; border-radius: 18px; }
-QFrame#infoTile { background: #101b29; border: 1px solid #202f43; border-radius: 12px; }
-QFrame#stepBar { background: #101a28; border: 1px solid #202e41; border-radius: 10px; }
-QLabel#step { color: #72849d; font-size: 13px; }
-QLabel#step[active="true"] { color: #81e6ca; font-weight: 700; }
+QLabel#countdown { color: #ffffff; background: rgba(11, 17, 27, 210); border-radius: 24px; padding: 12px 24px; font-size: 30px; font-weight: 700; }
+QLabel#countdown[counting="true"] { font-size: 96px; }
+QFrame#panel { background: #111c2a; border: 1px solid #243246; border-radius: 18px; }
 QPushButton { background: #74e2c2; color: #09251f; border: 1px solid #74e2c2; border-radius: 12px; padding: 12px 20px; font-size: 19px; font-weight: 650; }
 QPushButton:hover { background: #98efd7; border-color: #98efd7; }
 QPushButton:pressed { background: #49caaa; }
@@ -197,11 +146,12 @@ QPushButton#chromeButton, QPushButton#quitButton { background: transparent; bord
 QPushButton#chromeButton:hover { background: #1b293b; color: #ffffff; }
 QPushButton#quitButton:hover { background: #3a202b; border-color: #854455; color: #ffc2ca; }
 QPushButton#chromeButton:disabled { color: #53647b; border-color: #1d2b3c; }
-QPushButton#choiceCard { background: #132031; border: 1px solid #30445e; border-radius: 18px; text-align: left; }
-QPushButton#choiceCard[featured="true"] { background: #142b30; border-color: #366e66; }
-QPushButton#choiceCard:hover { background: #1b3044; border: 2px solid #74e2c2; }
-QPushButton#choiceCard:disabled { background: #111a27; border-color: #223044; }
-QPushButton#choiceCard QLabel:disabled { color: #66788e; }
+QPushButton#guestButton { font-size: 32px; border-radius: 24px; padding: 16px 24px; }
+QPushButton#guestButton[compact="true"] { font-size: 28px; }
+QComboBox#guestStyle { font-size: 22px; border-radius: 14px; padding: 12px 20px; }
+QComboBox#guestStyle::down-arrow { image: none; }
+QComboBox#guestStyle QAbstractItemView { font-size: 22px; }
+QComboBox#guestStyle QAbstractItemView::item { min-height: 64px; padding: 8px 16px; }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit { background: #0d1623; border: 1px solid #34465e; border-radius: 8px; padding: 9px 10px; color: #edf3fa; selection-background-color: #35695e; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QTextEdit:focus { border: 1px solid #74e2c2; }
 QLineEdit:disabled { color: #60718a; border-color: #253247; }

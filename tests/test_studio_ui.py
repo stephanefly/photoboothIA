@@ -1,13 +1,14 @@
 """Contrôles de la présentation réelle et des nouvelles commandes opérateur."""
 from PySide6.QtCore import QPoint, QSize
-from PySide6.QtWidgets import QLineEdit
+from PySide6.QtWidgets import QLabel, QLineEdit
 import pytest
 
 from myselfieai.app import BoothWindow
 from myselfieai.config import Settings
-from myselfieai.images import demo_photo
+from myselfieai.images import demo_photo, jpeg_bytes
 from myselfieai.settings_ui import SettingsDialog
 from myselfieai.widgets import STYLESHEET
+from myselfieai.workflow import create_session, finish_session
 
 
 @pytest.fixture
@@ -33,16 +34,23 @@ def test_compact_studio_keeps_touch_actions_visible(studio_app):
         assert window.size() == QSize(900, 650)
         for control in (window.start_button, window.gear, window.minimize_button, window.quit_button):
             assert_inside(window, control)
-        assert not window.steps.isVisible()
+        assert window.start_button.width() >= 500 and window.start_button.height() >= 140
+        center = window.start_button.mapTo(window, window.start_button.rect().center())
+        assert abs(center.x() - window.width() / 2) <= 2
+        assert abs(center.y() - window.height() / 2) < 70
+        # L’accueil ne contient plus les paragraphes ni les données techniques.
+        visible_words = " ".join(item.text() for item in window.findChildren(QLabel) if item.isVisible())
+        assert "MYSELFIEBOOTH" in visible_words
+        assert len(visible_words.split()) <= 6
         window.start_button.click()
         studio_app.processEvents()
-        assert window.steps.isVisible()
-        assert window.steps.items[0].property("active")
         for control in (window.classic_button, window.manga_button, window.style_combo):
             assert_inside(window, control)
+        for control in (window.classic_button, window.manga_button):
+            assert control.width() >= 320 and control.height() >= 200
+        assert window.style_combo.height() >= 64
         window.show_page("processing")
         studio_app.processEvents()
-        assert window.steps.items[2].property("active")
         assert_inside(window, window.minimize_button)
     finally:
         window.close()
@@ -74,23 +82,41 @@ def test_operator_can_paste_and_reveal_key_without_saving(studio_app, monkeypatc
         dialog.close()
 
 
-def test_home_preview_uses_only_configured_test_photo(studio_app, tmp_path, monkeypatch):
+def test_minimal_home_does_not_open_camera_or_call_ai(studio_app, monkeypatch):
     monkeypatch.setattr("myselfieai.app.get_api_key", lambda provider: "")
     window = BoothWindow(Settings(ai_provider="openai"))
     try:
-        assert window.home_image.image.isNull()
-        assert "renseigner" in window.ai_tile.note.text()
+        assert window.start_button.text() == "Commencer"
+        assert "Manga indisponible" in window.choice_note.text()
         assert window.camera_thread is None and not window.jobs
-        photo = tmp_path / "test.jpg"
-        demo_photo().save(photo)
-        window.settings.simulation_image = str(photo)
+        window.settings.camera = "webcam"
+        window.settings.mode = "classique"
+        window.settings.printer = "DNP test"
         window.refresh_settings()
-        assert not window.home_image.image.isNull()
-        assert "Photo de test importée" in window.home_preview_note.text()
+        assert window.home_notice.isHidden()
         assert window.camera_thread is None and not window.jobs
-        window.settings.simulation_image = str(tmp_path / "missing.jpg")
-        window.refresh_settings()
-        assert window.home_image.image.isNull()
-        assert "indisponible" in window.home_preview_note.text()
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_result_buttons_fit_on_compact_touch_screen(studio_app, tmp_path, failed):
+    settings = Settings(output_dir=str(tmp_path), ai_provider="openai" if failed else "simulation")
+    session = create_session(jpeg_bytes(demo_photo()), settings)
+    # L’absence de clé produit l’échec attendu sans aucun appel API.
+    finish_session(session, settings, True, "Manga couleur", key="")
+    window = BoothWindow(settings)
+    try:
+        window.resize(900, 650)
+        window.show()
+        window.on_processed(session)
+        studio_app.processEvents()
+        assert window.size() == QSize(900, 650)
+        controls = [window.retry_ai, window.keep_photo] if failed else [window.print_button]
+        for control in controls + [window.restart_button]:
+            assert_inside(window, control)
+            assert control.height() >= 100
+            assert control.fontMetrics().horizontalAdvance(control.text()) + 50 <= control.width()
+        assert window.result_image.height() >= 160
     finally:
         window.close()

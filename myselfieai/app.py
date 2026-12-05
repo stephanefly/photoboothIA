@@ -6,16 +6,15 @@ import sys
 
 from PySide6.QtCore import QEvent, QTimer, Qt
 from PySide6.QtGui import QImage, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QMainWindow,
-                              QMessageBox, QProgressBar, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QHBoxLayout, QMainWindow,
+                              QMessageBox, QProgressBar, QStackedWidget, QVBoxLayout, QWidget)
 
 from .camera import CameraThread
 from .config import Settings, data_dir, get_api_key, ensure_yaml_config
-from .images import open_photo
 from .instance import acquire_app_lock
 from .printing import PDF_PRINTER, print_image
 from .settings_ui import SettingsDialog
-from .widgets import ChoiceCard, ImageView, InfoTile, Job, StepBar, STYLESHEET, button, label, panel, pil_qimage, restyle
+from .widgets import ImageView, Job, STYLESHEET, TouchCombo, button, label, panel, restyle
 from .workflow import create_session, finish_session, write_print_receipt
 
 
@@ -55,15 +54,13 @@ class BoothWindow(QMainWindow):
         mark = label("MS", "brandMark", True)
         mark.setFixedSize(42, 42)
         header.addWidget(mark)
-        identity = QVBoxLayout()
-        identity.setSpacing(3)
-        identity.addWidget(label("MYSELFIEBOOTH", "brand"))
-        identity.addWidget(label("STUDIO PHOTO  /  IA", "eyebrow"))
-        header.addLayout(identity)
+        header.addWidget(label("MYSELFIEBOOTH", "brand"))
         header.addStretch()
         self.home_button = button("Accueil", self.go_home, True)
         self.home_button.setMinimumHeight(44)
-        self.gear = button("Paramètres", self.open_settings, True)
+        self.gear = button("⚙", self.open_settings, True)
+        self.gear.setAccessibleName("Paramètres")
+        self.gear.setFixedWidth(52)
         self.gear.setMinimumHeight(44)
         self.gear.setToolTip("Paramètres opérateur")
         self.window_button = button("Plein écran", self.toggle_fullscreen, True)
@@ -83,8 +80,6 @@ class BoothWindow(QMainWindow):
         header.addWidget(self.minimize_button)
         header.addWidget(self.quit_button)
         layout.addLayout(header)
-        self.steps = StepBar()
-        layout.addWidget(self.steps)
         self.stack = QStackedWidget()
         layout.addWidget(self.stack, 1)
         self.pages = {}
@@ -93,15 +88,6 @@ class BoothWindow(QMainWindow):
         self.build_capture()
         self.build_processing()
         self.build_result()
-        footer = QHBoxLayout()
-        self.mode_label = label("", "small")
-        self.mode_label.setWordWrap(False)
-        self.mode_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        footer.addWidget(self.mode_label, 1)
-        version = label("MySelfieAI  /  0.2.0", "small")
-        version.setWordWrap(False)
-        footer.addWidget(version)
-        layout.addLayout(footer)
         QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
         self.refresh_settings()
         self.show_page("home")
@@ -116,74 +102,51 @@ class BoothWindow(QMainWindow):
 
     def build_home(self):
         page = self.page("home")
-        row = QHBoxLayout()
-        row.setSpacing(24)
-        words = QVBoxLayout()
-        words.setSpacing(16)
-        words.addStretch()
-        words.addWidget(label("VOTRE INSTANT, VOTRE STYLE", "eyebrow"))
-        words.addWidget(label("Votre photo,\nvotre univers.", "hero"))
-        words.addWidget(label("Un portrait qui vous ressemble.\nUne nouvelle façon de le découvrir.", "muted"))
-        self.home_modes = label("CLASSIQUE  /  MANGA IA", "eyebrow")
-        words.addWidget(self.home_modes)
-        self.start_button = button("Commencer la prise de vue  →", self.begin)
-        self.start_button.setMinimumHeight(66)
-        words.addWidget(self.start_button)
-        words.addWidget(label("Choisissez un style. Prenez la pose.\nRetrouvez votre portrait prêt à imprimer.", "small"))
-        words.addStretch()
-        row.addLayout(words, 4)
-        preview_card, preview_layout = panel("previewPanel", compact=True)
-        preview_header = QHBoxLayout()
-        preview_header.addWidget(label("APERÇU DU STUDIO", "eyebrow"), 1)
-        self.format_badge = label("15 × 10 cm", "badge")
-        preview_header.addWidget(self.format_badge)
-        preview_layout.addLayout(preview_header)
-        self.home_image = ImageView("Votre photo apparaîtra ici")
-        preview_layout.addWidget(self.home_image, 1)
-        self.home_preview_note = label("L’aperçu en direct s’ouvre au lancement de la prise de vue.", "small")
-        preview_layout.addWidget(self.home_preview_note)
-        row.addWidget(preview_card, 5)
-        page.addLayout(row, 1)
-        status = QHBoxLayout()
-        status.setSpacing(12)
-        self.capture_tile = InfoTile("Prise de vue")
-        self.ai_tile = InfoTile("Transformation")
-        self.print_tile = InfoTile("Sortie")
-        for tile in (self.capture_tile, self.ai_tile, self.print_tile):
-            status.addWidget(tile, 1)
-        page.addLayout(status)
+        page.addStretch()
+        self.start_button = button("Commencer", self.begin)
+        self.start_button.setObjectName("guestButton")
+        self.start_button.setFixedSize(540, 150)
+        page.addWidget(self.start_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.home_notice = label("", "muted", True)
+        page.addWidget(self.home_notice)
+        page.addStretch()
 
     def build_choice(self):
         page = self.page("choice")
         page.addStretch()
-        page.addWidget(label("Quel portrait souhaitez-vous ?", "title", True))
-        page.addWidget(label("Deux expériences, le même sourire.", "muted", True))
-        row = QHBoxLayout()
-        row.setSpacing(18)
-        self.classic_button = ChoiceCard("Classique", "Une photo naturelle, habillée de votre cadre personnalisé.", "01  /  L’ESSENTIEL", lambda: self.start_camera(False))
-        self.manga_button = ChoiceCard("Manga IA", "Votre portrait réinterprété dans un univers illustré.", "02  /  LA TRANSFORMATION", lambda: self.start_camera(True), featured=True)
-        row.addWidget(self.classic_button)
-        row.addWidget(self.manga_button)
-        page.addLayout(row)
-        self.style_combo = QComboBox()
-        self.style_combo.setMinimumHeight(48)
-        page.addWidget(label("STYLE DU PORTRAIT MANGA", "eyebrow"))
-        page.addWidget(self.style_combo)
-        self.choice_note = label("", "notice", True)
+        choices = QWidget()
+        choices.setMaximumWidth(980)
+        row = QHBoxLayout(choices)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(24)
+        self.classic_button = button("Classique", lambda: self.start_camera(False), True)
+        self.manga_button = button("Manga", lambda: self.start_camera(True))
+        for control in (self.classic_button, self.manga_button):
+            control.setObjectName("guestButton")
+            control.setMinimumSize(320, 220)
+            row.addWidget(control, 1)
+        page.addWidget(choices, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.style_combo = TouchCombo()
+        self.style_combo.setObjectName("guestStyle")
+        self.style_combo.setAccessibleName("Style manga")
+        self.style_combo.setMinimumHeight(68)
+        self.style_combo.setFixedWidth(460)
+        page.addWidget(self.style_combo, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.choice_note = label("", "muted", True)
         page.addWidget(self.choice_note)
         page.addStretch()
 
     def build_capture(self):
         page = self.page("capture")
-        page.addWidget(label("PRISE DE VUE", "eyebrow", True))
-        self.capture_title = label("À vous de jouer", "title", True)
-        page.addWidget(self.capture_title)
         self.live = ImageView()
         page.addWidget(self.live, 1)
-        self.count_label = label("Placez-vous face à l’objectif", "countdown", True)
-        page.addWidget(self.count_label)
+        overlay = QVBoxLayout(self.live)
+        self.count_label = label("", "countdown", True)
+        self.count_label.hide()
+        overlay.addWidget(self.count_label, 0, Qt.AlignmentFlag.AlignCenter)
         self.shutter_button = button("Prendre la photo", self.start_countdown)
-        self.shutter_button.setMaximumWidth(520)
+        self.shutter_button.setObjectName("guestButton")
+        self.shutter_button.setFixedSize(540, 100)
         page.addWidget(self.shutter_button, 0, Qt.AlignmentFlag.AlignHCenter)
 
     def build_processing(self):
@@ -191,51 +154,47 @@ class BoothWindow(QMainWindow):
         page.addStretch()
         card, content = panel()
         card.setMaximumWidth(760)
-        content.addWidget(label("CRÉATION DE VOTRE PORTRAIT", "eyebrow", True))
-        self.processing_title = label("Votre photo se prépare…", "title", True)
+        card.setMinimumWidth(540)
+        self.processing_title = label("Préparation…", "title", True)
         content.addWidget(self.processing_title)
-        self.processing_note = label("Encore un instant", "muted", True)
+        self.processing_note = label("", "muted", True)
         content.addWidget(self.processing_note)
         progress = QProgressBar()
         progress.setRange(0, 0)
         progress.setTextVisible(False)
         progress.setMaximumHeight(12)
         content.addWidget(progress)
-        content.addWidget(label("Vous pourrez imprimer ou conserver votre portrait dès qu’il sera prêt.", "small", True))
         page.addWidget(card, 0, Qt.AlignmentFlag.AlignHCenter)
         page.addStretch()
 
     def build_result(self):
         page = self.page("result")
-        self.result_title = label("Votre portrait est prêt.", "title")
-        page.addWidget(self.result_title)
-        row = QHBoxLayout()
-        row.setSpacing(18)
         self.result_image = ImageView()
-        row.addWidget(self.result_image, 5)
-        card, actions = panel(compact=True)
-        card.setMinimumWidth(280)
-        card.setMaximumWidth(340)
-        actions.addWidget(label("À VOUS DE CHOISIR", "eyebrow"))
-        actions.addWidget(label("Gardez cet instant.", "tileValue"))
-        self.result_status = label("", "status")
-        actions.addWidget(self.result_status)
-        actions.addStretch()
+        page.addWidget(self.result_image, 1)
+        self.result_status = label("", "status", True)
+        page.addWidget(self.result_status)
+        controls = QWidget()
+        controls.setMinimumWidth(816)
+        controls.setMaximumWidth(1080)
+        actions = QHBoxLayout(controls)
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(18)
         self.retry_ai = button("Réessayer l’IA", lambda: self.process_existing(False))
         self.keep_photo = button("Garder l’original", lambda: self.process_existing(True), True)
         self.print_button = button("Imprimer", self.submit_print)
         self.restart_button = button("Recommencer", self.go_home, True)
         for control in [self.print_button, self.retry_ai, self.keep_photo, self.restart_button]:
-            control.setMinimumHeight(54)
-            actions.addWidget(control)
-        row.addWidget(card, 2)
-        page.addLayout(row, 1)
+            control.setObjectName("guestButton")
+            control.setProperty("compact", True)
+            control.setMinimumSize(260, 100)
+            actions.addWidget(control, 1)
+        for control in (self.retry_ai, self.keep_photo):
+            control.hide()
+        page.addWidget(controls, 0, Qt.AlignmentFlag.AlignHCenter)
 
     def show_page(self, name):
         self.page_name = name
         self.stack.setCurrentIndex(self.pages[name])
-        self.steps.setVisible(name != "home")
-        self.steps.set_step({"home": -1, "choice": 0, "capture": 1, "processing": 2, "result": 2}[name])
         self.gear.setEnabled(not self.busy and name not in {"capture", "processing"})
         self.home_button.setEnabled(not self.busy)
 
@@ -245,35 +204,16 @@ class BoothWindow(QMainWindow):
         key_available = self.settings.ai_provider == "simulation" or bool(get_api_key(self.settings.ai_provider))
         self.manga_button.setEnabled(key_available)
         self.choice_note.setText(
-            "DÉMONSTRATION : filtre local, aucune génération IA."
+            "Démo · sans IA"
             if self.settings.ai_provider == "simulation" else
-            "La photo sera envoyée au service IA pour être transformée." if key_available else
-            "Le manga sera disponible après ajout de la clé API dans les paramètres."
+            "Photo envoyée à l’IA" if key_available else
+            "Manga indisponible · voir les paramètres"
         )
-        camera_name = {"simulation": "Photo de simulation", "webcam": "Webcam USB", "canon": "Canon non intégré"}[self.settings.camera]
-        ai_name = {"simulation": "IA simulée", "gemini": "IA Gemini", "openai": "IA OpenAI"}[self.settings.ai_provider]
-        self.mode_label.setText(f"{camera_name}  ·  {ai_name}  ·  {self.settings.printer}")
-        self.mode_label.setToolTip(self.mode_label.text())
-        self.home_modes.setText({"choix": "CLASSIQUE  /  MANGA IA", "classique": "PHOTO CLASSIQUE", "manga": "PORTRAIT MANGA IA"}[self.settings.mode])
-        self.format_badge.setText("15 × 10 cm · Paysage" if self.settings.orientation == "paysage" else "10 × 15 cm · Portrait")
-        capture_note = "Photo d’essai, sans appareil" if self.settings.camera == "simulation" else "Connexion à l’ouverture de la prise de vue"
-        if self.settings.camera == "canon":
-            capture_note = "Connexion EDSDK restant à intégrer"
-        self.capture_tile.set_value(camera_name, capture_note)
-        ai_note = "Filtre local de démonstration" if self.settings.ai_provider == "simulation" else "Clé disponible · accès API à tester" if key_available else "Clé API à renseigner"
-        self.ai_tile.set_value(ai_name, ai_note)
-        self.print_tile.set_value("PDF de test" if self.settings.printer == PDF_PRINTER else self.settings.printer,
-                                  "Aucune sortie papier" if self.settings.printer == PDF_PRINTER else "Pilote Windows sélectionné")
-        self.home_image.set_image(QImage())
-        self.home_preview_note.setText("L’aperçu en direct s’ouvre au lancement de la prise de vue.")
-        if self.settings.camera == "simulation" and self.settings.simulation_image:
-            try:
-                photo = open_photo(self.settings.simulation_image)
-                photo.thumbnail((1000, 1000))
-                self.home_image.set_image(pil_qimage(photo))
-                self.home_preview_note.setText("Photo de test importée · aucune capture caméra")
-            except Exception:
-                self.home_preview_note.setText("Photo de test indisponible · vérifier les paramètres")
+        self.style_combo.setEnabled(key_available)
+        testing = self.settings.camera == "simulation" or self.settings.printer == PDF_PRINTER or (
+            self.settings.mode != "classique" and self.settings.ai_provider == "simulation")
+        self.home_notice.setText("Mode test" if testing else "")
+        self.home_notice.setVisible(testing)
 
     def begin(self):
         if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
@@ -297,8 +237,7 @@ class BoothWindow(QMainWindow):
         self.selected_style = self.style_combo.currentText()
         self.shutter_button.setEnabled(False)
         self.live.set_image(QImage())
-        self.count_label.setText("Placez-vous face à l’objectif")
-        self.capture_title.setText(self.selected_style if manga else "Votre portrait classique")
+        self.count_label.hide()
         self.show_page("capture")
         thread = CameraThread(copy.deepcopy(self.settings), self)
         self.camera_thread = thread
@@ -327,6 +266,8 @@ class BoothWindow(QMainWindow):
             return
         self.shutter_button.setEnabled(False)
         self.count_label.setText("Caméra indisponible")
+        restyle(self.count_label, "counting", False)
+        self.count_label.show()
         self.show_page(self.page_name)
         QMessageBox.warning(self, "Caméra", message)
 
@@ -337,7 +278,9 @@ class BoothWindow(QMainWindow):
         self.home_button.setEnabled(False)
         self.shutter_button.setEnabled(False)
         self.remaining = self.settings.countdown
+        restyle(self.count_label, "counting", True)
         self.count_label.setText(str(self.remaining))
+        self.count_label.show()
         self.countdown_timer.start(1000)
 
     def tick_countdown(self):
@@ -346,6 +289,7 @@ class BoothWindow(QMainWindow):
             self.count_label.setText(str(self.remaining))
         else:
             self.countdown_timer.stop()
+            restyle(self.count_label, "counting", False)
             self.count_label.setText("Souriez !")
             if self.camera_thread:
                 self.camera_thread.shutter.set()
@@ -372,8 +316,10 @@ class BoothWindow(QMainWindow):
     def start_processing(self):
         self.return_timer.stop()
         self.busy = True
-        self.processing_title.setText("Votre univers manga prend forme…" if self.manga else "Votre photo se prépare…")
-        self.processing_note.setText("Démonstration locale, sans IA" if self.manga and self.settings.ai_provider == "simulation" else "La photo originale est conservée sur cette borne.")
+        self.processing_title.setText("Transformation…" if self.manga else "Préparation…")
+        simulated = self.manga and self.settings.ai_provider == "simulation"
+        self.processing_note.setText("Démo · sans IA" if simulated else "")
+        self.processing_note.setVisible(simulated)
         self.show_page("processing")
 
     def process_existing(self, keep_original):
@@ -405,17 +351,16 @@ class BoothWindow(QMainWindow):
             return
         self.print_state = "idle"
         failed = bool(session.ai_error)
-        self.result_title.setText("Votre photo originale est conservée." if failed else "Votre portrait est prêt.")
         restyle(self.result_status, "tone", "error" if failed else "normal")
         self.retry_ai.setVisible(failed)
         self.keep_photo.setVisible(failed)
         self.print_button.setVisible(not failed)
         self.print_button.setEnabled(not failed)
-        self.print_button.setText("Créer le PDF de test" if self.settings.printer == PDF_PRINTER else "Imprimer")
+        self.print_button.setText("PDF de test" if self.settings.printer == PDF_PRINTER else "Imprimer")
         self.result_image.set_image(session.original if failed else session.final)
         self.result_status.setText(session.ai_error if failed else (
-            "DÉMONSTRATION — filtre local, ce résultat n’est pas une génération IA."
-            if session.simulated else "Votre photo est prête."))
+            "Démo · sans IA" if session.simulated else ""))
+        self.result_status.setVisible(bool(self.result_status.text()))
         self.show_page("result")
         self.arm_return()
         if self.settings.auto_print and not failed:
@@ -442,7 +387,8 @@ class BoothWindow(QMainWindow):
         self.restart_button.setEnabled(False)
         self.home_button.setEnabled(False)
         self.gear.setEnabled(False)
-        self.result_status.setText("Préparation de l’impression…")
+        self.result_status.setText("Envoi en cours…")
+        self.result_status.show()
         restyle(self.result_status, "tone", "normal")
         settings = copy.deepcopy(self.settings)
         session = self.session
@@ -458,7 +404,8 @@ class BoothWindow(QMainWindow):
     def print_succeeded(self, message):
         self.print_state = "submitted"
         self.busy = False
-        self.result_status.setText(str(message))
+        self.result_status.setText("PDF créé" if self.settings.printer == PDF_PRINTER else "Envoyé à l’imprimante")
+        self.result_status.setToolTip(str(message))
         restyle(self.result_status, "tone", "normal")
         self.print_button.setText("PDF créé" if self.settings.printer == PDF_PRINTER else "Travail envoyé")
         self.restart_button.setEnabled(True)
@@ -469,9 +416,10 @@ class BoothWindow(QMainWindow):
         self.print_state = "failed"
         self.busy = False
         self.result_status.setText("Impression non confirmée. Photo conservée. " + message)
+        self.result_status.show()
         restyle(self.result_status, "tone", "error")
         self.print_button.setEnabled(True)
-        self.print_button.setText("Réessayer l’impression")
+        self.print_button.setText("Réimprimer")
         self.restart_button.setEnabled(True)
         self.show_page("result")
         # Pas de retour automatique : l'opérateur peut examiner l'incident.

@@ -1,4 +1,15 @@
-# Vérification du prototype 0.2.0
+# Vérification du prototype 0.2.1
+
+## Écrans invités épurés — 0.2.1
+
+Accueil réduit à Commencer, boutons Classique / Manga centrés, liste de styles
+agrandie, compte à rebours au centre de la photo et actions de résultat en dessous.
+Suppression des slogans, étapes, panneaux d’informations et prévisualisation vide
+de l’accueil. Les paramètres opérateur conservent les détails de configuration.
+Le mode test, la simulation IA et les erreurs restent identifiés.
+Captures des fenêtres Qt réelles contrôlées visuellement. Les tests à 900 × 650
+vérifient le centrage, les grandes zones tactiles et l’absence de texte tronqué
+dans les actions de résultat, y compris les trois boutons après un échec IA.
 
 ## Interface studio — 0.2.0
 
@@ -104,14 +115,14 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**79 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**81 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
 | Vérification | Résultat et portée |
 | --- | --- |
 | Application Qt réelle | Fenêtres créées et actions déclenchées dans les tests ; captures PNG produites depuis les widgets réels |
-| Présentation studio | Actions accessibles à 900 × 650, progression actualisée, import d’aperçu sans capture/API, collage et affichage de clé sans sauvegarde implicite |
+| Présentation tactile | Accueil épuré, boutons centrés et agrandis à 900 × 650, libellés de résultat non tronqués après succès/échec IA, collage et affichage de clé sans sauvegarde implicite |
 | Classique complet | Accueil → choix → aperçu simulé → compte à rebours → capture → composition → PDF |
 | Manga simulation complet | Même parcours avec filtre local, clairement étiqueté sans IA |
 | Cadres | Transparence, superposition au-dessus de la photo, rejet des PNG opaques ou du mauvais ratio |
