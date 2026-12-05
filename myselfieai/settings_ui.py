@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QForm
 
 from .config import data_dir, get_api_key, save_api_key, config_yaml_path, ensure_yaml_config, read_yaml_api_key
 from .images import compose, demo_photo, open_photo
+from .ai_test_ui import AITestDialog
 from .printing import print_image, printer_names
 from .widgets import ImageView, Job, button, label, pil_qimage
 
@@ -78,6 +79,7 @@ class SettingsDialog(QDialog):
             editor.setFixedHeight(85)
             self.prompts[name] = editor
             ai_form.addRow(name, editor)
+        ai_form.addRow(button("Tester la transformation IA sur une photo", self.open_ai_test, True))
 
         frame_form = self.tab("Cadre / recadrage")
         self.template = QLineEdit(settings.template)
@@ -143,6 +145,22 @@ class SettingsDialog(QDialog):
                 QMessageBox.information(self, "Fichier YAML", "Ouvrir ce fichier dans un éditeur :\n" + str(path))
         except ValueError as exc:
             QMessageBox.warning(self, "Configuration YAML", str(exc))
+
+    def open_ai_test(self):
+        if self.jobs:
+            return
+        try:
+            settings = self.collect()
+            if settings.ai_provider == "simulation":
+                QMessageBox.information(self, "Choisir le fournisseur", "Sélectionner OpenAI dans Fournisseur pour tester une vraie transformation manga.")
+                return
+            key = read_yaml_api_key(settings.ai_provider) or self.key.text().strip() or get_api_key(settings.ai_provider)
+            if not key:
+                QMessageBox.information(self, "Clé API nécessaire", "Renseigner la clé dans config.yaml ou dans le champ Clé API avant de lancer le test.")
+                return
+            AITestDialog(settings, key, self).exec()
+        except ValueError as exc:
+            QMessageBox.warning(self, "Test IA", str(exc))
 
     @staticmethod
     def combo(items, current):

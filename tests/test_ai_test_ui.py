@@ -1,0 +1,118 @@
+import base64
+from io import BytesIO
+import json
+import time
+from urllib.error import HTTPError
+
+from PIL import Image
+from PySide6.QtWidgets import QMessageBox
+
+from myselfieai.ai_test_ui import AITestDialog
+from myselfieai.config import Settings
+from myselfieai.images import demo_photo
+from myselfieai.settings_ui import SettingsDialog
+
+
+def wait_until(qt_app, condition):
+    end = time.monotonic() + 10
+    while not condition():
+        qt_app.processEvents()
+        if time.monotonic() > end:
+            raise AssertionError("Délai de test dépassé")
+        time.sleep(0.01)
+    qt_app.processEvents()
+
+
+def response():
+    output = BytesIO()
+    Image.new("RGB", (300, 200), "green").save(output, "PNG")
+    return BytesIO(json.dumps({"data": [{"b64_json": base64.b64encode(output.getvalue()).decode()}]}).encode())
+
+
+def test_operator_can_transform_photo_without_capture_or_print(qt_app, tmp_path, monkeypatch):
+    calls = []
+    printed = []
+    def opener(req, timeout):
+        calls.append(req)
+        time.sleep(0.15)
+        assert req.full_url.endswith("/images/edits")
+        assert list((tmp_path / "output").glob("*/original.jpg"))
+        return response()
+    monkeypatch.setattr("myselfieai.ai.request.urlopen", opener)
+    monkeypatch.setattr("myselfieai.printing.print_image", lambda *args: printed.append(True))
+    photo = tmp_path / "photo.jpg"
+    demo_photo().save(photo)
+    settings = Settings(ai_provider="openai", output_dir=str(tmp_path / "output"), auto_print=True)
+    dialog = AITestDialog(settings, "test-only")
+    dialog.show()
+    assert not dialog.generate_button.isEnabled()
+    dialog.set_photo(photo)
+    assert not calls and not dialog.before.image.isNull()
+    dialog.generate_button.click()
+    dialog.generate_button.click()
+    assert not dialog.choose_button.isEnabled() and not dialog.close_button.isEnabled()
+    dialog.reject()
+    assert dialog.isVisible()
+    wait_until(qt_app, lambda: dialog.job is None)
+    assert len(calls) == 1 and not printed
+    assert not dialog.after.image.isNull()
+    assert dialog.session.original.exists() and dialog.session.transformed.exists() and dialog.session.final.exists()
+    assert dialog.files_button.isEnabled()
+    assert not dialog.settings.auto_print and settings.auto_print
+    assert "test-only" not in dialog.status.text()
+    dialog.close()
+
+
+def test_failed_api_keeps_original_and_never_retries_automatically(qt_app, tmp_path, monkeypatch):
+    calls = []
+    def opener(req, timeout):
+        calls.append(req)
+        raise HTTPError(req.full_url, 401, "test-only", {}, None)
+    monkeypatch.setattr("myselfieai.ai.request.urlopen", opener)
+    photo = tmp_path / "photo.jpg"
+    demo_photo().save(photo)
+    dialog = AITestDialog(Settings(ai_provider="openai", output_dir=str(tmp_path / "output")), "test-only")
+    dialog.set_photo(photo)
+    dialog.generate_button.click()
+    wait_until(qt_app, lambda: dialog.job is None)
+    assert len(calls) == 1
+    assert dialog.session.original.exists() and dialog.session.final is None
+    assert "Clé API OpenAI refusée" in dialog.status.text()
+    assert "test-only" not in dialog.status.text()
+    assert dialog.generate_button.isEnabled() and dialog.files_button.isEnabled()
+    assert dialog.after.image.isNull()
+    dialog.close()
+
+
+def test_settings_blocks_simulation_and_missing_key(qt_app, monkeypatch):
+    messages = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: messages.append(args[2]))
+    monkeypatch.setattr("myselfieai.settings_ui.get_api_key", lambda provider: "")
+    monkeypatch.setattr("myselfieai.settings_ui.read_yaml_api_key", lambda provider: "")
+    dialog = SettingsDialog(Settings())
+    dialog.open_ai_test()
+    assert "Sélectionner OpenAI" in messages[-1]
+    dialog.provider.setCurrentIndex(dialog.provider.findData("openai"))
+    dialog.open_ai_test()
+    assert "Renseigner la clé" in messages[-1]
+    assert not dialog.jobs
+    dialog.close()
+
+
+def test_settings_test_uses_yaml_key_and_current_prompt(qt_app, monkeypatch):
+    opened = []
+    class FakeTestDialog:
+        def __init__(self, settings, key, parent):
+            opened.append((settings, key))
+        def exec(self):
+            return 0
+    monkeypatch.setattr("myselfieai.settings_ui.AITestDialog", FakeTestDialog)
+    monkeypatch.setattr("myselfieai.settings_ui.get_api_key", lambda provider: "vault-example")
+    monkeypatch.setattr("myselfieai.settings_ui.read_yaml_api_key", lambda provider: "yaml-example")
+    dialog = SettingsDialog(Settings(ai_provider="openai"))
+    dialog.key.setText("field-example")
+    dialog.prompts["Manga couleur"].setPlainText("My custom manga style")
+    dialog.open_ai_test()
+    assert opened[0][1] == "yaml-example"
+    assert opened[0][0].styles["Manga couleur"] == "My custom manga style"
+    dialog.close()

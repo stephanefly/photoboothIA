@@ -1,4 +1,16 @@
-# Vérification du prototype 0.1.6
+# Vérification du prototype 0.1.7
+
+## Essai direct de transformation IA — 0.1.7
+
+Fenêtre opérateur avant/après, accessible depuis les paramètres IA : choisir une
+photo et un style, déclencher un appel explicite via le même moteur OpenAI que le
+parcours invité, voir le résultat et ouvrir les fichiers sauvegardés. Les tests
+vérifient l’absence d’appel à l’import, le blocage des doubles appuis, la conservation
+de l’original, l’absence d’impression et de nouvel appel automatique après échec,
+et l’utilisation de la clé YAML prioritaire et des prompts en cours d’édition.
+Les réponses HTTP sont simulées dans ces tests : aucune clé réelle n’a été utilisée
+et aucune génération réelle n’a été effectuée ici. Le premier essai réel doit être
+lancé sur le PC avec sa clé et une photo choisie.
 
 ## Gestion de la fenêtre — 0.1.6
 
@@ -79,7 +91,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**72 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**76 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -105,6 +117,7 @@ Le fichier `tests_results.xml` contient le rapport machine.
 | Retour accueil | Timer de retour et bouton Recommencer testés |
 | Quitter | Confirmation/annulation, libération caméra pendant le compte à rebours, attente du traitement et absence d’impression automatique après demande de fermeture |
 | Fenêtre / Réduire | Sortie du plein écran, redimensionnement à 1150 × 780, retour plein écran et traitement terminé alors que la fenêtre reste réduite |
+| Essai IA opérateur | Choix photo sans appel API, transformation avant/après via réponse HTTP simulée, génération unique, original conservé et aucune impression automatique |
 | Mise à jour Git | Fast-forward réel entre dépôts temporaires, blocage sur modifications locales/divergence/mauvaise branche/mauvais dépôt, verrou partagé avec l’application |
 | Canon absent | Erreur explicite et retour à l’accueil vérifiés ; pas de fausse capture |
 | Syntaxe Python | Compilation `compileall` réussie |

@@ -85,7 +85,7 @@ class BoothWindow(QMainWindow):
         self.mode_label.setWordWrap(False)
         footer.addWidget(self.mode_label)
         footer.addStretch()
-        version = label("MySelfieAI  /  Prototype 0.1.6", "muted")
+        version = label("MySelfieAI  /  Prototype 0.1.7", "muted")
         version.setWordWrap(False)
         footer.addWidget(version)
         layout.addLayout(footer)

@@ -7,9 +7,10 @@ from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
 
 class ImageView(QWidget):
-    def __init__(self):
+    def __init__(self, placeholder="Ouverture de la caméra…"):
         super().__init__()
         self.image = QImage()
+        self.placeholder = placeholder
         self.setMinimumSize(260, 200)
 
     def set_image(self, image):
@@ -21,7 +22,7 @@ class ImageView(QWidget):
         painter.fillRect(self.rect(), Qt.GlobalColor.transparent)
         if self.image.isNull():
             painter.setPen(Qt.GlobalColor.white)
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Ouverture de la caméra…")
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.placeholder)
             return
         size = self.image.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
         target = QRectF((self.width() - size.width()) / 2, (self.height() - size.height()) / 2, size.width(), size.height())

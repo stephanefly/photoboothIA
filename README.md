@@ -37,6 +37,26 @@ Une section vide conserve les autres méthodes. Un YAML invalide désactive la c
 et affiche une indication dans les paramètres ; aucun extrait du secret n’est journalisé.
 L’application ne remplace jamais un fichier `config.yaml` déjà présent.
 
+## Tester directement la transformation IA — version 0.1.7
+
+1. Mettre à jour le logiciel, puis ouvrir **⚙ → Manga / IA**.
+2. Choisir **OpenAI** et renseigner la clé API dans `config.yaml` (ou dans le champ).
+3. Cliquer sur **Tester la transformation IA sur une photo**.
+4. Choisir une photo JPG/PNG, sélectionner le style puis cliquer sur **Transformer en manga**.
+
+L’essai utilise le véritable connecteur d’édition d’image, avec les paramètres et
+prompts actuellement affichés dans les réglages. Le résultat apparaît à côté de
+l’original ; **Ouvrir les fichiers** donne accès aux images sauvegardées.
+La photo n’est envoyée qu’au clic sur Transformer. Chaque clic accepté lance une
+génération API facturable ; aucun nouvel essai automatique ni aucune impression
+ne sont lancés, même si l’impression automatique est activée pour le parcours invité.
+Les doubles appuis sont bloqués pendant le traitement. En cas d’erreur API,
+l’original est conservé et le message est affiché dans cette fenêtre.
+
+L’essai opérateur ne modifie pas les réglages tant que tu ne cliques pas sur
+Enregistrer dans la fenêtre principale des paramètres. Il n’impose ni caméra
+ni configuration de capture pour cette première génération.
+
 ## Tester sur ton PC Windows
 
 1. Installer **Python 3.12 64 bits** depuis https://www.python.org/downloads/windows/
