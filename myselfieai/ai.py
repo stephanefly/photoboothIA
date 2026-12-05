@@ -6,7 +6,7 @@ from io import BytesIO
 from urllib import error, request
 from uuid import uuid4
 
-from .config import IDENTITY_PROMPT
+from .config import DEFAULT_OPENAI_MODEL, IDENTITY_PROMPT, current_openai_model
 from .ai_errors import openai_http_error
 from .images import jpeg_bytes, open_photo, simulation_effect
 
@@ -22,7 +22,7 @@ class OpenAIProvider:
     Documentation : https://developers.openai.com/api/reference/resources/images/methods/edit
     Multipart avec la photo source ; aucune génération texte seule ni réessai payant automatique.
     """
-    def __init__(self, key, model="gpt-image-1.5", quality="medium", opener=None):
+    def __init__(self, key, model=DEFAULT_OPENAI_MODEL, quality="medium", opener=None):
         key = key.strip()
         if not key:
             raise ValueError("Ajouter une clé API OpenAI dans les paramètres pour activer le manga.")
@@ -32,6 +32,7 @@ class OpenAIProvider:
             raise ValueError("Identifiant du modèle OpenAI incorrect.")
         if quality not in {"low", "medium", "high"}:
             raise ValueError("Qualité OpenAI incorrecte.")
+        model = current_openai_model(model)
         self.key, self.model, self.quality = key, model, quality
         self.opener = opener or request.urlopen
 
@@ -43,8 +44,6 @@ class OpenAIProvider:
             "quality": self.quality, "n": "1", "output_format": "png",
             "size": "1536x1024" if photo.width >= photo.height else "1024x1536",
         }
-        if self.model == "gpt-image-1.5" or self.model.startswith("gpt-image-1.5-"):
-            fields["input_fidelity"] = "high"
         boundary = "MySelfieAI_" + uuid4().hex
         parts = []
         for name, value in fields.items():

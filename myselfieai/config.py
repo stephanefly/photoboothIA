@@ -7,6 +7,16 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 
+# Successeur officiel de GPT Image 1.5, arrêté le 1er décembre 2026.
+DEFAULT_OPENAI_MODEL = "gpt-image-2.6-sunburst"
+
+
+def current_openai_model(model):
+    if model in {"gpt-image-1.5", "gpt-image-1.5-2025-12-16"}:
+        return DEFAULT_OPENAI_MODEL
+    return model
+
+
 STYLES = {
     "Manga couleur": "Transform this photo into a vibrant Japanese manga illustration, clean ink lines, cel shading and rich colors.",
     "Manga noir et blanc": "Transform this photo into a black and white manga illustration, expressive clean ink lines, fine screentones, no panels.",
@@ -86,7 +96,7 @@ class Settings:
     simulation_image: str = ""
     ai_provider: str = "simulation"
     ai_model: str = "gemini-2.5-flash-image"
-    openai_model: str = "gpt-image-1.5"
+    openai_model: str = DEFAULT_OPENAI_MODEL
     openai_quality: str = "medium"
     styles: dict = field(default_factory=lambda: dict(STYLES))
     mode: str = "choix"
@@ -131,6 +141,7 @@ class Settings:
             raise ValueError("Chaque style doit avoir un nom et un prompt.")
 
     def save(self, root=None):
+        self.openai_model = current_openai_model(self.openai_model)
         self.validate()
         root = Path(root or data_dir())
         root.mkdir(parents=True, exist_ok=True)
@@ -148,6 +159,7 @@ class Settings:
         raw = json.loads(target.read_text(encoding="utf-8"))
         known = {f.name for f in fields(cls)}
         value = cls(**{k: v for k, v in raw.items() if k in known})
+        value.openai_model = current_openai_model(value.openai_model)
         value.validate()
         return value
 

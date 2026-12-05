@@ -1,4 +1,24 @@
-# Vérification du prototype 0.2.2
+# Vérification du prototype 0.2.3
+
+## Remplacement du modèle retiré — 0.2.3
+
+Le diagnostic utilisateur indique HTTP 400 / invalid_value sur model avec
+`gpt-image-1.5`. La page du modèle et la page des dépréciations OpenAI confirment
+son arrêt le 1er décembre 2026 et recommandent GPT Image 2.6 Sunburst ou Flare.
+Le défaut devient `gpt-image-2.6-sunburst`. Les réglages 1.5/snapshot sont migrés
+en mémoire au chargement et enregistrés au prochain Enregistrer. Le connecteur
+normalise aussi ces deux anciens identifiants et n’envoie plus input_fidelity.
+Les tests vérifient le multipart réellement construit, l’absence de ce paramètre,
+la migration et la conservation des autres modèles et choix opérateur. Aucun
+appel supplémentaire, essai facturable ni accès au compte utilisateur n’a été
+effectué ici. L’accès au nouveau modèle, le rendu et la latence restent à tester
+avec la clé du PC utilisateur.
+
+Sources officielles vérifiées le 5 décembre 2026 :
+https://developers.openai.com/api/docs/models/gpt-image-1.5
+https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst
+https://developers.openai.com/api/docs/deprecations
+https://developers.openai.com/api/reference/resources/images/methods/edit
 
 ## Diagnostic des refus OpenAI — 0.2.2
 
@@ -131,7 +151,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**92 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**96 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -148,6 +168,7 @@ Le fichier `tests_results.xml` contient le rapport machine.
 | Gemini | Requête REST et réponse image testées avec réponses HTTP simulées ; 400/403/404/429/503 et absence d’image gérées |
 | OpenAI | Multipart photo + prompt vérifié, réponse base64 décodée, erreurs 400/401/403/404/429/503 gérées sans fuite de clé ; aucun nouvel appel automatique après timeout |
 | Diagnostic OpenAI | Causes courantes reconnues, métadonnées filtrées, message brut exclu, fichier de diagnostic et accès Détails testés sans appel supplémentaire |
+| Migration du modèle | Ancien modèle remplacé dans la requête et les réglages chargés, modèle personnalisé et autres préférences conservés, input_fidelity absent |
 | Sélection du fournisseur | Clé et modèle du bon fournisseur, pas de réutilisation d’une clé Gemini pour OpenAI ; anciens réglages compatibles |
 | Clé YAML | Création sans écrasement, UTF-8 avec BOM Windows, priorité et séparation des clés, erreurs sans fuite, relecture après édition, exclusion Git/ZIP et conservation pendant une mise à jour Git |
 | Échec IA | Original conservé ; nouvelle tentative et recours à l’original testés dans l’interface |

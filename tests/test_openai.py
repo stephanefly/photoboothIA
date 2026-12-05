@@ -20,8 +20,12 @@ def image_response():
     return BytesIO(json.dumps({"data": [{"b64_json": base64.b64encode(image.getvalue()).decode()}]}).encode())
 
 
-@pytest.mark.parametrize("model,fidelity", [("gpt-image-1.5", "high"), ("gpt-image-2", None)])
-def test_openai_edit_multipart_contract(model, fidelity):
+@pytest.mark.parametrize("model,expected", [
+    ("gpt-image-2.6-sunburst", "gpt-image-2.6-sunburst"),
+    ("gpt-image-2", "gpt-image-2"),
+    ("gpt-image-1.5", "gpt-image-2.6-sunburst"),
+])
+def test_openai_edit_multipart_contract(model, expected):
     def opener(req, timeout):
         assert req.full_url == "https://api.openai.com/v1/images/edits"
         assert req.get_header("Authorization") == "Bearer test-only"
@@ -30,12 +34,12 @@ def test_openai_edit_multipart_contract(model, fidelity):
         message = BytesParser(policy=policy.default).parsebytes(content)
         parts = {p.get_param("name", header="content-disposition"): p for p in message.iter_parts()}
         fields = {k: v.get_payload(decode=True).decode() for k, v in parts.items() if k != "image[]"}
-        assert fields["model"] == model
+        assert fields["model"] == expected
         assert fields["n"] == "1" and fields["quality"] == "medium"
         assert fields["size"] == "1024x1536"
         assert fields["output_format"] == "png"
         assert "response_format" not in fields
-        assert fields.get("input_fidelity") == fidelity
+        assert "input_fidelity" not in fields
         assert "identity" in fields["prompt"] and "Manga français" in fields["prompt"]
         source = parts["image[]"]
         assert source.get_content_type() == "image/jpeg"
@@ -124,7 +128,26 @@ def test_old_settings_load_without_mixing_models(tmp_path):
     value = Settings.load(tmp_path)
     assert value.ai_provider == "gemini"
     assert value.ai_model == "gemini-2.5-flash-image"
-    assert value.openai_model == "gpt-image-1.5"
+    assert value.openai_model == "gpt-image-2.6-sunburst"
+
+
+@pytest.mark.parametrize("model,expected", [
+    ("gpt-image-1.5", "gpt-image-2.6-sunburst"),
+    ("gpt-image-1.5-2025-12-16", "gpt-image-2.6-sunburst"),
+    ("my-custom-model", "my-custom-model"),
+])
+def test_saved_model_migration_preserves_operator_choices(tmp_path, model, expected):
+    path = tmp_path / "settings.json"
+    previous = {"ai_provider": "openai", "openai_model": model, "countdown": 6,
+                "openai_quality": "low", "printer": "DNP test", "copies": 2}
+    path.write_text(json.dumps(previous), encoding="utf-8")
+    value = Settings.load(tmp_path)
+    assert value.openai_model == expected
+    assert value.countdown == 6 and value.copies == 2 and value.printer == "DNP test"
+    assert value.openai_quality == "low"
+    assert json.loads(path.read_text(encoding="utf-8")) == previous
+    value.save(tmp_path)
+    assert json.loads(path.read_text(encoding="utf-8"))["openai_model"] == expected
 
 
 @pytest.mark.parametrize("status,body,expected", [

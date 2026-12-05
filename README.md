@@ -3,6 +3,20 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
+## Modèle OpenAI actualisé — version 0.2.3
+
+OpenAI a arrêté `gpt-image-1.5` et son snapshot `gpt-image-1.5-2025-12-16` le
+1er décembre 2026. Le modèle proposé est désormais **`gpt-image-2.6-sunburst`**,
+successeur indiqué dans la documentation officielle :
+https://developers.openai.com/api/docs/models/gpt-image-1.5
+
+Les anciens réglages utilisant ces deux identifiants sont adaptés au chargement ;
+le nouveau modèle sera inscrit dans le fichier de réglages au prochain Enregistrer.
+Les autres modèles choisis manuellement sont conservés. Le connecteur utilise le
+nouvel identifiant et omet `input_fidelity`, réservé à l’ancienne génération.
+La clé, les styles, la qualité, la caméra et l’imprimante sont conservés. Aucun
+appel API n’est lancé par la mise à jour ni par la migration des réglages.
+
 ## Diagnostiquer un refus OpenAI — version 0.2.2
 
 En cas d’erreur API, **Détails → Copier** fournit le statut HTTP, le code d’erreur,
@@ -147,7 +161,7 @@ le Bureau Windows puis de lancer `Installer_et_lancer.cmd` depuis cette copie lo
 | Caméra | Mode | L’invité choisit |
 | Caméra | Compte à rebours | 3 secondes |
 | Manga / IA | Fournisseur | OpenAI |
-| Manga / IA | Modèle | gpt-image-1.5 |
+| Manga / IA | Modèle | gpt-image-2.6-sunburst |
 | Manga / IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
 | Manga / IA | Qualité | Standard |
 | Cadre / recadrage | Cadre PNG | Laisser vide pour le premier essai |
@@ -196,7 +210,7 @@ paramètres. Un incident d’impression reste affiché pour intervention opérat
 Le dossier `exemples` contient deux cadres de test et les aperçus réels de l’interface.
 Le cadre est ajouté **après** l’IA ; ses textes et logos ne sont jamais envoyés au modèle.
 
-### Activer le manga avec OpenAI (version 0.1.2)
+### Activer le manga avec OpenAI
 
 1. Fermer l’application, extraire la nouvelle archive, puis relancer
    `Installer_et_lancer.cmd` pour mettre à jour la copie locale.
@@ -205,7 +219,7 @@ Le cadre est ajouté **après** l’IA ; ses textes et logos ne sont jamais envo
    avec les accès et le crédit nécessaires, tu peux la réutiliser. Ne pas la partager
    dans une conversation ni la placer dans le code. L’abonnement ChatGPT et la
    facturation API sont distincts : https://help.openai.com/en/articles/9039756
-4. Le modèle proposé est **`gpt-image-1.5`**, avec qualité Standard (`medium`).
+4. Le modèle proposé est **`gpt-image-2.6-sunburst`**, avec qualité Standard (`medium`).
    L’identifiant est modifiable si les modèles accessibles à ton projet évoluent.
    Les choix de qualité sont basse, standard et haute ; le coût et le délai varient.
 5. Pour tester sans webcam : onglet **Caméra**, source **Simulation**, importer
@@ -214,8 +228,9 @@ Le cadre est ajouté **après** l’IA ; ses textes et logos ne sont jamais envo
 
 Le connecteur transmet la photo et le prompt à `POST https://api.openai.com/v1/images/edits`
 en multipart, puis lit l’image `b64_json` renvoyée par le service. Une seule image
-est demandée. Pour `gpt-image-1.5`, `input_fidelity=high` vise une meilleure conservation
-des traits ; la ressemblance doit néanmoins être évaluée sur tes photos.
+est demandée. Le prompt demande de conserver les traits de chaque personne ; la
+ressemblance doit être évaluée sur tes photos. `input_fidelity` n’est pas envoyé
+avec cette génération de modèles.
 L’original est enregistré avant l’appel et le cadre est ajouté après la génération.
 Il n’y a aucun nouvel appel automatique après une erreur ou un délai dépassé.
 

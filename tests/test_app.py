@@ -214,7 +214,7 @@ def test_provider_ui_uses_matching_key_and_model(qt_app, monkeypatch):
     assert "déjà disponible" not in dialog.key.placeholderText()
     assert dialog.openai_model.isVisible() and not dialog.model.isVisible()
     value = dialog.collect()
-    assert value.ai_provider == "openai" and value.openai_model == "gpt-image-1.5"
+    assert value.ai_provider == "openai" and value.openai_model == "gpt-image-2.6-sunburst"
     assert value.ai_model == "gemini-2.5-flash-image"
     dialog.close()
 
