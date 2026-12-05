@@ -47,8 +47,9 @@ class SettingsDialog(QDialog):
         camera_form = self.tab("Caméra")
         camera_form.addRow("Source", self.camera)
         self.canon_mode = self.combo([("Aperçu en direct (Live View)", True),
-                                     ("Flash studio filaire (aperçu désactivé)", False)],
+                                     ("Flash studio filaire", False)],
                                     settings.canon_live_view)
+        self.canon_mode.setToolTip("Le mode Flash studio filaire coupe l’aperçu en direct de l’application.")
         camera_form.addRow("Mode Canon", self.canon_mode)
         self.canon_capture_button = button('Prendre et enregistrer une photo test', self.test_canon_capture, True)
         camera_form.addRow(self.canon_capture_button)
@@ -75,7 +76,8 @@ class SettingsDialog(QDialog):
         camera_form.addRow(self.canon_link)
         self.canon_note = label('550D : USB, mode photo et JPEG. Fermer EOS Utility/dslrBooth. DLL Canon séparées ; matériel à valider sur Windows.', 'muted')
         camera_form.addRow(self.canon_note)
-        self.canon_autofocus = QCheckBox('Demander l’autofocus au déclenchement si l’objectif est en AF')
+        self.canon_autofocus = QCheckBox('Autofocus au déclenchement')
+        self.canon_autofocus.setToolTip("L’objectif doit être en position AF.")
         self.canon_autofocus.setChecked(settings.canon_autofocus)
         camera_form.addRow(self.canon_autofocus)
         self.canon_rotation = self.combo([('Orientation du boîtier', 0), ('90° vers la gauche', -90),
@@ -228,14 +230,15 @@ class SettingsDialog(QDialog):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         headings = {
-            "Caméra": ("Caméra et déclenchement", "Choisissez une source, puis ajustez le rythme de la prise de vue."),
+            "Caméra": ("Caméra et déclenchement", ""),
             "Paramètres IA": ("Moteur IA", "OpenAI ou Local · commun à tous les styles."),
             "Impression": ("Impression et sauvegarde", "Réglez la sortie et conservez les originaux ainsi que les résultats."),
             "Templates": ("Cadres PNG", "Le placement est mémorisé par cadre. Le format du tirage se règle dans Impression."),
         }
         heading, description = headings.get(title, (title, ""))
         form.addRow(label(heading, "tileValue"))
-        form.addRow(label(description, "muted"))
+        if description:
+            form.addRow(label(description, "muted"))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(content)

@@ -293,8 +293,13 @@ def test_operator_canon_check_is_preview_only(qt_app, sdk):
 
 
 def test_camera_panel_shows_only_selected_source_fields(qt_app):
+    from PySide6.QtCore import QPoint, QRect
+    from myselfieai.widgets import STYLESHEET
+
     dialog = SettingsDialog(Settings())
     try:
+        dialog.setStyleSheet(STYLESHEET)
+        dialog.resize(900, 650)
         dialog.show()
         qt_app.processEvents()
         assert dialog.simulation_row.isVisible() and not dialog.canon_sdk_row.isVisible()
@@ -304,6 +309,10 @@ def test_camera_panel_shows_only_selected_source_fields(qt_app):
         assert dialog.canon_sdk_row.isVisible() and dialog.canon_test_button.isVisible()
         assert dialog.canon_mode.isVisible() and dialog.canon_capture_button.isVisible()
         assert dialog.canon_mode.y() < dialog.canon_capture_button.y() < dialog.canon_sdk_row.y()
+        viewport = dialog.tabs.widget(0).viewport()
+        for control in (dialog.canon_mode, dialog.canon_capture_button):
+            position = control.mapTo(viewport, QPoint())
+            assert viewport.rect().contains(QRect(position, control.size()))
         assert not dialog.webcam.isVisible() and not dialog.simulation_row.isVisible()
         dialog.camera.setCurrentIndex(dialog.camera.findData('webcam'))
         assert dialog.webcam.isVisible() and not dialog.canon_sdk_row.isVisible()

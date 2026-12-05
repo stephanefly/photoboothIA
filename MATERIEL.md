@@ -68,8 +68,8 @@ la liaison USB. Les étapes manuelles ci-dessous restent disponibles si nécessa
 5. Ouvrir **Paramètres → Caméra**, choisir **Canon EOS 550D — EDSDK** comme source
    et sélectionner le dossier qui contient `EDSDK.dll`. Sous **Mode Canon**,
    choisir **Aperçu en direct (Live View)** pour afficher le retour vidéo ou
-   **Flash studio filaire (aperçu désactivé)** pour une prise avec un flash de
-   studio relié à la griffe. Vérifier aussi que le Live View du boîtier est fermé.
+   **Flash studio filaire** pour une prise sans aperçu avec un flash relié
+   à la griffe. Vérifier aussi que le Live View du boîtier est fermé.
    **Tester le Canon** ouvre une session de vérification. Pour vérifier l'éclair,
    cliquer sur **Prendre et enregistrer une photo test**. Le JPEG est sauvegardé
    dans un dossier de session sans traitement IA ni impression.
