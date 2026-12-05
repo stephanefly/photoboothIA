@@ -64,6 +64,8 @@ class MangaEngine:
     def __init__(self, cpu=False):
         self.cpu = cpu
         self.pipe = None
+        self.stage = 'load'
+        self.device_name = 'non détecté'
 
     def load(self, status=print):
         if self.pipe is not None:
@@ -74,13 +76,15 @@ class MangaEngine:
         from diffusers import StableDiffusionImg2ImgPipeline, DDIMScheduler
         if self.cpu:
             device = torch.device('cpu')
+            self.device_name = 'CPU'
             status('Chargement sur processeur (mode lent)...')
         else:
             import torch_directml
             if torch_directml.device_count() == 0:
                 raise RuntimeError('Aucun GPU DirectML detecte. Verifie le pilote AMD.')
             device = torch_directml.device()
-            status('GPU : ' + torch_directml.device_name(0))
+            self.device_name = torch_directml.device_name(0)
+            status('GPU : ' + self.device_name)
         pipe = StableDiffusionImg2ImgPipeline.from_pretrained(
             str(MODEL_PATH), local_files_only=True,
             torch_dtype=torch.float32, use_safetensors=True)
@@ -97,8 +101,10 @@ class MangaEngine:
     def transform(self, source, destination, prompt, status=print):
         import time
         import torch
+        self.stage = 'load'
         self.load(status)
         from PIL import Image, ImageOps
+        self.stage = 'prepare'
         with Image.open(source) as original:
             original_size = ImageOps.exif_transpose(original).size
         image, content_size, offset = prepare_image(source)
@@ -107,8 +113,12 @@ class MangaEngine:
             status('Transformation : etape ' + str(step + 1) + '/12')
             return kwargs
         # Le bruit est genere sur CPU : pas de generateur CUDA pour AMD.
-        with torch.inference_mode():
+        # DirectML 0.2.5 échoue avec inference_mode (issue Microsoft #602).
+        # no_grad désactive les gradients sans créer de tenseurs d'inférence.
+        with torch.no_grad():
+            self.stage = 'encode'
             positive, negative = encode_prompts(self.pipe, prompt)
+            self.stage = 'generate'
             result = self.pipe(
                 prompt_embeds=positive, negative_prompt_embeds=negative, image=image,
                 strength=0.60, num_inference_steps=20, guidance_scale=7.0,
@@ -118,6 +128,7 @@ class MangaEngine:
             raise RuntimeError('Image bloquee par le filtre du modele. Essaie un autre portrait.')
         # Retirer seulement les marges techniques ajoutees, puis restituer les
         # dimensions exactes de l original (sans pretendre ajouter du detail).
+        self.stage = 'save'
         left, top = offset
         width, height = content_size
         output = result.images[0].crop((left, top, left + width, top + height))

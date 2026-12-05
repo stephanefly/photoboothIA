@@ -40,6 +40,16 @@ Le bouton Manga reste indisponible tant que les fichiers du moteur ne sont pas i
 Le test de l'installateur vérifie une opération DirectML, pas une génération complète.
 Aucun test réel RX 580/Windows n'a pu être exécuté dans l'environnement de développement.
 
+## Erreurs et diagnostic
+
+**Détails → Copier** fournit l’étape, l’erreur, les versions et une trace technique
+limitée. Le fichier `diagnostic_ia.txt` est conservé avec l’original de la session.
+L’erreur `Cannot set version_counter for inference tensor` a été signalée dans
+[Microsoft DirectML #602](https://github.com/microsoft/DirectML/issues/602).
+La version 0.3.2 utilise `torch.no_grad()` plutôt qu’`inference_mode()` ; mettre
+à jour le code, relancer et tester manuellement sur la borne. Aucun changement
+des poids ni téléchargement supplémentaire requis pour ce correctif.
+
 ## Version exécutable
 
 `windows/Construire_exe.cmd` copie ce dossier et l'installateur à côté de l'exécutable.

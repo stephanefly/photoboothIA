@@ -14,7 +14,7 @@ from myselfieai.ai_test_ui import AITestDialog
 from myselfieai.app import BoothWindow
 from myselfieai.config import DEFAULT_PROMPT, LEGACY_PROMPT, Settings, get_api_key, read_yaml_api_key
 from myselfieai.images import demo_photo, jpeg_bytes
-from myselfieai.local_ai import LocalMangaProvider
+from myselfieai.local_ai import LocalMangaError, LocalMangaProvider
 from myselfieai.settings_ui import SettingsDialog
 from myselfieai.workflow import create_session, finish_session
 
@@ -93,7 +93,7 @@ def test_missing_local_install_preserves_original(tmp_path, monkeypatch):
     assert session.final.exists() and not session.ai_error
 
 
-@pytest.mark.parametrize('failure', ['timeout', 'worker_error', 'crash', 'bad_size'])
+@pytest.mark.parametrize('failure', ['timeout', 'worker_error', 'crash', 'bad_size', 'bad_json', 'bad_structure'])
 def test_local_errors_never_retry_and_clean_temporary_files(fake_worker, monkeypatch, failure):
     calls = []
     def run(command, **kwargs):
@@ -105,19 +105,24 @@ def test_local_errors_never_retry_and_clean_temporary_files(fake_worker, monkeyp
         if failure == 'worker_error':
             Path(payload['response']).write_text(json.dumps({'ok': False, 'error': 'GPU indisponible'}))
             return subprocess.CompletedProcess(command, 1)
+        if failure in {'bad_json', 'bad_structure'}:
+            Path(payload['response']).write_text('{' if failure == 'bad_json' else '[]')
+            return subprocess.CompletedProcess(command, 1, stderr='RuntimeError: exemple technique')
         if failure == 'bad_size':
             Image.new('RGB', (32, 32)).save(payload['output'])
             Path(payload['response']).write_text(json.dumps({'ok': True}))
             return subprocess.CompletedProcess(command, 0)
         return subprocess.CompletedProcess(command, 1)
     monkeypatch.setattr('myselfieai.local_ai.subprocess.run', run)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(LocalMangaError) as caught:
         LocalMangaProvider().transform(demo_photo(), 'test')
     assert len(calls) == 1 and not calls[0].parent.exists()
+    assert 'Fournisseur : Local' in caught.value.details
+    assert 'Original conservé' in caught.value.details
 
 
 def test_local_operator_backend_works_without_key(qt_app, fake_worker, tmp_path):
-    # Le panneau courant est réservé à OpenAI ; le moteur local reste compatible.
+    # Le moteur choisi dans les réglages non enregistrés est utilisé.
     photo = tmp_path / 'portrait.jpg'
     demo_photo().save(photo)
     operator = SettingsDialog(Settings(ai_provider='openai', output_dir=str(tmp_path / 'output')))

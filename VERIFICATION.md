@@ -1,4 +1,31 @@
-# Vérification du prototype 0.3.1
+# Vérification du prototype 0.3.2
+
+## Détails Local et compatibilité DirectML — 0.3.2
+
+Les erreurs locales fournissent maintenant `details` au même parcours que les
+erreurs OpenAI : Détails côté invité et opérateur, copie et fichier
+`diagnostic_ia.txt`. Fenêtre de lecture défilante et sélectionnable. Le worker
+retourne étape, type, métadonnées des versions installées, GPU et huit cadres
+de trace au maximum (nom de fichier, fonction, ligne ; sans code ni variables).
+Le pont limite la réponse à 64 Ko et filtre prompt, chemins connus et clés de
+forme sk- ; aucune reprise intégrale de stdout/stderr. Une dernière ligne stderr
+filtrée peut préciser un arrêt sans réponse JSON. Les erreurs d’installation,
+démarrage, timeout, réponse ou image invalide ont elles aussi un diagnostic.
+
+L’erreur transmise par la capture correspond au signalement Microsoft DirectML
+#602, qui rapporte également ce problème en version 0.2.5.dev240914 et propose
+`no_grad` à la place d’`inference_mode`. Le moteur remplace ce contexte autour
+de l’encodage et de la génération. Source primaire consultée :
+https://github.com/microsoft/DirectML/issues/602
+
+Un vrai sous-processus lance le worker avec un moteur de test en échec : trace et
+métadonnées arrivent jusqu’à l’interface et au fichier, sans prompt ni chemin
+privé. Détails est accessible dans les deux parcours ; garder l’original efface
+le diagnostic courant et conserve l’historique sur disque. Un test du code de
+transformation avec un faux module torch vérifie que l’encodage et le pipeline
+passent sous no_grad et restituent les dimensions exactes. Aucun torch installé
+dans l’environnement principal ; aucun poids chargé, aucune génération GPU.
+Le comportement réel du correctif nécessite un nouvel essai sur la RX580.
 
 ## Choix OpenAI ou Local — 0.3.1
 
@@ -249,7 +276,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**141 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**147 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -267,6 +294,7 @@ Le fichier `tests_results.xml` contient le rapport machine.
 | Gemini | Requête REST et réponse image testées avec réponses HTTP simulées ; 400/403/404/429/503 et absence d’image gérées |
 | OpenAI | Multipart photo + prompt vérifié, réponse base64 décodée, erreurs 400/401/403/404/429/503 gérées sans fuite de clé ; aucun nouvel appel automatique après timeout |
 | Diagnostic OpenAI | Causes courantes reconnues, métadonnées filtrées, message brut exclu, fichier de diagnostic et accès Détails testés sans appel supplémentaire |
+| Diagnostic Local | Vrai worker avec moteur de test en échec, métadonnées/trace filtrées, Détails invité/opérateur, copie défilante et original conservé ; contournement no_grad testé avec faux torch |
 | Migration du modèle | Ancien modèle remplacé dans la requête et les réglages chargés, modèle personnalisé et autres préférences conservés, input_fidelity absent |
 | Paramètres IA | Deux moteurs seulement : OpenAI et Local ; champs adaptés, sélection persistée et annulation ; test du style avec moteur et réglages non enregistrés |
 | Clé API | Champ prioritaire, coffre simulé et clé conservée au redémarrage, secret absent du JSON ; YAML historique en dernier recours, exclu de Git/ZIP, aucun bloc YAML dans l’interface |

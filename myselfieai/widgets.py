@@ -3,7 +3,8 @@ import logging
 
 from PySide6.QtCore import QRectF, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QApplication, QFrame, QLabel, QMessageBox, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabel,
+                              QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 
 class ImageView(QWidget):
@@ -105,14 +106,18 @@ def restyle(widget, name, value):
 
 def show_diagnostic(parent, details):
     """Texte sélectionnable et copiable, sans requête API supplémentaire."""
-    box = QMessageBox(parent)
+    box = QDialog(parent)
     box.setWindowTitle("Diagnostic IA")
-    box.setTextFormat(Qt.TextFormat.PlainText)
-    box.setText(details)
-    box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard)
-    copy = box.addButton("Copier", QMessageBox.ButtonRole.ActionRole)
-    box.addButton("Fermer", QMessageBox.ButtonRole.AcceptRole)
-    copy.clicked.connect(lambda: QApplication.clipboard().setText(details))
+    box.resize(900, 650)
+    layout = QVBoxLayout(box)
+    text = QPlainTextEdit()
+    text.setReadOnly(True)
+    text.setPlainText(details)
+    layout.addWidget(text)
+    actions = QHBoxLayout()
+    actions.addWidget(button("Copier", lambda: QApplication.clipboard().setText(details), True))
+    actions.addWidget(button("Fermer", box.accept))
+    layout.addLayout(actions)
     box.exec()
 
 
@@ -145,8 +150,8 @@ QPushButton#quitButton:hover { background: #3a202b; border-color: #854455; color
 QPushButton#chromeButton:disabled { color: #53647b; border-color: #1d2b3c; }
 QPushButton#guestButton { font-size: 32px; border-radius: 24px; padding: 16px 24px; }
 QPushButton#guestButton[compact="true"] { font-size: 28px; }
-QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit { background: #0d1623; border: 1px solid #34465e; border-radius: 8px; padding: 9px 10px; color: #edf3fa; selection-background-color: #35695e; }
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QTextEdit:focus { border: 1px solid #74e2c2; }
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit { background: #0d1623; border: 1px solid #34465e; border-radius: 8px; padding: 9px 10px; color: #edf3fa; selection-background-color: #35695e; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus { border: 1px solid #74e2c2; }
 QLineEdit:disabled { color: #60718a; border-color: #253247; }
 QComboBox::drop-down { width: 28px; border: 0; }
 QComboBox QAbstractItemView { background: #162538; color: #edf3fa; selection-background-color: #2f6357; padding: 6px; }

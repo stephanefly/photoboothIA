@@ -3,6 +3,27 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
+## Détails des erreurs locales — version 0.3.2
+
+En cas d’erreur Local, **Détails** ouvre une fenêtre défilante avec **Copier** et
+**Fermer**, dans le parcours invité comme dans le test opérateur. Le diagnostic
+indique l’étape, le type d’erreur, le code de sortie, les versions Python/torch/
+DirectML/diffusers/transformers et le GPU quand le worker les communique.
+Une trace limitée aux fichiers, fonctions et numéros de ligne facilite le dépannage.
+Le texte est conservé dans `diagnostic_ia.txt`, à côté de l’original ; le prompt,
+les chemins complets et les sorties brutes du processus n’y sont pas recopiés.
+Copier ou Fermer ne déclenche aucun nouveau calcul ni aucune impression.
+
+Le message **Cannot set version_counter for inference tensor** correspond à une
+incompatibilité signalée pour DirectML et `torch.inference_mode()` : le moteur
+utilise désormais **`torch.no_grad()`**, sans gradients et sans changement des
+poids. Aucun réessai ni repli CPU/API automatique. Ce correctif reste à confirmer
+sur la RX580 ; les tests automatisés n’exécutent pas l’inférence GPU réelle.
+Source : https://github.com/microsoft/DirectML/issues/602
+
+Après la mise à jour, relancer le logiciel et refaire un test manuel. Ce changement
+de code ne demande pas de retélécharger le modèle ni de compiler le logiciel.
+
 ## Onglets et styles personnalisés — version 0.3.1
 
 Les paramètres séparent **Caméra**, **Impression** (imprimante, copies,
