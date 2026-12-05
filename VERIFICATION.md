@@ -1,4 +1,12 @@
-# Vérification du prototype 0.1.5
+# Vérification du prototype 0.1.6
+
+## Gestion de la fenêtre — 0.1.6
+
+Ajout de deux boutons visibles : Réduire (barre des tâches) et Fenêtre/Plein écran
+(redimensionnement libre en mode fenêtre). Les deux restent disponibles pendant
+un traitement. Les tests Qt hors écran vérifient les changements d’état, le
+redimensionnement et la poursuite d’une tâche de fond après réduction. L’affichage
+natif dans la barre des tâches Windows reste à confirmer sur le poste utilisateur.
 
 ## Clé API YAML — 0.1.5
 
@@ -71,7 +79,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**70 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**72 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -96,6 +104,7 @@ Le fichier `tests_results.xml` contient le rapport machine.
 | Réactivité | Le timer Qt continue pendant une tâche de fond ; aperçu toujours actualisé pendant le compte à rebours |
 | Retour accueil | Timer de retour et bouton Recommencer testés |
 | Quitter | Confirmation/annulation, libération caméra pendant le compte à rebours, attente du traitement et absence d’impression automatique après demande de fermeture |
+| Fenêtre / Réduire | Sortie du plein écran, redimensionnement à 1150 × 780, retour plein écran et traitement terminé alors que la fenêtre reste réduite |
 | Mise à jour Git | Fast-forward réel entre dépôts temporaires, blocage sur modifications locales/divergence/mauvaise branche/mauvais dépôt, verrou partagé avec l’application |
 | Canon absent | Erreur explicite et retour à l’accueil vérifiés ; pas de fausse capture |
 | Syntaxe Python | Compilation `compileall` réussie |

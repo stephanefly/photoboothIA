@@ -56,6 +56,10 @@ L’application ne remplace jamais un fichier `config.yaml` déjà présent.
    Aucun crédit API ni papier n’est consommé.
 
 Le raccourci lance une application de bureau Python/Qt, sans navigateur.
+En haut à droite, **Réduire** place l’application dans la barre des tâches sans
+l’arrêter. **Fenêtre** permet de quitter le plein écran et de redimensionner la
+fenêtre ; le bouton devient alors **Plein écran** pour revenir au mode tactile.
+Ces deux commandes restent disponibles pendant un traitement photo ou IA.
 **F11** bascule entre fenêtre et plein écran. Le bouton **Quitter**, en haut à droite,
 ferme l’application après confirmation. Si un traitement ou un envoi à l’imprimante
 est en cours, il se termine avant la fermeture ; aucune nouvelle impression automatique

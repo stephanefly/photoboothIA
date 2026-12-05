@@ -4,7 +4,7 @@ import logging
 from logging.handlers import RotatingFileHandler
 import sys
 
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QEvent, QTimer, Qt
 from PySide6.QtGui import QImage, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QMainWindow,
                               QMessageBox, QProgressBar, QStackedWidget, QVBoxLayout, QWidget)
@@ -57,10 +57,19 @@ class BoothWindow(QMainWindow):
         self.gear = button("⚙", self.open_settings, True)
         self.gear.setMinimumHeight(44)
         self.gear.setToolTip("Paramètres opérateur")
+        self.window_button = button("Plein écran", self.toggle_fullscreen, True)
+        self.window_button.setToolTip("Basculer entre fenêtre redimensionnable et plein écran (F11)")
+        self.minimize_button = button("Réduire", self.showMinimized, True)
+        self.minimize_button.setToolTip("Réduire dans la barre des tâches sans quitter")
+        for control in (self.window_button, self.minimize_button):
+            control.setMinimumHeight(44)
+            control.setStyleSheet("font-size: 17px; padding: 8px 14px;")
         self.quit_button = button("Quitter", self.request_quit, True)
         self.quit_button.setMinimumHeight(44)
         header.addWidget(self.home_button)
         header.addWidget(self.gear)
+        header.addWidget(self.window_button)
+        header.addWidget(self.minimize_button)
         header.addWidget(self.quit_button)
         layout.addLayout(header)
         self.stack = QStackedWidget()
@@ -76,7 +85,7 @@ class BoothWindow(QMainWindow):
         self.mode_label.setWordWrap(False)
         footer.addWidget(self.mode_label)
         footer.addStretch()
-        version = label("MySelfieAI  /  Prototype 0.1.5", "muted")
+        version = label("MySelfieAI  /  Prototype 0.1.6", "muted")
         version.setWordWrap(False)
         footer.addWidget(version)
         layout.addLayout(footer)
@@ -419,6 +428,11 @@ class BoothWindow(QMainWindow):
 
     def toggle_fullscreen(self):
         self.showNormal() if self.isFullScreen() else self.showFullScreen()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "window_button"):
+            self.window_button.setText("Fenêtre" if self.isFullScreen() else "Plein écran")
 
     def request_quit(self):
         if self.quitting:

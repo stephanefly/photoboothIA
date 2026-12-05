@@ -286,3 +286,40 @@ def test_cancel_quit_resumes_result_timer(qt_app, tmp_path, monkeypatch):
     assert window.return_timer.isActive()
     assert window.isVisible() and not window.quitting
     window.close()
+
+
+def test_window_button_exits_fullscreen_and_allows_resize(qt_app):
+    window = BoothWindow(Settings())
+    window.showFullScreen()
+    qt_app.processEvents()
+    assert window.window_button.text() == "Fenêtre"
+    window.window_button.click()
+    qt_app.processEvents()
+    assert not window.isFullScreen() and window.window_button.text() == "Plein écran"
+    window.resize(1150, 780)
+    qt_app.processEvents()
+    assert window.width() == 1150 and window.height() == 780
+    window.window_button.click()
+    qt_app.processEvents()
+    assert window.isFullScreen()
+    window.close()
+
+
+def test_minimize_keeps_processing_running(qt_app, tmp_path):
+    settings = Settings(output_dir=str(tmp_path))
+    window = BoothWindow(settings)
+    window.showFullScreen()
+    session = create_session(jpeg_bytes(demo_photo()), settings)
+    def work():
+        time.sleep(0.2)
+        return finish_session(session, settings)
+    window.start_processing()
+    window.run_job(work, window.on_processed, window.processing_failed)
+    assert window.minimize_button.isEnabled() and window.window_button.isEnabled()
+    window.minimize_button.click()
+    qt_app.processEvents()
+    assert window.isMinimized()
+    wait_until(qt_app, lambda: window.page_name == "result" and not window.jobs)
+    assert window.isMinimized() and session.final.exists()
+    window.showNormal()
+    window.close()
