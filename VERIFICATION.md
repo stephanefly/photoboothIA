@@ -1,4 +1,72 @@
-# Vérification du prototype 0.2.4
+# Vérification du prototype 0.3.0
+
+## Assemblage de la PR #1 et simplification OpenAI
+
+La branche des styles reprend les correctifs de main `b22c341` (moteur local),
+`9599a6e` (détection Python) et `4f6c2e7` (dimensions sans recadrage et lanceurs
+Windows). Les conflits de README et de version ont été combinés ; version 0.3.0
+conservée. Aucun module moteur local ni correctif de composition remplacé par
+une ancienne version.
+
+Selon la dernière demande opérateur, les onglets fixes sont **Caméra**,
+**Impression**, **Paramètres IA** (OpenAI uniquement), suivis des styles dont
+**Manga**. Aucun sélecteur Gemini/Local/Simulation ni bloc YAML dans le panneau.
+Les connecteurs et profils historiques restent compatibles dans le moteur ;
+Annuler conserve le profil, Enregistrer configure OpenAI.
+
+Les tests vérifient ajout, renommage, suppression, refus du dernier style,
+validation des noms/prompts, persistance et annulation. Le prompt personnalisé
+historique devient Manga sans perte ; un dictionnaire de styles existant est
+conservé. Le choix invité défile et `session_prompt` reste identique au réessai,
+même si les réglages sont modifiés entre-temps. Un style peut être testé avec
+les champs non enregistrés, indépendamment d’un autre brouillon incomplet.
+
+La clé saisie est prioritaire pour le test et, après Enregistrer, dans le coffre.
+Les tests utilisent un coffre simulé : pas de création de YAML, pas de secret
+dans le JSON, conservation de la clé lorsque le champ reste vide, priorité sur
+un ancien YAML invalide et sur l’environnement. Aucun YAML n’est créé au lancement.
+L’ancien lecteur reste un dernier recours pour éviter une perte de compatibilité.
+
+L’essai sur photo local et le parcours invité sur un second style jusqu’au PDF
+passent avec un vrai sous-processus de test, sans torch ni GPU. Un timeout local
+conserve l’original, ne réessaie pas et n’imprime pas, même avec l’option automatique
+activée. Les réponses OpenAI et Gemini sont simulées. Les captures des deux
+nouveaux onglets sont produites depuis Qt et inspectées. Ces résultats ne valident
+ni l’inférence RX580, ni l’API réelle, ni l’exécution des scripts Windows.
+
+## Rangement des lanceurs Windows
+
+Les sept .cmd sont déplacés dans windows/, y compris l’installateur IA locale
+ajouté simultanément sur main. Le helper calcule la racine depuis son
+dossier sans changer vers un chemin UNC, la copie locale inclut windows/, et les
+installateurs visent le nouveau chemin du lanceur de mise à jour. L’application
+adapte l’ancien raccourci au premier redémarrage, en arrière-plan, uniquement si
+sa cible correspond à l’ancien fichier attendu. Tests avec processus PowerShell
+simulé : chemin transmis comme donnée d’environnement, désactivation hors Windows
+et timeout sans blocage du démarrage. L’archive est contrôlée avec les nouveaux
+chemins et les fins de ligne CMD Windows. L’exécution native de CMD/Robocopy et
+la modification réelle d’un .lnk sur Windows restent à confirmer sur le PC.
+
+## Prompt fourni, suppression du recadrage et dimensions — 0.2.5
+
+Prompt français fourni par l’utilisateur repris exactement, sans suffixe. Migration
+du seul ancien défaut, sans écrasement des textes personnalisés. Les anciens points
+crop_x/crop_y sont ignorés et disparaissent au prochain enregistrement.
+Le moteur remplace ImageOps.fit par une adaptation entière sans découpe ni étirement.
+Sans cadre, la composition garde les dimensions d’entrée. L’image transformée est
+normalisée aux dimensions de l’original ; avec un cadre, la composition papier est
+une sortie distincte, avec la photo entière et des marges si nécessaire.
+Les dimensions demandées à OpenAI respectent le ratio source dans les limites
+documentées (multiples de 16, ratio 1:3 à 3:1 et bornes de pixels). Tests sur formats
+portrait, paysage, carré et extrêmes ; les limites du service et les dimensions des
+fichiers sauvegardés sont vérifiées avec des réponses HTTP simulées. Les bords de
+référence restent visibles, le modèle n’est pas réputé conserver la composition
+parfaitement pour autant. Aucun résultat IA réel n’a été généré ici.
+Le diagnostic lit aussi moderation_stage et quatre catégories publiques connues,
+sans réponse brute et sans réessai. Un refus ne prouve pas que le nom de l’artiste
+en était la cause ; la nouvelle formulation n’est pas une garantie d’acceptation.
+
+Documentation : https://developers.openai.com/api/docs/guides/image-generation
 
 ## Prompt unique et retrait de l’onglet recadrage — 0.2.4
 
@@ -165,7 +233,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**98 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**138 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -173,19 +241,20 @@ Le fichier `tests_results.xml` contient le rapport machine.
 | --- | --- |
 | Application Qt réelle | Fenêtres créées et actions déclenchées dans les tests ; captures PNG produites depuis les widgets réels |
 | Présentation tactile | Accueil épuré, boutons centrés et agrandis à 900 × 650, libellés de résultat non tronqués après succès/échec IA, collage et affichage de clé sans sauvegarde implicite |
-| Prompt unique | Défaut Miyazaki, anciennes listes remplacées, édition conservée et texte transmis sans suffixe, aucun sélecteur invité/opérateur, trois onglets |
+| Styles | Un prompt par onglet, ajout/renommage/suppression, au moins un style, noms uniques et prompts non vides, save/cancel ; choix invité défilant et prompt figé au réessai |
 | Classique complet | Accueil → choix → aperçu simulé → compte à rebours → capture → composition → PDF |
 | Manga simulation complet | Même parcours avec filtre local, clairement étiqueté sans IA |
 | Cadres | Transparence, superposition au-dessus de la photo, rejet des PNG opaques ou du mauvais ratio |
-| Recadrage | Positions gauche/droite testées sur une image de référence |
+| Aucun recadrage | Dimensions originales conservées sans cadre, bords visibles dans un cadre et marges sans déformation ; dimensions IA restaurées |
 | Réglages | Enregistrement/relecture, zone hors page refusée, import local du cadre et prompts conservés |
 | Sauvegarde | Dossiers uniques, original et résultat séparés, JPEG final à 300 dpi |
 | Gemini | Requête REST et réponse image testées avec réponses HTTP simulées ; 400/403/404/429/503 et absence d’image gérées |
 | OpenAI | Multipart photo + prompt vérifié, réponse base64 décodée, erreurs 400/401/403/404/429/503 gérées sans fuite de clé ; aucun nouvel appel automatique après timeout |
 | Diagnostic OpenAI | Causes courantes reconnues, métadonnées filtrées, message brut exclu, fichier de diagnostic et accès Détails testés sans appel supplémentaire |
 | Migration du modèle | Ancien modèle remplacé dans la requête et les réglages chargés, modèle personnalisé et autres préférences conservés, input_fidelity absent |
-| Sélection du fournisseur | Clé et modèle du bon fournisseur, pas de réutilisation d’une clé Gemini pour OpenAI ; anciens réglages compatibles |
-| Clé YAML | Création sans écrasement, UTF-8 avec BOM Windows, priorité et séparation des clés, erreurs sans fuite, relecture après édition, exclusion Git/ZIP et conservation pendant une mise à jour Git |
+| Paramètres IA | Modèle, qualité et clé OpenAI uniquement ; champs non enregistrés utilisés par le test du style ; anciens connecteurs conservés |
+| Clé API | Champ prioritaire, coffre simulé et clé conservée au redémarrage, secret absent du JSON ; YAML historique en dernier recours, exclu de Git/ZIP, aucun bloc YAML dans l’interface |
+| Moteur local | Sous-processus de test hors ligne, style sélectionné jusqu’au PDF, dimensions préservées, erreurs/délais et nettoyage ; aucune clé ni API de repli |
 | Échec IA | Original conservé ; nouvelle tentative et recours à l’original testés dans l’interface |
 | Impression | PDF produit réellement, deux pages/copies et format portrait 100 × 150 mm vérifiés avec QtPdf |
 | Doubles appuis | Un seul travail par session, bouton bloqué après envoi |
@@ -207,12 +276,13 @@ keyring 25.7.0, pytest 9.2.0. Les fourchettes de versions sont dans les fichiers
 
 | Élément | Validation restante sur le PC Windows |
 | --- | --- |
-| Installation Windows | Exécuter `Installer_et_lancer.cmd`, vérifier les dépendances et le raccourci bureau |
-| Exécutable Windows | Lancer `Construire_exe.cmd`, puis tester le dossier distribué sur une machine sans Python ; aucun .exe Windows n’est livré ici |
+| Installation Windows | Exécuter `windows/Installer_et_lancer.cmd`, vérifier les dépendances et les raccourcis bureau, dont la migration de l’ancienne cible |
+| Exécutable Windows | Lancer `windows/Construire_exe.cmd`, puis tester le dossier distribué sur une machine sans Python ; aucun .exe Windows n’est livré ici |
 | Webcam réelle | Vérifier autorisations, index, résolution, qualité et vitesse de capture |
 | Canon EDSDK | **Non implémenté** ; nécessite le SDK officiel, le modèle exact et des essais matériels |
 | IA manga réelle | Connecteur fourni, mais aucun appel réel effectué ; vérifier clé, facturation, modèle, ressemblance, temps et qualité |
 | Coffre Windows | Vérifier l’enregistrement et la relecture via le Gestionnaire d’identifiants ; aucun secret n’a été enregistré pendant les tests |
+| Moteur RX 580 | Installation DirectML, téléchargement des poids, inférence hors ligne, qualité, ressemblance, mémoire et débit à vérifier sur la borne ; aucun poids ni environnement Python embarqué dans les sources |
 | Impression DNP | Vérifier le pilote, les marges, le format 4 × 6, le rendu des couleurs, les copies et les pannes physiques |
 | Exploitation événementielle | Endurance, reconnexions USB et charge de prestation non testées |
 
@@ -222,12 +292,23 @@ n’attestent pas d’une génération manga réelle.
 
 ## Raccordement IA locale AMD — 5 décembre 2026
 
-108 tests réussis, dont contrats du sous-processus local, prompt et dimensions
+Référence historique avant assemblage : 108 tests réussis, dont contrats du sous-processus local, prompt et dimensions
 transmis sans clé API, parcours tactile local jusqu'au PDF, erreurs et délais,
 nettoyage temporaire et original conservé. Le moteur de test ne génère pas d'IA.
-Les dépendances DirectML sont isolées dans Python 3.10, sans modifier les
+Les dépendances DirectML sont isolées dans `.venv-local`, sans modifier les
 dépendances de l'application principale. Les versions torch et torchvision
 correspondent aux métadonnées de la roue torch-directml Windows choisie.
 
 Non vérifiés ici : exécution des scripts CMD sous Windows, téléchargement complet
 des poids, inférence réelle sur RX 580, ressemblance et débit en prestation.
+
+### Correction de la détection Python
+
+L’installateur ne force plus Python 3.10 : réutilisation prioritaire de `.venv`,
+puis détection de Python 3.12 / 3.11 / 3.10 en 64 bits via le lanceur.
+Le moteur conserve son environnement isolé `.venv-local`.
+Les paquets officiels torch-directml fournissent des roues Windows pour ces versions.
+La disponibilité des dix paquets directs pour Python 3.12 Windows est vérifiée avec
+pip --dry-run --no-deps. La résolution transitive depuis Linux est limitée par
+les marqueurs de plateforme ; installation complète et script CMD restent à
+confirmer sur Windows.

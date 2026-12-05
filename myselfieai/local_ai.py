@@ -32,7 +32,7 @@ class LocalMangaProvider:
     def transform(self, photo, prompt):
         root, python, worker = local_paths()
         if not local_ready():
-            raise RuntimeError("Moteur local absent. Fermer le logiciel et lancer Installer_IA_locale.cmd dans son dossier.")
+            raise RuntimeError("Moteur local absent. Fermer le logiciel et lancer windows/Installer_IA_locale.cmd dans son dossier.")
         # Le dossier temporaire est privé à cette transformation, puis supprimé.
         with tempfile.TemporaryDirectory(prefix="myselfieai_local_") as folder:
             folder = Path(folder)
@@ -56,11 +56,11 @@ class LocalMangaProvider:
             except subprocess.TimeoutExpired:
                 raise RuntimeError("Calcul local interrompu après 30 minutes. Original conservé ; aucun réessai automatique.") from None
             except OSError:
-                raise RuntimeError("Impossible de démarrer le moteur local. Relancer Installer_IA_locale.cmd.") from None
+                raise RuntimeError("Impossible de démarrer le moteur local. Relancer windows/Installer_IA_locale.cmd.") from None
             try:
                 result = json.loads(response.read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                raise RuntimeError("Le moteur local s’est arrêté sans résultat. Vérifier le pilote AMD et relancer Installer_IA_locale.cmd.") from None
+                raise RuntimeError("Le moteur local s’est arrêté sans résultat. Vérifier le pilote AMD et relancer windows/Installer_IA_locale.cmd.") from None
             if process.returncode or not result.get("ok"):
                 raise RuntimeError("Transformation locale interrompue : " + str(result.get("error", "Erreur inconnue.")))
             try:

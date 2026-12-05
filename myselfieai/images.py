@@ -1,4 +1,4 @@
-"""Composition : recadrer la photo, puis poser le PNG par-dessus."""
+"""Conserver la photo entière et, si demandé, poser le cadre PNG par-dessus."""
 from io import BytesIO
 from pathlib import Path
 
@@ -18,8 +18,19 @@ def validate_template(path):
             raise ValueError("Ce PNG est opaque : la photo serait entièrement cachée.")
 
 
+def fit_without_crop(photo, size):
+    """Même canevas demandé, proportions conservées, marges blanches si nécessaire."""
+    return ImageOps.pad(photo.convert("RGB"), size, method=Image.Resampling.LANCZOS, color="white")
+
+
 def compose(photo, settings, preview=False):
     settings.validate()
+    if not settings.template:
+        # Le fichier sans cadre garde exactement les dimensions de la photo.
+        result = photo.convert("RGB").copy()
+        if preview:
+            result.thumbnail((1000, 1000))
+        return result
     # 300 dpi, formats physiques 100 × 150 mm (dimensions arrondies en pixels).
     size = (1772, 1181) if settings.orientation == "paysage" else (1181, 1772)
     if preview:
@@ -28,8 +39,7 @@ def compose(photo, settings, preview=False):
     x, y, w, h = settings.photo_zone
     left, top = round(x * size[0] / 100), round(y * size[1] / 100)
     width, height = max(1, round(w * size[0] / 100)), max(1, round(h * size[1] / 100))
-    fitted = ImageOps.fit(photo.convert("RGB"), (width, height), Image.Resampling.LANCZOS,
-                          centering=(settings.crop_x / 100, settings.crop_y / 100))
+    fitted = fit_without_crop(photo, (width, height))
     page.paste(fitted, (left, top))
     if settings.template:
         validate_template(settings.template)

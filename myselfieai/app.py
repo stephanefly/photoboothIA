@@ -10,13 +10,14 @@ from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QMainWind
                               QMessageBox, QProgressBar, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from .camera import CameraThread
-from .config import Settings, data_dir, get_api_key, ensure_yaml_config
+from .config import Settings, data_dir, get_api_key
 from .local_ai import local_ready
 from .instance import acquire_app_lock
 from .printing import PDF_PRINTER, print_image
 from .settings_ui import SettingsDialog
 from .widgets import ImageView, Job, STYLESHEET, button, label, panel, restyle, show_diagnostic
 from .workflow import create_session, finish_session, write_print_receipt
+from .windows_shortcuts import repair_update_shortcut
 
 
 class BoothWindow(QMainWindow):
@@ -217,7 +218,9 @@ class BoothWindow(QMainWindow):
                 control.setObjectName("guestButton")
                 control.setMinimumSize(320, 220)
                 control.setToolTip(name)
-                control.setText(control.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, 280))
+                control.setAccessibleName(name)
+                control.ensurePolished()
+                control.setText(control.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, 260))
                 self.choice_grid.addWidget(control, index // 2, index % 2)
                 self.style_buttons.append(control)
             self._choice_styles = list(styles)
@@ -239,7 +242,7 @@ class BoothWindow(QMainWindow):
     def begin(self):
         if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
             return
-        self.refresh_settings()  # Relire aussi une clé modifiée dans le YAML externe.
+        self.refresh_settings()  # Actualiser la disponibilité de la clé avant la session.
         self.session = None
         self.print_state = "idle"
         if self.settings.mode == "classique":
@@ -252,7 +255,7 @@ class BoothWindow(QMainWindow):
         if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
             return
         if manga and self.settings.ai_provider == "local" and not local_ready():
-            QMessageBox.warning(self, "Moteur local absent", "Lancer Installer_IA_locale.cmd avant de choisir le mode manga.")
+            QMessageBox.warning(self, "Moteur local absent", "Lancer windows/Installer_IA_locale.cmd avant de choisir le mode manga.")
             return
         if manga and self.settings.ai_provider in {"openai", "gemini"} and not get_api_key(self.settings.ai_provider):
             QMessageBox.warning(self, "Manga indisponible", "Ajouter une clé API dans les paramètres. Le mode classique reste disponible.")
@@ -566,16 +569,14 @@ def main():
     handler = RotatingFileHandler(data_dir() / "myselfieai.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, handlers=[handler], format="%(asctime)s %(levelname)s %(message)s")
     try:
-        ensure_yaml_config()
-    except ValueError as exc:
-        logging.warning("%s", exc)
-    try:
         settings = Settings.load()
     except Exception:
         QMessageBox.warning(None, "Réglages illisibles", "Les réglages enregistrés sont invalides. Le prototype démarre en simulation. Le fichier existant est conservé jusqu’au prochain enregistrement.")
         settings = Settings()
     window = BoothWindow(settings)
     window.show() if args.windowed else window.showFullScreen()
+    # L’ancien .cmd peut avoir été déplacé par Git pendant sa propre exécution.
+    window.run_job(repair_update_shortcut, lambda _: None, lambda _: None)
     result = app.exec()
     app_lock.unlock()
     sys.exit(result)

@@ -16,7 +16,7 @@ powershell -NoProfile -Command "$project=$env:MYSELFIEAI_PROJECT; $shell=New-Obj
 if errorlevel 1 goto failed
 echo Installation terminee. Raccourci MySelfieAI cree sur le bureau.
 if exist ".git" (
-    powershell -NoProfile -Command "$project=$env:MYSELFIEAI_PROJECT; $shell=New-Object -ComObject WScript.Shell; $shortcut=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Mettre a jour MySelfieAI.lnk')); $shortcut.TargetPath=Join-Path $project 'Mettre_a_jour.cmd'; $shortcut.WorkingDirectory=$project; $shortcut.Description='Mise a jour GitHub sans compilation'; $shortcut.Save()"
+    powershell -NoProfile -Command "$project=$env:MYSELFIEAI_PROJECT; $shell=New-Object -ComObject WScript.Shell; $shortcut=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Mettre a jour MySelfieAI.lnk')); $shortcut.TargetPath=Join-Path $project 'windows\Mettre_a_jour.cmd'; $shortcut.WorkingDirectory=$project; $shortcut.Description='Mise a jour GitHub sans compilation'; $shortcut.Save()"
     if errorlevel 1 goto failed
     echo Raccourci Mettre a jour MySelfieAI cree sur le bureau.
 )

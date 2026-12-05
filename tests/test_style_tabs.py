@@ -5,7 +5,7 @@ import pytest
 from PySide6.QtWidgets import QInputDialog, QMessageBox, QPushButton
 
 from myselfieai.app import BoothWindow
-from myselfieai.config import Settings
+from myselfieai.config import LEGACY_PROMPT, Settings
 from myselfieai.settings_ui import SettingsDialog
 from test_app import wait_until
 
@@ -74,7 +74,6 @@ def test_test_button_uses_its_style_and_shared_unsaved_openai_settings(qt_app, m
             pass
 
     monkeypatch.setattr("myselfieai.settings_ui.AITestDialog", FakeTest)
-    monkeypatch.setattr("myselfieai.settings_ui.read_yaml_api_key", lambda provider: "")
     monkeypatch.setattr("myselfieai.settings_ui.get_api_key", lambda provider: "")
     dialog = SettingsDialog(Settings(ai_provider="openai"))
     try:
@@ -112,6 +111,8 @@ def test_guest_style_reaches_transformation_and_manual_retry(qt_app, tmp_path, m
         wait_until(qt_app, lambda: window.page_name == "result" and not window.jobs)
         assert window.session.ai_error
         assert prompts == ["rétro"]
+        window.settings.style_prompts["Années 80"] = "Autre texte après la capture"
+        window.settings.prompt = "Autre prompt principal"
         window.retry_ai.click()
         wait_until(qt_app, lambda: window.page_name == "result" and not window.jobs)
         assert prompts == ["rétro", "rétro"]
@@ -131,3 +132,54 @@ def test_many_guest_styles_are_scrollable(qt_app):
         assert window.choice_scroll.verticalScrollBar().maximum() > 0
     finally:
         window.close()
+
+
+def test_last_style_cannot_be_removed(qt_app, monkeypatch):
+    messages = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: messages.append(args[2]))
+    dialog = SettingsDialog(Settings())
+    try:
+        dialog.remove_style(dialog.style_editors[0])
+        assert len(dialog.style_editors) == 1
+        assert list(dialog.collect().style_prompts) == ["Manga"]
+        assert "au moins un style" in messages[0]
+    finally:
+        dialog.close()
+
+
+def test_test_style_ignores_other_unfinished_drafts(qt_app, monkeypatch):
+    opened = []
+
+    class FakeTest:
+        def __init__(self, settings, key, parent):
+            opened.append((settings, key))
+
+        def exec(self):
+            pass
+
+    monkeypatch.setattr("myselfieai.settings_ui.AITestDialog", FakeTest)
+    monkeypatch.setattr("myselfieai.settings_ui.get_api_key", lambda provider: "stored-test-key")
+    dialog = SettingsDialog(Settings())
+    try:
+        dialog.add_style("Brouillon", "")
+        dialog.openai_quality.setCurrentIndex(dialog.openai_quality.findData("high"))
+        dialog.prompt.setPlainText("Prompt Manga en cours")
+        dialog.open_ai_test(dialog.prompt)
+        tested, key = opened[0]
+        assert tested.prompt == "Prompt Manga en cours"
+        assert tested.openai_quality == "high" and key == "stored-test-key"
+        with pytest.raises(ValueError):
+            dialog.collect()  # Enregistrer exige toujours la validité de tous les styles.
+    finally:
+        dialog.close()
+
+
+def test_explicit_saved_styles_are_authoritative(tmp_path):
+    styles = {"Manga": LEGACY_PROMPT, "Années 80": "Mon style rétro"}
+    settings = Settings(style_prompts=styles, prompt="Ancien champ compatible", ai_provider="local",
+                        webcam_index=2, copies=4, openai_quality="high")
+    settings.save(tmp_path)
+    loaded = Settings.load(tmp_path)
+    assert loaded.available_styles() == styles
+    assert loaded.prompt == "Ancien champ compatible" and loaded.ai_provider == "local"
+    assert loaded.webcam_index == 2 and loaded.copies == 4 and loaded.openai_quality == "high"

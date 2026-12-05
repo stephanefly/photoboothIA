@@ -161,4 +161,3 @@ class AITestDialog(QDialog):
             event.ignore()
         else:
             super().closeEvent(event)
-

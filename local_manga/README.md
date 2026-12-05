@@ -1,13 +1,17 @@
 # Moteur local AMD pour MySelfieAI
 
-Dans le dossier du logiciel, lancer `Installer_IA_locale.cmd`, puis sélectionner
-**Paramètres → Manga / IA → Fournisseur → Local — Radeon RX 580**.
-Le bouton **Tester la transformation IA sur une photo** utilise ce même moteur,
-sans clé API. La capture photobooth, la conservation de l'original et l'impression
-suivent le parcours habituel.
+Dans le dossier du logiciel, `windows/Installer_IA_locale.cmd` installe le moteur.
+Les anciens profils avec `ai_provider="local"` continuent de fonctionner sans clé.
+Depuis la version 0.3.0, l’interface Paramètres IA configure uniquement OpenAI :
+le sélecteur Local a été retiré à la demande de l’opérateur. Enregistrer dans ce
+panneau passe à OpenAI ; Annuler conserve le profil local. Le connecteur local
+et l’essai sur photo restent disponibles dans le code et couverts par les tests.
+La capture photobooth, la conservation de l’original et l’impression suivent
+le parcours habituel.
 
-Python **3.10 64 bits avec le lanceur py** est nécessaire pour le moteur.
-Il est installé dans `.venv-local`, séparément du Python 3.12 du logiciel.
+Python **3.12, 3.11 ou 3.10 en 64 bits** convient au moteur. L’installateur
+réutilise en priorité le Python de `.venv`, sinon il détecte ces versions via `py`.
+Il crée `.venv-local` séparément, sans ajouter torch dans le Python du logiciel.
 L'installation télécharge les dépendances et plusieurs Go de poids. Prévoir
 15 Go libres et une connexion lors de l'installation. Ensuite le traitement
 fonctionne hors ligne : les portraits passent par des fichiers temporaires
@@ -17,7 +21,7 @@ locaux, sans serveur ni appel API. Les fichiers temporaires sont supprimés
 Le modèle utilisé est [nitrosocke/Ghibli-Diffusion](https://huggingface.co/nitrosocke/Ghibli-Diffusion),
 révision `7600fd7`, sous CreativeML OpenRAIL-M (copie jointe).
 Il s'agit d'un modèle existant configuré en image-to-image, pas d'un entraînement neuf.
-Le prompt unique est celui des paramètres, initialisé avec le texte français fourni.
+Le prompt est celui du style sélectionné, initialisé avec le texte français fourni.
 Un ancien prompt par défaut est migré ; les prompts personnalisés restent conservés.
 Ce modèle ancien peut réagir moins bien au français : le rendu reste à comparer.
 
@@ -37,8 +41,8 @@ Aucun test réel RX 580/Windows n'a pu être exécuté dans l'environnement de d
 
 ## Version exécutable
 
-`Construire_exe.cmd` copie ce dossier et l'installateur à côté de l'exécutable.
-Lancer **Installer_IA_locale.cmd depuis le dossier contenant MySelfieAI.exe**,
+`windows/Construire_exe.cmd` copie ce dossier et l'installateur à côté de l'exécutable.
+Lancer **windows/Installer_IA_locale.cmd dans le dossier contenant MySelfieAI.exe**,
 même si le moteur a déjà été installé dans le dossier du dépôt.
 Les poids et environnements Python ne sont jamais inclus dans Git ni dans l'archive
 source. L'application exécutable utilise également ce Python local externe.

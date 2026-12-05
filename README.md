@@ -6,9 +6,12 @@ classique ou manga, cadre PNG importé et impression. Pas de gestion d’événe
 ## Onglets et styles personnalisés — version 0.3.0
 
 Les paramètres séparent **Caméra**, **Impression** (imprimante, copies,
-format, cadre et dossier de sauvegarde) et **OpenAI** (modèle, qualité, clé API).
-Ces réglages IA sont communs à tous les styles ; le moteur local RX 580, Gemini
-et la simulation restent également disponibles dans l’onglet OpenAI.
+format, cadre et dossier de sauvegarde) et **Paramètres IA** (modèle OpenAI,
+qualité, clé API). L’interface de configuration utilise uniquement **OpenAI**,
+sans choix de fournisseur. Ces réglages sont communs à tous les styles.
+Les moteurs Local, Gemini et Simulation sont conservés pour les anciens profils
+et les tests ; ils ne sont plus proposés dans ce panneau. Enregistrer les
+paramètres sélectionne OpenAI ; Annuler conserve le profil existant.
 
 Chaque style a son propre onglet avec un nom, un prompt et un bouton de test.
 **+ Ajouter un style** permet de créer par exemple « Années 80 ». Le nom est
@@ -23,6 +26,53 @@ La liste défile lorsque nécessaire. Chaque bouton applique uniquement son prom
 y compris lors d’un nouvel essai après une erreur. Les tests de styles utilisent
 les réglages saisis, sans nécessiter un enregistrement préalable.
 Le recadrage reste sans onglet ni commandes supplémentaires.
+
+## Lanceurs Windows
+
+Tous les fichiers `.cmd` sont regroupés dans **`windows/`** :
+
+| Fichier | Utilisation |
+| --- | --- |
+| `windows/Installer_depuis_GitHub.cmd` | Première installation GitHub |
+| `windows/Installer_et_lancer.cmd` | Installer les dépendances et créer les raccourcis |
+| `windows/Lancer.cmd` | Lancer le code Python |
+| `windows/Mettre_a_jour.cmd` | Mettre à jour sans compilation |
+| `windows/Construire_exe.cmd` | Compiler plus tard, sur Windows |
+| `windows/Installer_IA_locale.cmd` | Installer le moteur local optionnel RX 580 |
+| `windows/Preparer_local.cmd` | Préparation interne du dossier local |
+
+La racine du projet reste le dossier de travail. Après cette mise à jour, lancer
+MySelfieAI une fois : l’ancien raccourci de mise à jour est adapté en arrière-plan
+s’il vise encore le `.cmd` à la racine. Un raccourci personnalisé n’est pas modifié.
+En cas de souci, lancer `windows/Installer_et_lancer.cmd` pour recréer les raccourcis.
+
+## Prompt français et dimensions conservées — version 0.2.5
+
+Le prompt par défaut reprend exactement le texte fourni :
+
+> Transforme cette photo en une illustration d'animation japonaise des années 1990, style aquarelle douce, couleurs pastel, traits dessinés à la main, lumière naturelle chaleureuse et atmosphère onirique. Garde la composition et les poses d'origine.
+
+Le précédent prompt par défaut est remplacé au chargement des anciens réglages ;
+les textes personnalisés et les styles déjà enregistrés restent conservés.
+Chaque style possède un seul prompt, modifiable et envoyé tel quel.
+Ce changement ne garantit pas l’acceptation d’une demande par la modération.
+
+**Aucun recadrage logiciel :** `manga.png` garde la largeur et la hauteur de
+`original.jpg` après correction de l’orientation EXIF. La résolution native de
+génération dépend du modèle ; son résultat est ajusté sans étirement ni découpe,
+avec des marges blanches si les proportions diffèrent. La taille demandée à
+OpenAI suit au plus près le ratio d’origine dans les limites documentées.
+
+Sans cadre, `impression.jpg` garde aussi ces dimensions. Avec un cadre importé,
+seule la composition d’impression utilise le format papier choisi ; la photo
+entière est placée dans la zone prévue, avec des marges si nécessaire. Les anciens
+points de recadrage sont ignorés. Le pilote adapte la photo au papier 10 × 15 cm
+sans découpe logicielle ; les marges matérielles restent à vérifier sur la DNP.
+
+Le diagnostic de modération indique l’étape (entrée ou résultat) et les catégories
+publiques quand OpenAI les fournit. La cause exacte peut rester inconnue. Aucun
+appel automatique ni changement de filtre n’est effectué après un refus.
+
 
 ## Modèle OpenAI actualisé — version 0.2.3
 
@@ -61,20 +111,21 @@ Le bouton Commencer mesure 540 × 150 pixels logiques ; les actions de capture e
 de résultat ont une hauteur de 100 pixels. La disposition est vérifiée à 900 × 650.
 Le mode test et le manga simulé restent signalés brièvement ; les erreurs restent
 visibles. Les détails de caméra, IA et imprimante sont dans **⚙ Paramètres**.
-Les paramètres sont répartis en trois onglets ; le champ clé comporte les boutons
-**Coller** et **Afficher / Masquer**. Une clé YAML reste prioritaire sur ce champ.
+Les trois onglets techniques sont suivis des onglets de styles ; le champ clé
+comporte **Coller** et **Afficher / Masquer**. La clé saisie ici est prioritaire.
 
 ![Accueil de l’application Qt](exemples/apercu_accueil.png)
 
 Les aperçus du [choix du portrait](exemples/apercu_choix.png), du
 [résultat de simulation](exemples/apercu_resultat.png), des
-[paramètres](exemples/apercu_parametres.png) et de
+[paramètres IA](exemples/apercu_parametres.png), du
+[prompt Manga](exemples/apercu_style_manga.png) et de
 [l’essai IA](exemples/apercu_test_ia.png) proviennent des vraies fenêtres Qt.
 
 ## Mises à jour sans recompilation
 
 Le code est disponible sur https://github.com/stephanefly/photoboothIA.
-Utiliser **Installer_depuis_GitHub.cmd**
+Utiliser **windows/Installer_depuis_GitHub.cmd**
 une seule fois, puis le raccourci **Mettre a jour MySelfieAI** pour chaque évolution.
 Le dépôt se trouve dans `%USERPROFILE%\PycharmProjects\photoboothIA`, avec son
 environnement `.venv` local. Dans PyCharm, ouvrir ce dossier et choisir l’interpréteur
@@ -82,34 +133,24 @@ environnement `.venv` local. Dans PyCharm, ouvrir ce dossier et choisir l’inte
 Le raccourci MySelfieAI lance directement le code Python ; aucun `.exe` à reconstruire.
 Voir **GITHUB.md** pour l’installation, la connexion au dépôt privé et la conservation des données.
 
-## Clé API dans un fichier YAML — version 0.1.5
+## Clé API depuis l’interface
 
-Après la mise à jour, un fichier **config.yaml** vide est créé au lancement à côté
-de `main.py` (ou à côté du `.exe` pour une application empaquetée).
-Le remplir localement dans PyCharm ou via **Paramètres → Manga / IA → Ouvrir config.yaml** :
+Dans **⚙ → Paramètres IA**, coller la clé OpenAI puis **Enregistrer**.
+Elle est conservée dans le coffre Windows, hors du code et de `settings.json`.
+Laisser le champ vide conserve la clé existante. Aucun YAML n’est nécessaire,
+créé au lancement ou affiché dans les paramètres.
 
-```yaml
-openai:
-  api_key: "TA_CLE_API_OPENAI"
-```
-
-Le chemin du clone Windows est `%USERPROFILE%\PycharmProjects\photoboothIA\config.yaml`.
-Le fichier `config.yaml.example` fournit un modèle public sans secret. La vraie clé
-reste uniquement dans `config.yaml`, ignoré par Git et exclu des archives produites
-par `tools/package.py`. Ce fichier est en clair sur ton PC ; ne pas le partager.
-
-Sélectionner **OpenAI** comme fournisseur dans l’application. La clé est relue au
-début d’une session et à la fermeture des paramètres, sans recopier la clé dans
-`settings.json`. Priorité : **YAML → variables d’environnement → coffre Windows**.
-Une section vide conserve les autres méthodes. Un YAML invalide désactive la clé
-et affiche une indication dans les paramètres ; aucun extrait du secret n’est journalisé.
-L’application ne remplace jamais un fichier `config.yaml` déjà présent.
+Le test d’un style utilise d’abord la clé actuellement saisie, même avant
+enregistrement. Pour les sessions enregistrées, priorité : **coffre Windows →
+variables d’environnement → ancien YAML**. Un ancien `config.yaml` reste lisible
+en dernier recours pour préserver les installations précédentes ; il n’écrase
+plus la clé de l’interface et reste exclu de Git et des archives source.
 
 ## Tester directement la transformation IA — version 0.1.7
 
-1. Mettre à jour le logiciel, puis ouvrir **Paramètres → Manga / IA**.
-2. Choisir **OpenAI** et renseigner la clé API dans `config.yaml` (ou dans le champ).
-3. Cliquer sur **Tester la transformation IA sur une photo**.
+1. Mettre à jour le logiciel, puis ouvrir **Paramètres → Paramètres IA**.
+2. Renseigner la clé OpenAI, le modèle et la qualité.
+3. Ouvrir **Manga** (ou un autre style), puis **Tester ce style sur une photo**.
 4. Choisir une photo JPG/PNG puis cliquer sur **Transformer en manga**.
 
 L’essai utilise le véritable connecteur d’édition d’image, avec les paramètres et
@@ -131,7 +172,7 @@ ni configuration de capture pour cette première génération.
    en conservant le lanceur Python (`py`).
 2. Décompresser entièrement l’archive sur le PC ou le NAS.
    Ne pas lancer depuis l’intérieur du ZIP.
-3. Double-cliquer sur **Installer_et_lancer.cmd**. Internet est nécessaire pour
+3. Double-cliquer sur **windows/Installer_et_lancer.cmd**. Internet est nécessaire pour
    télécharger les dépendances lors de cette première installation.
 4. L’application s’ouvre et un raccourci **MySelfieAI** est créé sur le bureau.
    Avec l’installation ZIP, le logiciel et son environnement Python sont copiés/installés
@@ -153,13 +194,13 @@ ferme l’application après confirmation. Si un traitement ou un envoi à l’i
 est en cours, il se termine avant la fermeture ; aucune nouvelle impression automatique
 n’est lancée ensuite. Un compte à rebours peut être annulé pour quitter.
 **Alt+F4** fonctionne aussi lorsque aucune opération n’est en cours.
-`Lancer.cmd` permet également de relancer l’application.
+`windows/Lancer.cmd` permet également de relancer l’application.
 En cas d’erreur au démarrage, lancer depuis un terminal dans le dossier local :
 `.venv\Scripts\python.exe main.py --windowed` pour afficher l’erreur.
 
 ### Lancement depuis un NAS : correctif 0.1.1
 
-Les trois lanceurs utilisent `Preparer_local.cmd` pour préparer la copie locale
+Les lanceurs utilisent `windows/Preparer_local.cmd` pour préparer la copie locale
 avant de créer `.venv`. Ils s’arrêtent si la copie ou le changement de dossier échoue.
 Ils ne créent rien dans `C:\Windows` et ne demandent pas de droits administrateur.
 Un avertissement UNC peut encore s’afficher à l’ouverture initiale de CMD depuis
@@ -170,7 +211,7 @@ La copie est additive, sans suppression de fichiers à destination. Lors d’une
 jour, fermer l’application avant de relancer l’installation.
 
 Avec l’ancienne archive, la solution immédiate est de copier le dossier complet sur
-le Bureau Windows puis de lancer `Installer_et_lancer.cmd` depuis cette copie locale.
+le Bureau Windows puis de lancer `windows/Installer_et_lancer.cmd` depuis cette copie locale.
 
 ## Parcours et paramètres
 
@@ -181,21 +222,20 @@ le Bureau Windows puis de lancer `Installer_et_lancer.cmd` depuis cette copie lo
 | Caméra | Source | Simulation, puis importer une vraie photo JPG/PNG ; ou Webcam USB, index 0 |
 | Caméra | Mode | L’invité choisit |
 | Caméra | Compte à rebours | 3 secondes |
-| Manga / IA | Fournisseur | OpenAI |
-| Manga / IA | Modèle | gpt-image-2.6-sunburst |
-| Manga / IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
-| Manga / IA | Qualité | Standard |
-| Manga / IA | Prompt IA | Animation japonaise des années 1990, prompt prérempli et modifiable |
-| Impression / fichiers | Cadre PNG | Laisser vide pour le premier essai |
-| Impression / fichiers | Imprimante | PDF (test) |
-| Impression / fichiers | Impression automatique | Désactivée pour le premier essai |
+| Paramètres IA | Modèle OpenAI | gpt-image-2.6-sunburst |
+| Paramètres IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
+| Paramètres IA | Qualité | Standard |
+| Manga | Prompt | Animation japonaise / aquarelle, prérempli et modifiable |
+| Impression | Cadre PNG | Laisser vide pour le premier essai |
+| Impression | Imprimante | PDF (test) |
+| Impression | Impression automatique | Désactivée pour le premier essai |
 
-Enregistrer, puis **Commencer → Photo manga → Prendre la photo**.
+Enregistrer, puis **Commencer → Manga → Prendre la photo**.
 Avec OpenAI sélectionné, une capture simulée depuis une photo importée produit
 une vraie génération API : le fournisseur peut donc la facturer.
 Pour imprimer sur papier ensuite, sélectionner l’imprimante Windows installée.
 
-La roue dentée ouvre trois onglets : caméra, IA et impression/fichiers.
+La roue dentée ouvre Caméra, Impression, Paramètres IA puis un onglet par style.
 Elle est disponible à l’accueil et sur le résultat. Pendant la capture et le traitement,
 les changements de réglages sont désactivés.
 
@@ -204,9 +244,9 @@ les changements de réglages sont désactivés.
 | Simulation | Photo importée ou illustration fournie ; aucun appareil requis |
 | Webcam USB | Aperçu et capture via OpenCV ; essayer les index 0, 1, 2… |
 | Canon | Point d’extension uniquement, **pas encore de capture EDSDK** |
-| IA simulation | Filtre local de démonstration ; **ce n’est pas du manga généré par IA** |
+| IA simulation (ancien profil / tests) | Filtre local de démonstration ; **ce n’est pas du manga généré par IA** |
 | IA OpenAI | Transformation réelle par l’API Images avec ta clé OpenAI |
-| IA Gemini | Transformation réelle par API avec ta clé et ton compte Google |
+| IA Gemini (ancien profil) | Connecteur conservé, absent du panneau de configuration courant |
 | Classique / manga / choix | Limiter le parcours ou laisser l’invité choisir |
 | Impression automatique | Envoie le résultat final après capture ou après génération IA |
 | PDF (test) | Écrit le PDF à côté de la composition finale, sans imprimante |
@@ -222,9 +262,9 @@ paramètres. Un incident d’impression reste affiché pour intervention opérat
   idéalement 1181 × 1772 pixels (100 × 150 mm à 300 dpi).
 - Un cadre non transparent ou de mauvaises proportions est refusé pour éviter
   de masquer la photo ou de déformer les textes.
-- Importer le PNG et choisir le format dans **Impression / fichiers**.
-- Cliquer sur **Aperçu**, puis enregistrer. La photo est centrée par défaut ;
-  les anciens réglages de composition restent conservés pour les cadres existants.
+- Importer le PNG et choisir le format dans **Impression**.
+- Cliquer sur **Aperçu**, puis enregistrer. La photo entière est centrée dans
+  la zone du cadre ; des marges peuvent apparaître si les proportions diffèrent.
 - Les cadres importés sont copiés dans les données locales de l’application.
 - Effacer le chemin du cadre pour imprimer sans cadre. Aucun éditeur n’est intégré.
 
@@ -234,8 +274,8 @@ Le cadre est ajouté **après** l’IA ; ses textes et logos ne sont jamais envo
 ### Activer le manga avec OpenAI
 
 1. Fermer l’application, extraire la nouvelle archive, puis relancer
-   `Installer_et_lancer.cmd` pour mettre à jour la copie locale.
-2. Ouvrir **⚙ → Manga / IA → Fournisseur → OpenAI**.
+   `windows/Installer_et_lancer.cmd` pour mettre à jour la copie locale.
+2. Ouvrir **⚙ → Paramètres IA**.
 3. Saisir ta **clé API OpenAI** et enregistrer. Si tu disposes déjà d’une clé API
    avec les accès et le crédit nécessaires, tu peux la réutiliser. Ne pas la partager
    dans une conversation ni la placer dans le code. L’abonnement ChatGPT et la
@@ -244,7 +284,7 @@ Le cadre est ajouté **après** l’IA ; ses textes et logos ne sont jamais envo
    L’identifiant est modifiable si les modèles accessibles à ton projet évoluent.
    Les choix de qualité sont basse, standard et haute ; le coût et le délai varient.
 5. Pour tester sans webcam : onglet **Caméra**, source **Simulation**, importer
-   une vraie photo (JPG/PNG), puis **Commencer → Photo manga**. Avec OpenAI choisi,
+   une vraie photo (JPG/PNG), puis **Commencer → Manga**. Avec OpenAI configuré,
    la capture est simulée mais la transformation est une **vraie génération API**.
 
 Le connecteur transmet la photo et le prompt à `POST https://api.openai.com/v1/images/edits`
@@ -256,42 +296,21 @@ L’original est enregistré avant l’appel et le cadre est ajouté après la g
 Il n’y a aucun nouvel appel automatique après une erreur ou un délai dépassé.
 
 La clé saisie dans l’interface est conservée dans le coffre Windows sous le fournisseur `openai`, séparément
-de la clé Gemini. Pour le développement, `MYSELFIEAI_OPENAI_KEY`, puis `OPENAI_API_KEY`
-sont lus en priorité sur le coffre, mais après une clé renseignée dans `config.yaml`.
+des anciennes clés Gemini. Sans clé enregistrée dans le coffre, le développement
+peut utiliser `MYSELFIEAI_OPENAI_KEY`, puis `OPENAI_API_KEY`.
 Aucune clé réelle n’est incluse dans le dépôt ou l’archive.
 
 Documentation de l’API vérifiée :
 https://developers.openai.com/api/reference/resources/images/methods/edit
 
-### Alternative : activer le manga avec Gemini
+### Compatibilité des anciens profils
 
-1. Créer une clé dans https://aistudio.google.com/apikey et activer la facturation API
-   nécessaire au modèle. Un abonnement ChatGPT ne couvre pas cette API.
-2. Choisir **Gemini** dans les paramètres et saisir la clé.
-3. Le connecteur utilise `gemini-2.5-flash-image`, modèle Nano Banana documenté par
-   Google, via `POST /v1beta/models/{model}:generateContent`.
-   Le nom du modèle reste modifiable si sa disponibilité évolue.
-4. Adapter les trois prompts proposés. Un complément demande de conserver les
-   personnes, leurs traits et leur pose. La ressemblance dépend du modèle et doit
-   être évaluée sur tes photos ; elle n’est pas garantie.
-
-Seule la photo est envoyée au service, redimensionnée à 1600 pixels maximum par côté.
-Les générations sont facturées par le fournisseur. Pas de tentative payante automatique
-en cas d’échec : l’invité peut réessayer ou conserver l’original.
-Sans clé pour le fournisseur choisi, le mode classique fonctionne et le choix manga
-est désactivé. Choisir OpenAI ne réutilise jamais une clé Gemini, et inversement.
-
-La clé saisie est stockée via `keyring` dans le **Gestionnaire d’identifiants Windows**,
-hors du code et du JSON. Laisser le champ vide conserve la clé existante. Si le coffre
-échoue, l’application signale l’erreur et n’écrit pas de fichier secret en clair.
-Pour le développement, `MYSELFIEAI_GEMINI_KEY` peut remplacer le coffre. Ne pas mettre
-cette variable dans le dépôt. Elle est prioritaire sur la clé enregistrée dans le coffre.
-
-Documentation officielle vérifiée lors du développement :
-
-- https://ai.google.dev/gemini-api/docs/models/gemini-2.5-flash-image
-- https://ai.google.dev/api/generate-content
-- https://ai.google.dev/gemini-api/docs/image-generation
+Les connecteurs Gemini, Simulation et Local restent présents, avec leurs réglages
+et leurs tests. Les clés des fournisseurs restent isolées ; le mode classique
+fonctionne sans clé. Le panneau **Paramètres IA** configure désormais uniquement
+OpenAI. Enregistrer choisit OpenAI ; Annuler conserve le profil chargé.
+Si le coffre Windows échoue, l’application signale l’erreur sans écrire la clé
+dans un fichier en clair.
 
 ### Canon : ce qu’il reste à brancher
 
@@ -341,7 +360,7 @@ Les journaux ne contiennent ni clé, ni requête API, ni contenu des photos.
 
 ## Construire une version .exe
 
-Sur **Windows 11 avec Python 3.12 64 bits**, double-cliquer sur **Construire_exe.cmd**.
+Sur **Windows 11 avec Python 3.12 64 bits**, double-cliquer sur **windows/Construire_exe.cmd**.
 Le script prépare la copie locale, installe les dépendances de développement puis lance PyInstaller.
 Il crée `dist\MySelfieAI\MySelfieAI.exe` dans la copie locale sous
 `%LOCALAPPDATA%\MySelfieAI\application` et remplace le raccourci du bureau pour le lancer.
@@ -365,7 +384,7 @@ Voir **VERIFICATION.md** pour les résultats réellement obtenus et les limites 
 | `settings_ui.py` | Paramètres opérateur |
 | `camera.py` | Sources caméra et thread d’acquisition |
 | `ai.py` | Connecteurs OpenAI, Gemini et simulation |
-| `images.py` | Recadrage, simulation et superposition du cadre |
+| `images.py` | Conservation des dimensions, simulation et superposition du cadre |
 | `printing.py` | Pilote Windows/Qt et PDF |
 | `workflow.py` | Sauvegarde des sessions et traitement |
 | `config.py` | Réglages persistants et coffre à secrets |
@@ -376,8 +395,12 @@ impressions avant de l’utiliser pendant une prestation client.
 
 ## Transformation locale Radeon RX 580
 
-Lancer **Installer_IA_locale.cmd**, puis choisir **Paramètres → OpenAI → Fournisseur → Local — Radeon RX 580**.
-Python 3.10 64 bits avec le lanceur `py` est requis en plus du Python du logiciel.
+Le moteur et **windows/Installer_IA_locale.cmd** sont conservés pour les profils
+existants avec `ai_provider="local"`. Le panneau courant configure seulement
+OpenAI ; il ne propose plus de sélecteur Local. Les tests utilisent directement
+le même connecteur local pour l’essai sur photo et le parcours invité.
+L’installateur réutilise en priorité le Python compatible de `.venv`, sinon
+détecte Python 3.12, 3.11 ou 3.10 en 64 bits via `py`.
 Le modèle est téléchargé une seule fois ; les portraits sont ensuite traités sur le PC, sans clé API.
 Le même moteur est utilisé par le test sur photo, le mode manga de la borne et l'impression.
 Le prompt Manga initial reprend le texte fourni (animation japonaise des années 1990).

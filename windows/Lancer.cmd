@@ -6,7 +6,7 @@ if errorlevel 1 (
     exit /b 1
 )
 if not exist ".venv\Scripts\pythonw.exe" (
-    echo Lancer d'abord Installer_et_lancer.cmd
+    echo Lancer d'abord windows\Installer_et_lancer.cmd
     pause
     exit /b 1
 )

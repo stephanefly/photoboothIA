@@ -30,7 +30,7 @@ if errorlevel 1 (
     echo Une copie incomplete peut rester a examiner dans "%MSB_GIT_APP%".
     goto failed
 )
-call "%MSB_GIT_APP%\Installer_et_lancer.cmd"
+call "%MSB_GIT_APP%\windows\Installer_et_lancer.cmd"
 exit /b %ERRORLEVEL%
 :failed
 echo Installation GitHub interrompue. Aucun ancien dossier ni fichier client n'a ete supprime.

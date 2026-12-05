@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .ai import make_provider
-from .images import compose, open_photo
+from .images import compose, fit_without_crop, open_photo
 
 
 @dataclass
@@ -32,11 +32,13 @@ def create_session(photo_bytes, settings):
 
 def finish_session(session, settings, manga=False, key="", keep_original=False):
     photo = open_photo(session.original)
+    original_size = photo.size
     session.ai_error = ""
     session.ai_details = ""
     if manga and not keep_original:
         try:
             photo = make_provider(settings, key).transform(photo, settings.prompt)
+            photo = fit_without_crop(photo, original_size)
             session.transformed = session.directory / "manga.png"
             photo.save(session.transformed)
             session.simulated = settings.ai_provider == "simulation"

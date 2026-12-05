@@ -92,22 +92,18 @@ def test_failed_api_keeps_original_and_never_retries_automatically(qt_app, tmp_p
     dialog.close()
 
 
-def test_settings_blocks_simulation_and_missing_key(qt_app, monkeypatch):
+def test_settings_requires_openai_key_in_the_ai_panel(qt_app, monkeypatch):
     messages = []
     monkeypatch.setattr(QMessageBox, "information", lambda *args: messages.append(args[2]))
     monkeypatch.setattr("myselfieai.settings_ui.get_api_key", lambda provider: "")
-    monkeypatch.setattr("myselfieai.settings_ui.read_yaml_api_key", lambda provider: "")
     dialog = SettingsDialog(Settings())
     dialog.open_ai_test()
-    assert "Sélectionner Local" in messages[-1]
-    dialog.provider.setCurrentIndex(dialog.provider.findData("openai"))
-    dialog.open_ai_test()
-    assert "Renseigner la clé" in messages[-1]
+    assert "Coller la clé OpenAI" in messages[-1]
     assert not dialog.jobs
     dialog.close()
 
 
-def test_settings_test_uses_yaml_key_and_current_prompt(qt_app, monkeypatch):
+def test_settings_test_uses_current_field_key_and_prompt(qt_app, monkeypatch):
     opened = []
     class FakeTestDialog:
         def __init__(self, settings, key, parent):
@@ -116,12 +112,10 @@ def test_settings_test_uses_yaml_key_and_current_prompt(qt_app, monkeypatch):
             return 0
     monkeypatch.setattr("myselfieai.settings_ui.AITestDialog", FakeTestDialog)
     monkeypatch.setattr("myselfieai.settings_ui.get_api_key", lambda provider: "vault-example")
-    monkeypatch.setattr("myselfieai.settings_ui.read_yaml_api_key", lambda provider: "yaml-example")
     dialog = SettingsDialog(Settings(ai_provider="openai"))
     dialog.key.setText("field-example")
     dialog.prompt.setPlainText("My custom manga style")
     dialog.open_ai_test()
-    assert opened[0][1] == "yaml-example"
+    assert opened[0][1] == "field-example"
     assert opened[0][0].prompt == "My custom manga style"
     dialog.close()
-

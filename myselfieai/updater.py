@@ -26,7 +26,7 @@ def git(root, *arguments):
 def update_checkout(root, expected_origin=REPOSITORY):
     root = Path(root).resolve()
     if not (root / ".git").exists():
-        raise RuntimeError("Cette copie vient d’un ZIP. Utiliser d’abord Installer_depuis_GitHub.cmd.")
+        raise RuntimeError("Cette copie vient d’un ZIP. Utiliser d’abord windows/Installer_depuis_GitHub.cmd.")
     origin = git(root, "remote", "get-url", "origin")
     allowed = {expected_origin}
     if expected_origin == REPOSITORY:
