@@ -1,0 +1,110 @@
+# Vérification du prototype 0.1.4
+
+## Préparation GitHub — 0.1.4
+
+Ajout d’une installation par clone et d’un raccourci de mise à jour sans compilation.
+Le programme de mise à jour utilise Git en fast-forward uniquement, refuse les
+changements locaux et vérifie la branche ainsi que le dépôt distant. Un verrou
+commun empêche une mise à jour pendant l’utilisation de l’application.
+Le clone Windows est prévu dans `%USERPROFILE%\PycharmProjects\photoboothIA`,
+conformément à l’emplacement demandé ; cette création de dossier reste à effectuer sur le PC.
+Les données utilisateur restent à l’extérieur du code, et la copie ZIP historique
+n’est pas supprimée. La création effective du dépôt GitHub reste une étape externe ;
+les tests locaux ne prouvent pas qu’il a été créé ou publié.
+
+## Bouton Quitter — 0.1.3
+
+Bouton permanent en haut à droite, avec confirmation. La fermeture attend la fin
+des tâches actives sans bloquer la boucle Qt. Elle arrête un compte à rebours,
+libère la caméra et empêche un nouvel envoi automatique à l’imprimante après
+une demande de fermeture. Un original dont la capture arrive au même moment
+est enregistré avant fermeture, sans nouvel appel IA.
+Le guide inclut un tableau des réglages pour un premier essai OpenAI.
+
+## Ajout OpenAI — 0.1.2
+
+Ajout d’un connecteur d’édition d’image OpenAI, modèle proposé `gpt-image-1.5`,
+avec photo source en multipart, prompt, qualité réglable et réponse image base64.
+Les clés OpenAI et Gemini sont séparées dans le coffre. Les anciens réglages
+Gemini restent compatibles ; un modèle OpenAI ne remplace pas le nom du modèle Gemini.
+Le mode Simulation reste sélectionné par défaut pour éviter toute consommation
+API avant la configuration volontaire de l’opérateur.
+
+Les appels HTTP sont simulés dans les tests : aucune clé réelle n’a été utilisée
+et aucune génération payante n’a été déclenchée ici. Il reste à tester la clé,
+les accès au modèle, la ressemblance et la latence sur le PC de l’utilisateur.
+
+## Correctif installation NAS — 0.1.1
+
+Le journal Windows transmis par l’utilisateur a révélé que `cd /d` échouait sur
+un chemin UNC ; le script continuait depuis `C:\Windows` et tentait d’y créer `.venv`.
+Les lanceurs préparent désormais une copie locale dans
+`%LOCALAPPDATA%\MySelfieAI\application` avant toute création d’environnement.
+Un échec de copie/changement de dossier arrête le script. Les raccourcis utilisent
+le chemin local persistant ; aucun lecteur réseau temporaire n’est nécessaire.
+La copie Robocopy ne supprime pas de fichiers, exclut les environnements et les
+sessions de test et vérifie les codes d’erreur (8 ou plus = échec).
+Le message générique n’attribue plus tous les échecs à une absence de Python.
+Ce correctif de scripts est contrôlé à la lecture ; l’exécution CMD/Robocopy sur
+Windows et sur le NAS de l’utilisateur reste à valider. Les tests applicatifs ci-dessous
+ne constituent pas une validation Windows de l’installateur.
+
+## Résultats effectivement obtenus
+
+Développement et exécution dans un environnement **Linux x86_64, Python 3.12.16**,
+avec Qt en mode hors écran (`QT_QPA_PLATFORM=offscreen`). Aucun appareil ni
+imprimante physique n’était connecté, aucune clé API payante n’a été utilisée.
+
+Commande exécutée :
+
+```sh
+QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
+```
+
+**56 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+plugin `anyio` installé dans l’environnement de test, pas du photobooth.
+Le fichier `tests_results.xml` contient le rapport machine.
+
+| Vérification | Résultat et portée |
+| --- | --- |
+| Application Qt réelle | Fenêtres créées et actions déclenchées dans les tests ; captures PNG produites depuis les widgets réels |
+| Classique complet | Accueil → choix → aperçu simulé → compte à rebours → capture → composition → PDF |
+| Manga simulation complet | Même parcours avec filtre local, clairement étiqueté sans IA |
+| Cadres | Transparence, superposition au-dessus de la photo, rejet des PNG opaques ou du mauvais ratio |
+| Recadrage | Positions gauche/droite testées sur une image de référence |
+| Réglages | Enregistrement/relecture, zone hors page refusée, import local du cadre et prompts conservés |
+| Sauvegarde | Dossiers uniques, original et résultat séparés, JPEG final à 300 dpi |
+| Gemini | Requête REST et réponse image testées avec réponses HTTP simulées ; 400/403/404/429/503 et absence d’image gérées |
+| OpenAI | Multipart photo + prompt vérifié, réponse base64 décodée, erreurs 400/401/403/404/429/503 gérées sans fuite de clé ; aucun nouvel appel automatique après timeout |
+| Sélection du fournisseur | Clé et modèle du bon fournisseur, pas de réutilisation d’une clé Gemini pour OpenAI ; anciens réglages compatibles |
+| Échec IA | Original conservé ; nouvelle tentative et recours à l’original testés dans l’interface |
+| Impression | PDF produit réellement, deux pages/copies et format portrait 100 × 150 mm vérifiés avec QtPdf |
+| Doubles appuis | Un seul travail par session, bouton bloqué après envoi |
+| Impression automatique | Un seul envoi, aucun nouvel envoi après succès |
+| Panne d’impression | Composition conservée, aucun renvoi automatique et retour automatique suspendu |
+| Réactivité | Le timer Qt continue pendant une tâche de fond ; aperçu toujours actualisé pendant le compte à rebours |
+| Retour accueil | Timer de retour et bouton Recommencer testés |
+| Quitter | Confirmation/annulation, libération caméra pendant le compte à rebours, attente du traitement et absence d’impression automatique après demande de fermeture |
+| Mise à jour Git | Fast-forward réel entre dépôts temporaires, blocage sur modifications locales/divergence/mauvaise branche/mauvais dépôt, verrou partagé avec l’application |
+| Canon absent | Erreur explicite et retour à l’accueil vérifiés ; pas de fausse capture |
+| Syntaxe Python | Compilation `compileall` réussie |
+
+Versions utilisées : PySide6 6.12.1, Pillow 13.0.0, OpenCV headless 4.14.0.94,
+keyring 25.7.0, pytest 9.2.0. Les fourchettes de versions sont dans les fichiers requirements.
+
+## Ce qui n’a PAS été validé
+
+| Élément | Validation restante sur le PC Windows |
+| --- | --- |
+| Installation Windows | Exécuter `Installer_et_lancer.cmd`, vérifier les dépendances et le raccourci bureau |
+| Exécutable Windows | Lancer `Construire_exe.cmd`, puis tester le dossier distribué sur une machine sans Python ; aucun .exe Windows n’est livré ici |
+| Webcam réelle | Vérifier autorisations, index, résolution, qualité et vitesse de capture |
+| Canon EDSDK | **Non implémenté** ; nécessite le SDK officiel, le modèle exact et des essais matériels |
+| IA manga réelle | Connecteur fourni, mais aucun appel réel effectué ; vérifier clé, facturation, modèle, ressemblance, temps et qualité |
+| Coffre Windows | Vérifier l’enregistrement et la relecture via le Gestionnaire d’identifiants ; aucun secret n’a été enregistré pendant les tests |
+| Impression DNP | Vérifier le pilote, les marges, le format 4 × 6, le rendu des couleurs, les copies et les pannes physiques |
+| Exploitation événementielle | Endurance, reconnexions USB et charge de prestation non testées |
+
+Le prototype permet de tester immédiatement le parcours **sans matériel et sans API**.
+Les tests PDF n’attestent pas d’une sortie papier et les tests HTTP simulés
+n’attestent pas d’une génération manga réelle.

@@ -1,0 +1,24 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+call "%~dp0Preparer_local.cmd"
+if errorlevel 1 goto failed
+if not exist ".venv\Scripts\python.exe" (
+    py -3.12 -m venv .venv
+    if errorlevel 1 goto failed
+)
+".venv\Scripts\python.exe" -m pip install -r requirements-dev.txt
+if errorlevel 1 goto failed
+".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed --onedir --name MySelfieAI --collect-submodules keyring.backends --hidden-import keyring.backends.Windows main.py
+if errorlevel 1 goto failed
+echo.
+echo Application construite : dist\MySelfieAI\MySelfieAI.exe
+echo Conserver tout le dossier dist\MySelfieAI, pas uniquement le fichier exe.
+set "MYSELFIEAI_PROJECT=%CD%"
+powershell -NoProfile -Command "$project=$env:MYSELFIEAI_PROJECT; $shell=New-Object -ComObject WScript.Shell; $shortcut=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'MySelfieAI.lnk')); $shortcut.TargetPath=Join-Path $project 'dist\MySelfieAI\MySelfieAI.exe'; $shortcut.WorkingDirectory=Join-Path $project 'dist\MySelfieAI'; $shortcut.Description='Photobooth MySelfieBooth'; $shortcut.Save()"
+if errorlevel 1 goto failed
+pause
+exit /b 0
+:failed
+echo Construction interrompue. Consulter l'erreur ci-dessus.
+pause
+exit /b 1

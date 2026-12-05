@@ -1,0 +1,154 @@
+"""Connecteurs IA interchangeables. Aucun SDK propriétaire nécessaire."""
+import base64
+import json
+import re
+from io import BytesIO
+from urllib import error, request
+from uuid import uuid4
+
+from .config import IDENTITY_PROMPT
+from .images import jpeg_bytes, open_photo, simulation_effect
+
+
+class SimulationProvider:
+    def transform(self, photo, prompt):
+        return simulation_effect(photo)
+
+
+class OpenAIProvider:
+    """Édition d'image via POST https://api.openai.com/v1/images/edits.
+
+    Documentation : https://developers.openai.com/api/reference/resources/images/methods/edit
+    Multipart avec la photo source ; aucune génération texte seule ni réessai payant automatique.
+    """
+    def __init__(self, key, model="gpt-image-1.5", quality="medium", opener=None):
+        key = key.strip()
+        if not key:
+            raise ValueError("Ajouter une clé API OpenAI dans les paramètres pour activer le manga.")
+        if any(character.isspace() for character in key):
+            raise ValueError("Clé OpenAI incorrecte : vérifier les espaces et les retours à la ligne.")
+        if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
+            raise ValueError("Identifiant du modèle OpenAI incorrect.")
+        if quality not in {"low", "medium", "high"}:
+            raise ValueError("Qualité OpenAI incorrecte.")
+        self.key, self.model, self.quality = key, model, quality
+        self.opener = opener or request.urlopen
+
+    def transform(self, photo, prompt):
+        upload = photo.copy()
+        upload.thumbnail((1600, 1600))
+        fields = {
+            "model": self.model, "prompt": prompt + IDENTITY_PROMPT,
+            "quality": self.quality, "n": "1", "output_format": "png",
+            "size": "1536x1024" if photo.width >= photo.height else "1024x1536",
+        }
+        if self.model == "gpt-image-1.5" or self.model.startswith("gpt-image-1.5-"):
+            fields["input_fidelity"] = "high"
+        boundary = "MySelfieAI_" + uuid4().hex
+        parts = []
+        for name, value in fields.items():
+            header = f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'
+            parts.append(header.encode("ascii") + value.encode("utf-8") + b"\r\n")
+        header = (f'--{boundary}\r\nContent-Disposition: form-data; name="image[]"; '
+                  'filename="photo.jpg"\r\nContent-Type: image/jpeg\r\n\r\n')
+        parts.append(header.encode("ascii") + jpeg_bytes(upload) + b"\r\n")
+        parts.append(f"--{boundary}--\r\n".encode("ascii"))
+        req = request.Request("https://api.openai.com/v1/images/edits", method="POST",
+                              data=b"".join(parts), headers={
+                                  "Authorization": "Bearer " + self.key,
+                                  "Content-Type": "multipart/form-data; boundary=" + boundary,
+                              })
+        try:
+            with self.opener(req, timeout=180) as response:
+                raw = response.read(40 * 1024 * 1024 + 1)
+            if len(raw) > 40 * 1024 * 1024:
+                raise RuntimeError("Réponse OpenAI trop volumineuse.")
+            result = json.loads(raw)
+        except error.HTTPError as exc:
+            messages = {
+                400: "Requête OpenAI refusée : vérifier le modèle, la photo et le prompt.",
+                401: "Clé API OpenAI refusée.",
+                403: "Accès OpenAI refusé : vérifier l’accès au modèle et la facturation API.",
+                404: "Modèle OpenAI indisponible : vérifier son identifiant et les accès du projet.",
+                429: "Quota ou limite OpenAI atteint. Vérifier le crédit API et réessayer plus tard.",
+            }
+            raise RuntimeError(messages.get(exc.code, f"Service OpenAI indisponible (HTTP {exc.code}).")) from None
+        except (error.URLError, TimeoutError, OSError):
+            raise RuntimeError("Connexion OpenAI interrompue ou délai dépassé. Original conservé ; aucun réessai automatique.") from None
+        except (ValueError, UnicodeError):
+            raise RuntimeError("Réponse OpenAI illisible.") from None
+        if isinstance(result, dict):
+            for item in result.get("data") or []:
+                if isinstance(item, dict) and item.get("b64_json"):
+                    try:
+                        return open_photo(base64.b64decode(item["b64_json"], validate=True))
+                    except Exception:
+                        raise RuntimeError("OpenAI a renvoyé une image invalide.") from None
+        raise RuntimeError("OpenAI n’a renvoyé aucune image. Réessayer ou conserver l’original.")
+
+
+class GeminiProvider:
+    """Gemini generateContent : image + texte en entrée, image inline en sortie.
+
+    Documentation : https://ai.google.dev/gemini-api/docs/image-generation
+    Le modèle est configurable ; défaut : gemini-2.5-flash-image (Nano Banana).
+    """
+    def __init__(self, key, model, opener=None):
+        if not key:
+            raise ValueError("Ajouter une clé Gemini dans les paramètres pour activer le manga.")
+        if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
+            raise ValueError("Identifiant du modèle Gemini incorrect.")
+        self.key = key
+        self.model = model
+        self.opener = opener or request.urlopen
+
+    def transform(self, photo, prompt):
+        upload = photo.copy()
+        upload.thumbnail((1600, 1600))
+        payload = {
+            "contents": [{"role": "user", "parts": [
+                {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg_bytes(upload)).decode("ascii")}},
+                {"text": prompt + IDENTITY_PROMPT},
+            ]}],
+            "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
+        }
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        req = request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST",
+                              headers={"Content-Type": "application/json", "x-goog-api-key": self.key})
+        try:
+            with self.opener(req, timeout=100) as response:
+                raw = response.read(40 * 1024 * 1024 + 1)
+            if len(raw) > 40 * 1024 * 1024:
+                raise ValueError("Réponse IA trop volumineuse.")
+            result = json.loads(raw)
+        except error.HTTPError as exc:
+            # Ne pas enregistrer le corps HTTP ou les en-têtes (clé / photo).
+            messages = {400: "Requête IA refusée : vérifier le modèle et la photo.",
+                        401: "Clé API refusée.", 403: "Accès API refusé : vérifier la clé et la facturation.",
+                        404: "Modèle indisponible : vérifier son identifiant dans les paramètres.",
+                        429: "Quota IA atteint. Réessayer plus tard."}
+            raise RuntimeError(messages.get(exc.code, f"Service IA indisponible (HTTP {exc.code}).")) from None
+        except (error.URLError, TimeoutError, OSError):
+            raise RuntimeError("Connexion IA interrompue ou délai dépassé. La photo originale est conservée.") from None
+        except json.JSONDecodeError:
+            raise RuntimeError("Réponse IA illisible.") from None
+        for candidate in result.get("candidates", []):
+            for part in candidate.get("content", {}).get("parts", []):
+                blob = part.get("inlineData", part.get("inline_data", {}))
+                mime = blob.get("mimeType", blob.get("mime_type", ""))
+                if mime.startswith("image/") and blob.get("data"):
+                    try:
+                        return open_photo(base64.b64decode(blob["data"], validate=True))
+                    except Exception:
+                        raise RuntimeError("Le service IA a renvoyé une image invalide.") from None
+        raise RuntimeError("Aucune image générée (refus du modèle ou réponse texte). Réessayer ou conserver l’original.")
+
+
+def make_provider(settings, key=""):
+    if settings.ai_provider == "simulation":
+        return SimulationProvider()
+    if settings.ai_provider == "gemini":
+        return GeminiProvider(key, settings.ai_model)
+    if settings.ai_provider == "openai":
+        return OpenAIProvider(key, settings.openai_model, settings.openai_quality)
+    raise ValueError("Connecteur IA inconnu.")

@@ -1,0 +1,259 @@
+import copy
+import shutil
+from pathlib import Path
+from uuid import uuid4
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
+                              QHBoxLayout, QLabel, QLineEdit, QMessageBox, QScrollArea,
+                              QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
+
+from .config import data_dir, get_api_key, save_api_key
+from .images import compose, demo_photo, open_photo
+from .printing import print_image, printer_names
+from .widgets import ImageView, Job, button, label, pil_qimage
+
+
+class SettingsDialog(QDialog):
+    def __init__(self, settings, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("MySelfieAI — Paramètres opérateur")
+        self.resize(1000, 770)
+        self.value = copy.deepcopy(settings)
+        self.jobs = []
+        layout = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs)
+        self.camera = self.combo([("Simulation", "simulation"), ("Webcam USB", "webcam"), ("Canon — non intégré", "canon")], settings.camera)
+        self.webcam = self.spin(settings.webcam_index, 0, 20)
+        self.photo = QLineEdit(settings.simulation_image)
+        camera_form = self.tab("Caméra")
+        camera_form.addRow("Source", self.camera)
+        camera_form.addRow("Index webcam", self.webcam)
+        camera_form.addRow("Photo de simulation", self.file_picker(self.photo, "Images (*.jpg *.jpeg *.png)"))
+        camera_form.addRow(label("Sans photo importée, une illustration de test est utilisée. Le Canon nécessite une intégration EDSDK ; aucune capture Canon n’est simulée.", "muted"))
+        self.mode = self.combo([("L’invité choisit", "choix"), ("Classique seulement", "classique"), ("Manga seulement", "manga")], settings.mode)
+        self.countdown = self.spin(settings.countdown, 1, 15)
+        self.return_seconds = self.spin(settings.return_seconds, 10, 600)
+        camera_form.addRow("Mode", self.mode)
+        camera_form.addRow("Compte à rebours (s)", self.countdown)
+        camera_form.addRow("Retour à l’accueil (s)", self.return_seconds)
+
+        ai_form = self.tab("Manga / IA")
+        self.provider = self.combo([("Simulation — filtre local, sans IA", "simulation"), ("OpenAI — transformation de la photo en ligne", "openai"), ("Gemini — vraie génération en ligne", "gemini")], settings.ai_provider)
+        ai_form.addRow("Fournisseur", self.provider)
+        self.model = QLineEdit(settings.ai_model)
+        ai_form.addRow("Modèle Gemini", self.model)
+        self.openai_model = QLineEdit(settings.openai_model)
+        ai_form.addRow("Modèle OpenAI", self.openai_model)
+        self.openai_quality = self.combo([("Basse qualité", "low"), ("Standard", "medium"), ("Haute qualité", "high")], settings.openai_quality)
+        ai_form.addRow("Qualité OpenAI", self.openai_quality)
+        self.key = QLineEdit()
+        self.key.setEchoMode(QLineEdit.EchoMode.Password)
+        ai_form.addRow("Clé API", self.key)
+        ai_form.addRow(label("Clés séparées par fournisseur, conservées dans le coffre Windows. Les générations utilisent Internet et la facturation API du fournisseur, distincte de l’abonnement ChatGPT. Sans clé, le mode classique reste disponible.", "muted"))
+        def update_provider():
+            provider = self.provider.currentData()
+            self.key.clear()
+            self.key.setEnabled(provider != "simulation")
+            available = bool(get_api_key(provider))
+            self.key.setPlaceholderText("Clé déjà disponible — laisser vide pour la conserver" if available else "Saisir la clé API du fournisseur choisi")
+            for control, visible in [(self.model, provider == "gemini"), (self.openai_model, provider == "openai"), (self.openai_quality, provider == "openai")]:
+                control.setVisible(visible)
+                ai_form.labelForField(control).setVisible(visible)
+        self.provider.currentIndexChanged.connect(update_provider)
+        update_provider()
+        self.prompts = {}
+        for name, prompt in settings.styles.items():
+            editor = QTextEdit(prompt)
+            editor.setFixedHeight(85)
+            self.prompts[name] = editor
+            ai_form.addRow(name, editor)
+
+        frame_form = self.tab("Cadre / recadrage")
+        self.template = QLineEdit(settings.template)
+        frame_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
+        frame_form.addRow(label("Effacer le chemin pour utiliser la photo sans cadre. Le PNG doit être au ratio 3:2 (paysage) ou 2:3 (portrait).", "muted"))
+        self.orientation = self.combo([("Paysage — 15 × 10 cm", "paysage"), ("Portrait — 10 × 15 cm", "portrait")], settings.orientation)
+        frame_form.addRow("Format", self.orientation)
+        self.zone = [self.spin(n, 0 if i < 2 else 1, 100) for i, n in enumerate(settings.photo_zone)]
+        zone_widget = QWidget()
+        row = QHBoxLayout(zone_widget)
+        row.setContentsMargins(0, 0, 0, 0)
+        for title, control in zip(["X %", "Y %", "Largeur %", "Hauteur %"], self.zone):
+            row.addWidget(QLabel(title))
+            row.addWidget(control)
+        frame_form.addRow("Zone photo", zone_widget)
+        self.crop_x = self.spin(settings.crop_x, 0, 100)
+        self.crop_y = self.spin(settings.crop_y, 0, 100)
+        frame_form.addRow("Recadrage horizontal (50 = centre)", self.crop_x)
+        frame_form.addRow("Recadrage vertical (50 = centre)", self.crop_y)
+        self.preview = ImageView()
+        self.preview.setMinimumHeight(220)
+        frame_form.addRow(button("Aperçu de la composition", self.update_preview, True))
+        frame_form.addRow(self.preview)
+
+        output_form = self.tab("Impression / fichiers")
+        names = printer_names()
+        if settings.printer not in names:
+            names.append(settings.printer)
+        self.printer = self.combo([(n, n) for n in names], settings.printer)
+        self.copies = self.spin(settings.copies, 1, 5)
+        self.auto = QCheckBox("Imprimer automatiquement le résultat final")
+        self.auto.setChecked(settings.auto_print)
+        output_form.addRow("Imprimante", self.printer)
+        output_form.addRow("Copies", self.copies)
+        output_form.addRow(self.auto)
+        self.output = QLineEdit(settings.output_dir)
+        output_form.addRow("Dossier photos", self.file_picker(self.output, directory=True))
+        output_form.addRow(label("Par défaut : " + str(settings.output_path()) + "\nPDF (test) produit un fichier sans papier. Pour la DNP, installer le pilote Windows et sélectionner le papier 10 × 15 cm dans ses préférences.", "muted"))
+        self.test_button = button("Tester l’impression", self.test_print, True)
+        output_form.addRow(self.test_button)
+        self.test_status = label("", "muted")
+        output_form.addRow(self.test_status)
+        actions = QHBoxLayout()
+        actions.addWidget(button("Annuler", self.reject, True))
+        actions.addWidget(button("Enregistrer", self.save))
+        layout.addLayout(actions)
+
+    def tab(self, title):
+        content = QWidget()
+        form = QFormLayout(content)
+        form.setSpacing(14)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(content)
+        self.tabs.addTab(scroll, title)
+        return form
+
+    @staticmethod
+    def combo(items, current):
+        box = QComboBox()
+        for title, value in items:
+            box.addItem(title, value)
+        box.setCurrentIndex(max(0, box.findData(current)))
+        return box
+
+    @staticmethod
+    def spin(value, minimum, maximum):
+        box = QSpinBox()
+        box.setRange(minimum, maximum)
+        box.setValue(value)
+        return box
+
+    def file_picker(self, edit, file_filter="", directory=False):
+        container = QWidget()
+        row = QHBoxLayout(container)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(edit)
+
+        def choose():
+            if directory:
+                path = QFileDialog.getExistingDirectory(self, "Choisir le dossier")
+            else:
+                path, _ = QFileDialog.getOpenFileName(self, "Importer", "", file_filter)
+            if path:
+                edit.setText(path)
+
+        pick = button("…", choose, True)
+        pick.setMinimumHeight(40)
+        pick.setMaximumWidth(70)
+        row.addWidget(pick)
+        return container
+
+    def collect(self):
+        value = copy.deepcopy(self.value)
+        value.camera = self.camera.currentData()
+        value.webcam_index = self.webcam.value()
+        value.simulation_image = self.photo.text().strip()
+        value.mode = self.mode.currentData()
+        value.countdown = self.countdown.value()
+        value.return_seconds = self.return_seconds.value()
+        value.ai_provider = self.provider.currentData()
+        value.ai_model = self.model.text().strip()
+        value.openai_model = self.openai_model.text().strip()
+        value.openai_quality = self.openai_quality.currentData()
+        value.styles = {name: editor.toPlainText().strip() for name, editor in self.prompts.items()}
+        value.template = self.template.text().strip()
+        value.orientation = self.orientation.currentData()
+        value.photo_zone = [item.value() for item in self.zone]
+        value.crop_x, value.crop_y = self.crop_x.value(), self.crop_y.value()
+        value.printer = self.printer.currentData()
+        value.copies, value.auto_print = self.copies.value(), self.auto.isChecked()
+        value.output_dir = self.output.text().strip()
+        value.validate()
+        return value
+
+    def preview_image(self, value):
+        photo = open_photo(value.simulation_image) if value.simulation_image else demo_photo()
+        return compose(photo, value, preview=True)
+
+    def update_preview(self):
+        try:
+            self.preview.set_image(pil_qimage(self.preview_image(self.collect())))
+        except Exception as exc:
+            QMessageBox.warning(self, "Composition", str(exc))
+
+    def save(self):
+        if self.jobs:
+            return
+        try:
+            value = self.collect()
+            self.preview_image(value)  # Vérifie aussi les chemins, le PNG et ses proportions.
+            value.output_path().mkdir(parents=True, exist_ok=True)
+            for name in ("template", "simulation_image"):
+                path = getattr(value, name)
+                if path and Path(path).parent != data_dir() / "assets":
+                    folder = data_dir() / "assets"
+                    folder.mkdir(parents=True, exist_ok=True)
+                    target = folder / (uuid4().hex + Path(path).suffix.lower())
+                    shutil.copy2(path, target)
+                    setattr(value, name, str(target))
+            if self.key.text().strip():
+                save_api_key(self.key.text(), value.ai_provider)
+            value.save()
+            self.value = value
+            self.accept()
+        except Exception as exc:
+            QMessageBox.warning(self, "Paramètres non enregistrés", str(exc))
+
+    def test_print(self):
+        if self.jobs:
+            return
+        try:
+            value = self.collect()
+        except Exception as exc:
+            QMessageBox.warning(self, "Paramètres", str(exc))
+            return
+        self.test_button.setEnabled(False)
+        self.test_status.setText("Impression de test en cours…")
+
+        def work():
+            folder = data_dir() / "tests"
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / ("test_" + uuid4().hex[:12] + ".jpg")
+            compose(demo_photo(), value).save(path, quality=95)
+            return print_image(path, value)
+
+        job = Job(work, self)
+        self.jobs.append(job)
+        job.succeeded.connect(lambda text: self.test_status.setText(str(text)))
+        job.failed.connect(lambda text: self.test_status.setText("Échec : " + text))
+        job.finished.connect(lambda: self.finish_job(job))
+        job.start()
+
+    def finish_job(self, job):
+        self.jobs.remove(job)
+        self.test_button.setEnabled(True)
+        job.deleteLater()
+
+    def reject(self):
+        if not self.jobs:
+            super().reject()
+
+    def closeEvent(self, event):
+        if self.jobs:
+            event.ignore()
+        else:
+            super().closeEvent(event)

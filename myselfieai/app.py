@@ -1,0 +1,498 @@
+import argparse
+import copy
+import logging
+from logging.handlers import RotatingFileHandler
+import sys
+
+from PySide6.QtCore import QTimer, Qt
+from PySide6.QtGui import QImage, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QMainWindow,
+                              QMessageBox, QProgressBar, QStackedWidget, QVBoxLayout, QWidget)
+
+from .camera import CameraThread
+from .config import Settings, data_dir, get_api_key
+from .images import demo_photo
+from .instance import acquire_app_lock
+from .printing import PDF_PRINTER, print_image
+from .settings_ui import SettingsDialog
+from .widgets import ImageView, Job, STYLESHEET, button, label, pil_qimage
+from .workflow import create_session, finish_session, write_print_receipt
+
+
+class BoothWindow(QMainWindow):
+    def __init__(self, settings=None):
+        super().__init__()
+        self.settings = settings or Settings.load()
+        self.setWindowTitle("MySelfieAI · MySelfieBooth")
+        self.setMinimumSize(900, 650)
+        self.resize(1200, 800)
+        self.jobs = []
+        self.camera_thread = None
+        self.busy = False
+        self.quitting = False
+        self.session = None
+        self.manga = False
+        self.selected_style = ""
+        self.print_state = "idle"
+        self.page_name = "home"
+        self.remaining = 0
+        self.countdown_timer = QTimer(self)
+        self.countdown_timer.timeout.connect(self.tick_countdown)
+        self.return_timer = QTimer(self)
+        self.return_timer.setSingleShot(True)
+        self.return_timer.timeout.connect(self.go_home)
+        self.quit_timer = QTimer(self)
+        self.quit_timer.setInterval(100)
+        self.quit_timer.timeout.connect(self.finish_quit)
+
+        root = QWidget()
+        self.setCentralWidget(root)
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(36, 20, 36, 20)
+        header = QHBoxLayout()
+        header.addWidget(label("MYSELFIEBOOTH", "brand"))
+        header.addStretch()
+        self.home_button = button("Accueil", self.go_home, True)
+        self.home_button.setMinimumHeight(44)
+        self.gear = button("⚙", self.open_settings, True)
+        self.gear.setMinimumHeight(44)
+        self.gear.setToolTip("Paramètres opérateur")
+        self.quit_button = button("Quitter", self.request_quit, True)
+        self.quit_button.setMinimumHeight(44)
+        header.addWidget(self.home_button)
+        header.addWidget(self.gear)
+        header.addWidget(self.quit_button)
+        layout.addLayout(header)
+        self.stack = QStackedWidget()
+        layout.addWidget(self.stack, 1)
+        self.pages = {}
+        self.build_home()
+        self.build_choice()
+        self.build_capture()
+        self.build_processing()
+        self.build_result()
+        footer = QHBoxLayout()
+        self.mode_label = label("", "muted")
+        self.mode_label.setWordWrap(False)
+        footer.addWidget(self.mode_label)
+        footer.addStretch()
+        version = label("MySelfieAI  /  Prototype 0.1.4", "muted")
+        version.setWordWrap(False)
+        footer.addWidget(version)
+        layout.addLayout(footer)
+        QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
+        self.refresh_settings()
+        self.show_page("home")
+
+    def page(self, name):
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setSpacing(18)
+        layout.setContentsMargins(0, 24, 0, 20)
+        self.pages[name] = self.stack.addWidget(widget)
+        return layout
+
+    def build_home(self):
+        page = self.page("home")
+        row = QHBoxLayout()
+        words = QVBoxLayout()
+        words.addStretch()
+        words.addWidget(label("Une photo.\nUn autre univers.", "hero"))
+        words.addWidget(label("Votre sourire, en version classique ou manga.\nPrêt à passer devant l’objectif ?", "muted"))
+        self.start_button = button("Commencer  →", self.begin)
+        words.addSpacing(20)
+        words.addWidget(self.start_button)
+        words.addStretch()
+        row.addLayout(words, 1)
+        art = ImageView()
+        art.set_image(pil_qimage(demo_photo()))
+        row.addWidget(art, 1)
+        page.addLayout(row, 1)
+
+    def build_choice(self):
+        page = self.page("choice")
+        page.addStretch()
+        page.addWidget(label("Choisissez votre univers", "title", True))
+        page.addWidget(label("Un portrait naturel ou une nouvelle version de vous.", "muted", True))
+        page.addSpacing(25)
+        row = QHBoxLayout()
+        self.classic_button = button("Photo classique", lambda: self.start_camera(False))
+        self.classic_button.setMinimumHeight(105)
+        self.manga_button = button("Photo manga", lambda: self.start_camera(True))
+        self.manga_button.setMinimumHeight(105)
+        row.addWidget(self.classic_button)
+        row.addWidget(self.manga_button)
+        page.addLayout(row)
+        self.style_combo = QComboBox()
+        self.style_combo.setMinimumHeight(54)
+        page.addWidget(self.style_combo)
+        self.choice_note = label("", "muted", True)
+        page.addWidget(self.choice_note)
+        page.addStretch()
+
+    def build_capture(self):
+        page = self.page("capture")
+        self.capture_title = label("À vous de jouer", "title", True)
+        page.addWidget(self.capture_title)
+        self.live = ImageView()
+        page.addWidget(self.live, 1)
+        self.count_label = label("Placez-vous face à l’objectif", "countdown", True)
+        page.addWidget(self.count_label)
+        self.shutter_button = button("Prendre la photo", self.start_countdown)
+        page.addWidget(self.shutter_button)
+
+    def build_processing(self):
+        page = self.page("processing")
+        page.addStretch()
+        self.processing_title = label("Votre photo se prépare…", "title", True)
+        page.addWidget(self.processing_title)
+        self.processing_note = label("Encore un instant", "muted", True)
+        page.addWidget(self.processing_note)
+        progress = QProgressBar()
+        progress.setRange(0, 0)
+        progress.setTextVisible(False)
+        progress.setMaximumHeight(12)
+        page.addWidget(progress)
+        page.addStretch()
+
+    def build_result(self):
+        page = self.page("result")
+        page.addWidget(label("C’est vous. Autrement.", "title", True))
+        self.result_image = ImageView()
+        page.addWidget(self.result_image, 1)
+        self.result_status = label("", "status", True)
+        page.addWidget(self.result_status)
+        row = QHBoxLayout()
+        self.retry_ai = button("Réessayer l’IA", lambda: self.process_existing(False))
+        self.keep_photo = button("Garder l’original", lambda: self.process_existing(True), True)
+        self.print_button = button("Imprimer", self.submit_print)
+        self.restart_button = button("Recommencer", self.go_home, True)
+        for control in [self.retry_ai, self.keep_photo, self.print_button, self.restart_button]:
+            row.addWidget(control)
+        page.addLayout(row)
+
+    def show_page(self, name):
+        self.page_name = name
+        self.stack.setCurrentIndex(self.pages[name])
+        self.gear.setEnabled(not self.busy and name not in {"capture", "processing"})
+        self.home_button.setEnabled(not self.busy)
+
+    def refresh_settings(self):
+        self.style_combo.clear()
+        self.style_combo.addItems(list(self.settings.styles))
+        key_available = self.settings.ai_provider == "simulation" or bool(get_api_key(self.settings.ai_provider))
+        self.manga_button.setEnabled(key_available)
+        self.choice_note.setText(
+            "DÉMONSTRATION : filtre local, aucune génération IA."
+            if self.settings.ai_provider == "simulation" else
+            "La photo sera envoyée au service IA pour être transformée." if key_available else
+            "Le manga sera disponible après ajout de la clé API dans les paramètres."
+        )
+        camera_name = {"simulation": "Photo de simulation", "webcam": "Webcam USB", "canon": "Canon non intégré"}[self.settings.camera]
+        ai_name = {"simulation": "IA simulée", "gemini": "IA Gemini", "openai": "IA OpenAI"}[self.settings.ai_provider]
+        self.mode_label.setText(f"{camera_name}  ·  {ai_name}  ·  {self.settings.printer}")
+
+    def begin(self):
+        if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
+            return
+        self.session = None
+        self.print_state = "idle"
+        if self.settings.mode == "classique":
+            self.start_camera(False)
+        else:
+            self.classic_button.setVisible(self.settings.mode != "manga")
+            self.show_page("choice")
+
+    def start_camera(self, manga):
+        if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
+            return
+        if manga and self.settings.ai_provider != "simulation" and not get_api_key(self.settings.ai_provider):
+            QMessageBox.warning(self, "Manga indisponible", "Ajouter une clé API dans les paramètres. Le mode classique reste disponible.")
+            return
+        self.manga = manga
+        self.selected_style = self.style_combo.currentText()
+        self.shutter_button.setEnabled(False)
+        self.live.set_image(QImage())
+        self.count_label.setText("Placez-vous face à l’objectif")
+        self.capture_title.setText(self.selected_style if manga else "Votre portrait classique")
+        self.show_page("capture")
+        thread = CameraThread(copy.deepcopy(self.settings), self)
+        self.camera_thread = thread
+        thread.preview.connect(self.on_preview)
+        thread.captured.connect(self.on_captured)
+        thread.failed.connect(self.camera_failed)
+        thread.finished.connect(lambda: self.camera_finished(thread))
+        thread.start()
+
+    def on_preview(self, image):
+        if self.page_name == "capture":
+            self.live.set_image(image)
+            if not self.busy:
+                self.shutter_button.setEnabled(True)
+
+    def camera_finished(self, thread):
+        if self.camera_thread is thread:
+            self.camera_thread = None
+        self.start_button.setEnabled(True)
+        thread.deleteLater()
+
+    def camera_failed(self, message):
+        self.countdown_timer.stop()
+        self.busy = False
+        if self.quitting:
+            return
+        self.shutter_button.setEnabled(False)
+        self.count_label.setText("Caméra indisponible")
+        self.show_page(self.page_name)
+        QMessageBox.warning(self, "Caméra", message)
+
+    def start_countdown(self):
+        if self.busy or not self.camera_thread or not self.camera_thread.isRunning():
+            return
+        self.busy = True
+        self.home_button.setEnabled(False)
+        self.shutter_button.setEnabled(False)
+        self.remaining = self.settings.countdown
+        self.count_label.setText(str(self.remaining))
+        self.countdown_timer.start(1000)
+
+    def tick_countdown(self):
+        self.remaining -= 1
+        if self.remaining > 0:
+            self.count_label.setText(str(self.remaining))
+        else:
+            self.countdown_timer.stop()
+            self.count_label.setText("Souriez !")
+            if self.camera_thread:
+                self.camera_thread.shutter.set()
+
+    def on_captured(self, photo_bytes):
+        self.countdown_timer.stop()
+        if self.quitting:
+            # Si le déclenchement vient juste d'avoir eu lieu, conserver l'original
+            # avant de fermer, sans démarrer de nouvel appel IA.
+            self.busy = True
+            settings = copy.deepcopy(self.settings)
+            self.run_job(lambda: create_session(photo_bytes, settings), self.on_processed, self.processing_failed)
+            return
+        self.start_processing()
+        settings = copy.deepcopy(self.settings)
+        key = get_api_key(settings.ai_provider) if self.manga and settings.ai_provider != "simulation" else ""
+
+        def work():
+            session = create_session(photo_bytes, settings)
+            return finish_session(session, settings, self.manga, self.selected_style, key)
+
+        self.run_job(work, self.on_processed, self.processing_failed)
+
+    def start_processing(self):
+        self.return_timer.stop()
+        self.busy = True
+        self.processing_title.setText("Votre univers manga prend forme…" if self.manga else "Votre photo se prépare…")
+        self.processing_note.setText("Démonstration locale, sans IA" if self.manga and self.settings.ai_provider == "simulation" else "La photo originale est conservée sur cette borne.")
+        self.show_page("processing")
+
+    def process_existing(self, keep_original):
+        if self.busy or not self.session:
+            return
+        self.start_processing()
+        settings = copy.deepcopy(self.settings)
+        key = get_api_key(settings.ai_provider) if settings.ai_provider != "simulation" else ""
+        session = self.session
+        self.run_job(lambda: finish_session(session, settings, self.manga, self.selected_style, key, keep_original),
+                     self.on_processed, self.processing_failed)
+
+    def run_job(self, function, success, failure):
+        job = Job(function, self)
+        self.jobs.append(job)
+        job.succeeded.connect(success)
+        job.failed.connect(failure)
+        job.finished.connect(lambda: self.release_job(job))
+        job.start()
+
+    def release_job(self, job):
+        self.jobs.remove(job)
+        job.deleteLater()
+
+    def on_processed(self, session):
+        self.session = session
+        self.busy = False
+        if self.quitting:
+            return
+        self.print_state = "idle"
+        failed = bool(session.ai_error)
+        self.retry_ai.setVisible(failed)
+        self.keep_photo.setVisible(failed)
+        self.print_button.setVisible(not failed)
+        self.print_button.setEnabled(not failed)
+        self.print_button.setText("Créer le PDF de test" if self.settings.printer == PDF_PRINTER else "Imprimer")
+        self.result_image.set_image(session.original if failed else session.final)
+        self.result_status.setText(session.ai_error if failed else (
+            "DÉMONSTRATION — filtre local, ce résultat n’est pas une génération IA."
+            if session.simulated else "Votre photo est prête."))
+        self.show_page("result")
+        self.arm_return()
+        if self.settings.auto_print and not failed:
+            QTimer.singleShot(0, self.submit_print)
+
+    def processing_failed(self, message):
+        self.busy = False
+        if self.quitting:
+            return
+        self.show_page("home")
+        QMessageBox.warning(self, "Traitement interrompu", message + "\nLes fichiers déjà enregistrés restent dans le dossier photos.")
+
+    def submit_print(self):
+        if self.quitting or self.busy or not self.session or not self.session.final or self.print_state in {"submitting", "submitted"}:
+            return
+        if self.print_state == "failed":
+            answer = QMessageBox.question(self, "Vérifier la file d’impression", "Le pilote peut avoir reçu le premier travail. Avez-vous vérifié la file avant de réessayer ?")
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.print_state = "submitting"
+        self.busy = True
+        self.return_timer.stop()
+        self.print_button.setEnabled(False)
+        self.restart_button.setEnabled(False)
+        self.home_button.setEnabled(False)
+        self.gear.setEnabled(False)
+        self.result_status.setText("Préparation de l’impression…")
+        settings = copy.deepcopy(self.settings)
+        session = self.session
+
+        def work():
+            write_print_receipt(session, "submitting", settings.printer)
+            message = print_image(session.final, settings)
+            write_print_receipt(session, "submitted", settings.printer)
+            return message
+
+        self.run_job(work, self.print_succeeded, self.print_failed)
+
+    def print_succeeded(self, message):
+        self.print_state = "submitted"
+        self.busy = False
+        self.result_status.setText(str(message))
+        self.print_button.setText("PDF créé" if self.settings.printer == PDF_PRINTER else "Travail envoyé")
+        self.restart_button.setEnabled(True)
+        self.show_page("result")
+        self.arm_return()
+
+    def print_failed(self, message):
+        self.print_state = "failed"
+        self.busy = False
+        self.result_status.setText("Impression non confirmée. Photo conservée. " + message)
+        self.print_button.setEnabled(True)
+        self.print_button.setText("Réessayer l’impression")
+        self.restart_button.setEnabled(True)
+        self.show_page("result")
+        # Pas de retour automatique : l'opérateur peut examiner l'incident.
+
+    def arm_return(self):
+        if not self.quitting:
+            self.return_timer.start(self.settings.return_seconds * 1000)
+
+    def go_home(self):
+        if self.busy:
+            return
+        self.return_timer.stop()
+        self.countdown_timer.stop()
+        if self.camera_thread and self.camera_thread.isRunning():
+            self.camera_thread.stop()
+            self.start_button.setEnabled(False)
+        self.show_page("home")
+        self.session = None
+
+    def open_settings(self):
+        if self.busy or self.page_name in {"capture", "processing"}:
+            return
+        self.return_timer.stop()
+        dialog = SettingsDialog(self.settings, self)
+        if dialog.exec():
+            self.settings = dialog.value
+            self.refresh_settings()
+            self.go_home()
+        elif self.page_name == "result" and self.print_state != "failed":
+            self.arm_return()
+
+    def toggle_fullscreen(self):
+        self.showNormal() if self.isFullScreen() else self.showFullScreen()
+
+    def request_quit(self):
+        if self.quitting:
+            return
+        was_returning = self.return_timer.isActive()
+        was_counting = self.countdown_timer.isActive()
+        self.return_timer.stop()
+        self.countdown_timer.stop()
+        message = "Voulez-vous quitter MySelfieAI ?"
+        if self.page_name == "processing" or self.print_state == "submitting":
+            message += "\nL’opération en cours se terminera et sera sauvegardée avant la fermeture."
+        answer = QMessageBox.question(self, "Quitter le photobooth", message,
+                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                      QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            if was_returning and self.page_name == "result" and not self.busy:
+                self.arm_return()
+            if was_counting and self.page_name == "capture" and self.camera_thread and self.camera_thread.isRunning():
+                self.countdown_timer.start(1000)
+            return
+        self.quitting = True
+        self.return_timer.stop()
+        self.quit_button.setText("Fermeture…")
+        self.centralWidget().setEnabled(False)
+        if self.camera_thread:
+            self.camera_thread.stop()
+        if self.page_name == "capture":
+            self.busy = False  # Un compte à rebours arrêté ne laisse pas de tâche en attente.
+        self.quit_timer.start()
+        self.finish_quit()
+
+    def finish_quit(self):
+        if not self.quitting or self.busy or self.jobs:
+            return
+        # Attendre aussi la livraison des signaux captured/finished déjà en file.
+        if self.camera_thread is not None:
+            return
+        self.quit_timer.stop()
+        self.close()
+
+    def closeEvent(self, event):
+        if self.busy or any(job.isRunning() for job in self.jobs):
+            event.ignore()
+            return
+        if self.camera_thread and self.camera_thread.isRunning():
+            self.camera_thread.stop()
+            if not self.camera_thread.wait(2000):
+                event.ignore()
+                return
+        self.countdown_timer.stop()
+        self.return_timer.stop()
+        self.quit_timer.stop()
+        event.accept()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="MySelfieAI — photobooth Windows")
+    parser.add_argument("--windowed", action="store_true", help="Démarrer en fenêtre (F11 bascule le plein écran)")
+    args = parser.parse_args()
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("MySelfieAI")
+    app.setStyleSheet(STYLESHEET)
+    try:
+        app_lock = acquire_app_lock()
+    except RuntimeError as exc:
+        QMessageBox.warning(None, "MySelfieAI indisponible", str(exc))
+        sys.exit(1)
+    data_dir().mkdir(parents=True, exist_ok=True)
+    handler = RotatingFileHandler(data_dir() / "myselfieai.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
+    logging.basicConfig(level=logging.INFO, handlers=[handler], format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        settings = Settings.load()
+    except Exception:
+        QMessageBox.warning(None, "Réglages illisibles", "Les réglages enregistrés sont invalides. Le prototype démarre en simulation. Le fichier existant est conservé jusqu’au prochain enregistrement.")
+        settings = Settings()
+    window = BoothWindow(settings)
+    window.show() if args.windowed else window.showFullScreen()
+    result = app.exec()
+    app_lock.unlock()
+    sys.exit(result)

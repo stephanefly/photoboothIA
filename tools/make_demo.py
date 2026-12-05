@@ -1,0 +1,60 @@
+"""Génère les aperçus de la vraie interface Qt et un cadre PNG d'exemple."""
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from PIL import Image, ImageDraw, ImageFont
+from PySide6.QtWidgets import QApplication
+
+from myselfieai.app import BoothWindow
+from myselfieai.config import Settings
+from myselfieai.images import demo_photo, jpeg_bytes
+from myselfieai.printing import print_image
+from myselfieai.widgets import STYLESHEET
+from myselfieai.workflow import create_session, finish_session
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    examples = root / "exemples"
+    examples.mkdir(exist_ok=True)
+    frame = Image.new("RGBA", (1800, 1200), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(frame)
+    draw.rectangle((0, 0, 1799, 1199), outline="#73e5ce", width=22)
+    draw.rectangle((0, 1050, 1800, 1200), fill="#101725")
+    draw.text((60, 1095), "MYSELFIEBOOTH  /  VOTRE INSTANT", font=ImageFont.load_default(size=40), fill="white")
+    frame.save(examples / "cadre_paysage.png")
+    portrait = Image.new("RGBA", (1200, 1800), (0, 0, 0, 0))
+    portrait_draw = ImageDraw.Draw(portrait)
+    portrait_draw.rectangle((0, 0, 1199, 1799), outline="#73e5ce", width=22)
+    portrait_draw.rectangle((0, 1650, 1200, 1800), fill="#101725")
+    portrait_draw.text((50, 1705), "MYSELFIEBOOTH  /  VOTRE INSTANT", font=ImageFont.load_default(size=34), fill="white")
+    portrait.save(examples / "cadre_portrait.png")
+    demo_photo().save(examples / "photo_demo.jpg", quality=94)
+    app = QApplication.instance() or QApplication([])
+    app.setStyleSheet(STYLESHEET)
+    settings = Settings(template=str(examples / "cadre_paysage.png"), output_dir=str(examples / "sessions"))
+    window = BoothWindow(settings)
+    window.resize(1280, 850)
+    window.show()
+    app.processEvents()
+    window.grab().save(str(examples / "apercu_accueil.png"))
+    window.begin()
+    app.processEvents()
+    window.grab().save(str(examples / "apercu_choix.png"))
+    session = create_session(jpeg_bytes(demo_photo()), settings)
+    finish_session(session, settings, True, "Manga couleur")
+    window.on_processed(session)
+    app.processEvents()
+    window.grab().save(str(examples / "apercu_resultat.png"))
+    print_image(session.final, settings, examples / "impression_test.pdf")
+    window.close()
+    print("Aperçus Qt et PDF générés dans", examples)
+
+
+if __name__ == "__main__":
+    main()

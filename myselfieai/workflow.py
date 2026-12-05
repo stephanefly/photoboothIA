@@ -1,0 +1,54 @@
+"""Une session = un dossier unique. L'original est écrit AVANT tout appel IA."""
+import json
+import logging
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from uuid import uuid4
+
+from .ai import make_provider
+from .images import compose, open_photo
+
+
+@dataclass
+class Session:
+    directory: Path
+    original: Path
+    transformed: Path | None = None
+    final: Path | None = None
+    ai_error: str = ""
+    simulated: bool = False
+
+
+def create_session(photo_bytes, settings):
+    name = datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid4().hex[:12]
+    directory = settings.output_path() / name
+    directory.mkdir(parents=True, exist_ok=False)
+    original = directory / "original.jpg"
+    open_photo(photo_bytes).save(original, quality=98)
+    return Session(directory, original)
+
+
+def finish_session(session, settings, manga=False, style="", key="", keep_original=False):
+    photo = open_photo(session.original)
+    session.ai_error = ""
+    if manga and not keep_original:
+        try:
+            photo = make_provider(settings, key).transform(photo, settings.styles[style])
+            session.transformed = session.directory / "manga.png"
+            photo.save(session.transformed)
+            session.simulated = settings.ai_provider == "simulation"
+        except Exception as exc:
+            session.ai_error = str(exc)
+            logging.warning("Transformation IA interrompue (%s)", type(exc).__name__)
+            return session
+    final = compose(photo, settings)
+    session.final = session.directory / "impression.jpg"
+    final.save(session.final, quality=98, dpi=(300, 300))
+    return session
+
+
+def write_print_receipt(session, status, target):
+    """Trace locale ; 'submitted' n'est jamais une confirmation physique."""
+    receipt = {"date": datetime.now().isoformat(), "status": status, "target": target}
+    (session.directory / "impression.json").write_text(json.dumps(receipt, ensure_ascii=False), encoding="utf-8")
