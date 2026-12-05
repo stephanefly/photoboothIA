@@ -4,7 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QImage
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                               QHBoxLayout, QInputDialog, QLineEdit, QMessageBox, QScrollArea,
                               QPushButton, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
@@ -148,14 +148,10 @@ class SettingsDialog(QDialog):
         self.provider.currentIndexChanged.connect(self.update_ai_provider)
         self.update_ai_provider()
         output_form = self.tab("Impression")
-        self.template = QLineEdit(settings.template)
         self.orientation = self.combo([("Paysage", "paysage"), ("Portrait", "portrait")], settings.orientation)
         self.paper_format = self.combo([('Photo 10 × 15 cm', 'photo'), ('Bande 5 × 15 cm', 'strip'),
                                        ('Bandes DNP 5 × 15 cm · file avec coupe 2 pouces', 'strip_cut')],
                                       settings.paper_format)
-        self.preview = ImageView()
-        self.preview.setMinimumHeight(220)
-
         names = printer_names()
         if settings.printer not in names:
             names.append(settings.printer)
@@ -173,6 +169,8 @@ class SettingsDialog(QDialog):
         output_form.addRow(self.printer_check_button)
         self.printer_status = label('', 'muted')
         output_form.addRow(self.printer_status)
+        output_form.addRow("Format", self.paper_format)
+        output_form.addRow("Orientation", self.orientation)
         output_form.addRow("Copies", self.copies)
         output_form.addRow(self.auto)
         self.output = QLineEdit(settings.output_dir)
@@ -182,18 +180,31 @@ class SettingsDialog(QDialog):
         output_form.addRow(self.test_button)
         self.test_status = label("", "muted")
         output_form.addRow(self.test_status)
-        output_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
-        output_form.addRow(label("Facultatif · Le cadre PNG est ajouté après l’IA.", "muted"))
-        output_form.addRow("Format", self.paper_format)
-        output_form.addRow("Orientation", self.orientation)
+
+        template_form = self.tab("Templates")
+        self.template = QLineEdit(settings.template)
+        self.template.setClearButtonEnabled(True)
+        self.template.setPlaceholderText("Choisir un cadre PNG transparent")
+        self.template_format = label("", "muted")
+        self.preview = ImageView("Clique sur Aperçu du cadre pour voir le rendu.")
+        self.preview.setMinimumHeight(280)
+        template_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
+        template_form.addRow("Format du tirage", self.template_format)
         edit_zone = button("Régler la zone photo…", self.edit_frame, True)
         edit_zone.setEnabled(bool(self.template.text().strip()))
         self.template.textChanged.connect(lambda text: edit_zone.setEnabled(bool(text.strip())))
-        output_form.addRow(edit_zone)
-        output_form.addRow(button("Aperçu", self.update_preview, True))
-        output_form.addRow(self.preview)
+        self.template.textChanged.connect(self.reset_template_preview)
+        self.paper_format.currentIndexChanged.connect(self.reset_template_preview)
+        self.orientation.currentIndexChanged.connect(self.reset_template_preview)
+        self.reset_template_preview()
+        frame_actions = QHBoxLayout()
+        frame_actions.addWidget(edit_zone)
+        frame_actions.addWidget(button("Aperçu du cadre", self.update_preview, True))
+        template_form.addRow(frame_actions)
+        template_form.addRow(self.preview)
         # Onglets fixes en premier, puis un onglet par prompt utilisateur.
         self.tabs.tabBar().moveTab(2, 1)
+        self.tabs.tabBar().moveTab(3, 2)
         for name, prompt in settings.available_styles().items():
             self.add_style(name, prompt)
         self.add_style_button = button("+ Ajouter un style", self.ask_add_style, True)
@@ -217,6 +228,7 @@ class SettingsDialog(QDialog):
             "Caméra": ("Caméra et déclenchement", "Choisissez une source, puis ajustez le rythme de la prise de vue."),
             "Paramètres IA": ("Moteur IA", "OpenAI ou Local · commun à tous les styles."),
             "Impression": ("Impression et sauvegarde", "Réglez la sortie et conservez les originaux ainsi que les résultats."),
+            "Templates": ("Cadres PNG", "Le placement est mémorisé par cadre. Le format du tirage se règle dans Impression."),
         }
         heading, description = headings.get(title, (title, ""))
         form.addRow(label(heading, "tileValue"))
@@ -396,6 +408,10 @@ class SettingsDialog(QDialog):
     def preview_image(self, value):
         photo = open_photo(value.simulation_image) if value.simulation_image else demo_photo()
         return compose(photo, value, preview=True)
+
+    def reset_template_preview(self):
+        self.template_format.setText(f"{self.paper_format.currentText()} · {self.orientation.currentText()}")
+        self.preview.set_image(QImage())
 
     def update_preview(self):
         try:

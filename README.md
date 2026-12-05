@@ -94,7 +94,7 @@ de code ne demande pas de retélécharger le modèle ni de compiler le logiciel.
 ## Onglets et styles personnalisés — version 0.3.1
 
 Les paramètres séparent **Caméra**, **Impression** (imprimante, copies,
-format, cadre et dossier de sauvegarde) et **Paramètres IA**. Ce dernier propose
+format et dossier de sauvegarde), **Templates** (cadre PNG et placement) et **Paramètres IA**. Ce dernier propose
 exactement deux moteurs, communs à tous les styles :
 
 | Moteur | Paramètres et fonctionnement |
@@ -329,7 +329,7 @@ le Bureau Windows puis de lancer `windows/Installer_et_lancer.cmd` depuis cette 
 | Paramètres IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
 | Paramètres IA | Qualité | Standard |
 | Manga | Prompt | Animation japonaise / aquarelle, prérempli et modifiable |
-| Impression | Cadre PNG | Laisser vide pour le premier essai |
+| Templates | Cadre PNG | Laisser vide pour le premier essai |
 | Impression | Imprimante | PDF (test) |
 | Impression | Impression automatique | Désactivée pour le premier essai |
 
@@ -365,7 +365,7 @@ dans cette ouverture. Si la scène est couchée dès l’aperçu Canon, sélecti
 **Paramètres → Caméra → Rotation du Canon**. La rotation s’applique à l’aperçu et au
 résultat. Le JPEG original reste disponible dans le dossier de session.
 
-Dans **Paramètres → Impression → Régler la zone photo**, tracer le rectangle dans
+Dans **Paramètres → Templates → Régler la zone photo**, tracer le rectangle dans
 l’aperçu. Glisser le rectangle pour le déplacer et tirer un coin pour le redimensionner.
 Essayer le placement avec une photo locale. **Remplir avec recadrage** remplit le
 rectangle lorsque les proportions diffèrent. Cliquer sur **Appliquer**, puis
