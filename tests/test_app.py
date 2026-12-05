@@ -207,7 +207,7 @@ def test_ai_panel_offers_only_openai_and_local_and_keeps_legacy_data_on_cancel(q
     original = Settings(ai_provider="gemini")
     dialog = SettingsDialog(original)
     dialog.show()
-    dialog.tabs.setCurrentIndex(2)
+    dialog.tabs.setCurrentIndex(3)
     qt_app.processEvents()
     assert dialog.key.text() == ""
     assert "déjà disponible" not in dialog.key.placeholderText()

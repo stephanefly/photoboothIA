@@ -1,8 +1,9 @@
 """Impression via les pilotes Qt/Windows, ou PDF pour le banc de test."""
 from pathlib import Path
+import sys
 
 from PySide6.QtCore import QMarginsF, QRectF, QSizeF
-from PySide6.QtGui import QImage, QPageLayout, QPageSize, QPainter
+from PySide6.QtGui import QImage, QPageLayout, QPageSize, QPainter, QTransform
 from PySide6.QtPrintSupport import QPrinter, QPrinterInfo
 
 
@@ -17,20 +18,37 @@ def is_ds620(settings, info):
     return settings.printer_profile == 'auto' and 'ds620' in name
 
 
-def photo_page(sizes, dnp=False):
-    """Utiliser un papier déclaré par le pilote, avec priorité au 4 × 6 DS620."""
+def photo_page(sizes, dnp=False, strip=False, declared=False):
+    """Choisit le papier déclaré, ou le format PDF correspondant."""
+    fmt = '5 × 15 cm' if strip else '10 × 15 cm'
+    nominal = (50, 150) if strip else (100, 150)
+    target = (nominal[0] * 1.016, 152.4) if dnp else nominal
     compatible = []
     for page in sizes:
         mm = page.size(QPageSize.Unit.Millimeter)
         short, long = sorted((mm.width(), mm.height()))
-        if abs(short - 100) < 3 and abs(long - 150) < 4:
-            target = (101.6, 152.4) if dnp else (100, 150)
+        if abs(short - nominal[0]) < 3 and abs(long - nominal[1]) < 4:
             compatible.append((abs(short - target[0]) + abs(long - target[1]), page))
     if compatible:
         return min(compatible, key=lambda item: item[0])[1]
-    if dnp:
+    if dnp and not strip:
         raise RuntimeError('Le pilote DS620 ne propose pas de papier 4 × 6 / 10 × 15. Installer le pilote officiel Windows 11 et vérifier le média chargé.')
-    return QPageSize(QSizeF(100, 150), QPageSize.Unit.Millimeter, '10 × 15 cm', QPageSize.SizeMatchPolicy.ExactMatch)
+    if declared:
+        hint = ' ou configurer une file DS620 dédiée avec « 2inch cut »' if dnp else ''
+        raise RuntimeError('Le pilote ne déclare pas de papier 5 × 15 cm. Sélectionner un pilote compatible' + hint + '.')
+    return QPageSize(QSizeF(*nominal), QPageSize.Unit.Millimeter, fmt, QPageSize.SizeMatchPolicy.ExactMatch)
+
+
+def driver_page(settings, info):
+    dnp = is_ds620(settings, info)
+    sizes = info.supportedPageSizes()
+    if settings.paper_format == 'photo':
+        return photo_page(sizes, dnp), False
+    if settings.paper_format == 'strip_cut':
+        if not dnp:
+            raise RuntimeError('La coupe 2 pouces nécessite une file d’impression DS620 dédiée.')
+        return photo_page(sizes, dnp=True), True
+    return photo_page(sizes, dnp, strip=True, declared=True), False
 
 
 def printer_diagnostic(settings):
@@ -40,15 +58,27 @@ def printer_diagnostic(settings):
     if info.isNull():
         raise RuntimeError('Imprimante introuvable. Installer le pilote, puis Actualiser les imprimantes.')
     dnp = is_ds620(settings, info)
-    page = photo_page(info.supportedPageSizes(), dnp)
+    page, cut = driver_page(settings, info)
     mm = page.size(QPageSize.Unit.Millimeter)
+    extra = '\nBandes par paire sur 4 × 6. Vérifier la coupe 2 pouces dans les préférences de cette file.' if cut else ''
+    if sys.platform == 'win32':
+        from .windows_printing import queue_summary
+        extra += '\n' + queue_summary(settings.printer)
     return (f'{settings.printer} · profil {"DNP DS620" if dnp else "standard"}'
             f'\nPapier : {page.name()} ({mm.width():.1f} × {mm.height():.1f} mm). État pilote : {info.state().name}.'
-            '\nPilote détecté ; connexion USB, ruban, papier et sortie physique à vérifier sur la borne.')
+            '\nPilote détecté ; connexion USB, ruban, papier et sortie physique à vérifier sur la borne.' + extra)
 
 
 def printer_names():
     return [PDF_PRINTER] + [p.printerName() for p in QPrinterInfo.availablePrinters()]
+
+
+def draw_fitted(painter, image, area):
+    scale = min(area.width() / image.width(), area.height() / image.height())
+    width, height = image.width() * scale, image.height() * scale
+    target = QRectF(area.x() + (area.width() - width) / 2, area.y() + (area.height() - height) / 2,
+                    width, height)
+    painter.drawImage(target, image)
 
 
 def print_image(path, settings, pdf_path=None):
@@ -75,12 +105,15 @@ def print_image(path, settings, pdf_path=None):
     printer.setResolution(300)
     printer.setCopyCount(1)  # Les copies sont gérées une seule fois par la boucle ci-dessous.
     printer.setDuplex(QPrinter.DuplexMode.DuplexNone)
-    page = QPageSize(QSizeF(100, 150), QPageSize.Unit.Millimeter, "10 × 15 cm", QPageSize.SizeMatchPolicy.ExactMatch)
-    if not is_pdf:
-        page = photo_page(info.supportedPageSizes(), is_ds620(settings, info))
-    orientation = QPageLayout.Orientation.Landscape if settings.orientation == "paysage" else QPageLayout.Orientation.Portrait
+    if is_pdf:
+        cut = settings.paper_format == 'strip_cut'
+        page = photo_page((), strip=settings.paper_format == 'strip')
+    else:
+        page, cut = driver_page(settings, info)
+    landscape = settings.orientation == "paysage"
+    orientation = QPageLayout.Orientation.Landscape if landscape or cut else QPageLayout.Orientation.Portrait
     if not printer.setPageLayout(QPageLayout(page, orientation, QMarginsF(0, 0, 0, 0), QPageLayout.Unit.Millimeter)):
-        raise RuntimeError("Le pilote refuse le format 10 × 15 cm. Vérifier ses préférences.")
+        raise RuntimeError("Le pilote refuse le format sélectionné. Vérifier ses préférences.")
     # Rester dans la zone imprimable ; les marges matérielles peuvent subsister.
     printer.setFullPage(False)
     painter = QPainter()
@@ -88,14 +121,16 @@ def print_image(path, settings, pdf_path=None):
         raise RuntimeError("Impossible de démarrer l’impression.")
     try:
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        for copy in range(settings.copies):
+        bands_per_page = 2 if cut else 1
+        if cut and not landscape:
+            image = image.transformed(QTransform().rotate(90))
+        for copy in range(0, settings.copies, bands_per_page):
             if copy and not printer.newPage():
                 raise RuntimeError("Le pilote refuse la copie suivante. Vérifier la file d’impression avant de relancer.")
-            area = printer.pageLayout().paintRectPixels(printer.resolution())
-            scale = min(area.width() / image.width(), area.height() / image.height())
-            width, height = image.width() * scale, image.height() * scale
-            target = QRectF((area.width() - width) / 2, (area.height() - height) / 2, width, height)
-            painter.drawImage(target, image)
+            page_rect = printer.pageLayout().paintRectPixels(printer.resolution())
+            band_height = page_rect.height() / bands_per_page
+            for band in range(min(bands_per_page, settings.copies - copy)):
+                draw_fitted(painter, image, QRectF(0, band * band_height, page_rect.width(), band_height))
     finally:
         ended = painter.end()
     if not ended or printer.printerState() in {QPrinter.PrinterState.Error, QPrinter.PrinterState.Aborted}:

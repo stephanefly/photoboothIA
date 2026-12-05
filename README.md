@@ -3,7 +3,13 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
-## Installation rapide — version 0.5.0
+## Préparation matérielle et version Windows
+
+Le guide [matériel](MATERIEL.md) détaille les réglages Canon, les formats DNP,
+le diagnostic Windows et le banc de validation. Le dossier construit contient
+un exécutable autonome et le script `windows/Creer_raccourci_EXE.cmd`.
+
+## Installation rapide
 
 Au premier lancement, l'assistant **Préparons votre photobooth** recherche le
 Canon USB, les DLL Canon déjà présentes et les files DS620 avec un format 4 × 6.
@@ -88,7 +94,7 @@ de code ne demande pas de retélécharger le modèle ni de compiler le logiciel.
 ## Onglets et styles personnalisés — version 0.3.1
 
 Les paramètres séparent **Caméra**, **Impression** (imprimante, copies,
-format, cadre et dossier de sauvegarde) et **Paramètres IA**. Ce dernier propose
+format et dossier de sauvegarde), **Templates** (cadre PNG et placement) et **Paramètres IA**. Ce dernier propose
 exactement deux moteurs, communs à tous les styles :
 
 | Moteur | Paramètres et fonctionnement |
@@ -157,10 +163,9 @@ avec des marges blanches si les proportions diffèrent. La taille demandée à
 OpenAI suit au plus près le ratio d’origine dans les limites documentées.
 
 Sans cadre, `impression.jpg` garde aussi ces dimensions. Avec un cadre importé,
-seule la composition d’impression utilise le format papier choisi ; la photo
-entière est placée dans la zone prévue, avec des marges si nécessaire. Les anciens
-points de recadrage sont ignorés. Le pilote adapte la photo au papier 10 × 15 cm
-sans découpe logicielle ; les marges matérielles restent à vérifier sur la DNP.
+la composition d’impression utilise le format papier choisi et remplit la zone photo
+par défaut avec un recadrage centré au besoin. Le pilote adapte le résultat au papier
+10 × 15 cm. Les marges matérielles restent à vérifier sur la DNP.
 
 Le diagnostic de modération indique l’étape (entrée ou résultat) et les catégories
 publiques quand OpenAI les fournit. La cause exacte peut rester inconnue. Aucun
@@ -323,7 +328,7 @@ le Bureau Windows puis de lancer `windows/Installer_et_lancer.cmd` depuis cette 
 | Paramètres IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
 | Paramètres IA | Qualité | Standard |
 | Manga | Prompt | Animation japonaise / aquarelle, prérempli et modifiable |
-| Impression | Cadre PNG | Laisser vide pour le premier essai |
+| Templates | Cadre PNG | Laisser vide pour le premier essai |
 | Impression | Imprimante | PDF (test) |
 | Impression | Impression automatique | Désactivée pour le premier essai |
 
@@ -354,14 +359,24 @@ paramètres. Un incident d’impression reste affiché pour intervention opérat
 
 ### Importer un cadre
 
+Si le PNG possède une seule ouverture rectangulaire transparente, la photo est centrée
+dans cette ouverture. Si la scène est couchée dès l’aperçu Canon, sélectionner
+**Paramètres → Caméra → Rotation du Canon**. La rotation s’applique à l’aperçu et au
+résultat. Le JPEG original reste disponible dans le dossier de session.
+
+Dans **Paramètres → Templates → Régler la zone photo**, tracer le rectangle dans
+l’aperçu. Glisser le rectangle pour le déplacer et tirer un coin pour le redimensionner.
+Essayer le placement avec une photo locale. **Remplir avec recadrage** est activé
+par défaut. Décocher cette option pour conserver la photo entière. Cliquer sur **Appliquer**, puis
+**Enregistrer**. Le placement est retrouvé quand le même PNG est sélectionné à nouveau.
+
 - Créer le cadre dans Canva, Photoshop ou un autre outil et l’exporter en **PNG transparent**.
 - Format paysage **3:2**, idéalement 1772 × 1181 pixels ; portrait **2:3**,
   idéalement 1181 × 1772 pixels (100 × 150 mm à 300 dpi).
 - Un cadre non transparent ou de mauvaises proportions est refusé pour éviter
   de masquer la photo ou de déformer les textes.
-- Importer le PNG et choisir le format dans **Impression**.
-- Cliquer sur **Aperçu**, puis enregistrer. La photo entière est centrée dans
-  la zone du cadre ; des marges peuvent apparaître si les proportions diffèrent.
+- Importer le PNG dans **Templates** et choisir le format dans **Impression**.
+- Cliquer sur **Aperçu du cadre**, puis enregistrer.
 - Les cadres importés sont copiés dans les données locales de l’application.
 - Effacer le chemin du cadre pour imprimer sans cadre. Aucun éditeur n’est intégré.
 

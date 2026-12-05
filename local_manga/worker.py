@@ -50,7 +50,8 @@ def main():
     response = Path(payload['response'])
     engine = MangaEngine()
     try:
-        duration = engine.transform(payload['source'], payload['output'], payload['prompt'])
+        duration = engine.transform(payload['source'], payload['output'], payload['prompt'],
+                                    resolution=payload.get('resolution', 512), steps=payload.get('steps', 20))
         result = {'ok': True, 'seconds': round(duration, 2)}
     except Exception as error:
         result = failure_details(error, engine)

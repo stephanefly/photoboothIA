@@ -163,7 +163,7 @@ def test_local_style_test_checks_installation_without_reading_any_key(qt_app, mo
     operator = SettingsDialog(Settings(ai_provider='local'))
     try:
         operator.show()
-        operator.tabs.setCurrentIndex(2)
+        operator.tabs.setCurrentIndex(3)
         qt_app.processEvents()
         assert operator.provider.currentData() == 'local'
         assert not operator.key.isVisible() and not operator.key.isEnabled()

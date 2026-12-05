@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .ai import make_provider
-from .images import compose, fit_without_crop, open_photo
+from .images import compose, fit_without_crop, open_photo, rotate_photo
 
 
 @dataclass
@@ -26,12 +26,18 @@ def create_session(photo_bytes, settings):
     directory = settings.output_path() / name
     directory.mkdir(parents=True, exist_ok=False)
     original = directory / "original.jpg"
-    open_photo(photo_bytes).save(original, quality=98)
+    photo = open_photo(photo_bytes)
+    pending = directory / "original.tmp"
+    if photo_bytes.startswith(b"\xff\xd8"):
+        pending.write_bytes(photo_bytes)
+    else:
+        photo.save(pending, "JPEG", quality=98)
+    pending.replace(original)
     return Session(directory, original)
 
 
 def finish_session(session, settings, manga=False, key="", keep_original=False):
-    photo = open_photo(session.original)
+    photo = rotate_photo(open_photo(session.original), settings.capture_rotation())
     original_size = photo.size
     session.ai_error = ""
     session.ai_details = ""

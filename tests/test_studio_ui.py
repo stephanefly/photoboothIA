@@ -67,8 +67,9 @@ def test_operator_can_paste_and_reveal_key_without_saving(studio_app, monkeypatc
     monkeypatch.setattr("myselfieai.settings_ui.save_api_key", lambda *args: saved.append(args))
     dialog = SettingsDialog(Settings(ai_provider="openai"))
     try:
-        assert dialog.tabs.count() == 4
-        assert [dialog.tabs.tabText(i) for i in range(4)] == ["Caméra", "Impression", "Paramètres IA", "Manga"]
+        assert [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())] == [
+            "Caméra", "Impression", "Templates", "Paramètres IA", "Manga",
+        ]
         assert dialog.findChildren(QTextEdit) == [dialog.prompt]
         assert "animation japonaise des années 1990" in dialog.prompt.toPlainText()
         dialog.key_paste.click()

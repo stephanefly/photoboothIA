@@ -31,7 +31,7 @@ def test_add_rename_save_reload_remove_and_cancel(qt_app, tmp_path, monkeypatch)
     row = dialog.style_editors[-1]
     row[1].setText("Années 80")
     row[2].setPlainText("Portrait rétro avec couleurs néon.")
-    assert dialog.tabs.tabText(4) == "Années 80"
+    assert dialog.tabs.tabText(dialog.tabs.indexOf(row[0])) == "Années 80"
     dialog.copies.setValue(3)
     dialog.openai_model.setText("modele-choisi")
     dialog.openai_quality.setCurrentIndex(dialog.openai_quality.findData("high"))

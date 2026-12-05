@@ -132,6 +132,37 @@ def test_driver_error_prevents_printing(qt_app, tmp_path, monkeypatch):
         printing.print_image(photo, Settings(printer='DP-DS620'))
 
 
+def test_strip_driver_selection_requires_native_paper_or_explicit_ds620_cut_mode():
+    settings = Settings(printer='DP-DS620', paper_format='strip')
+    with pytest.raises(RuntimeError, match='2inch cut'):
+        printing.driver_page(settings, driver())
+    page, cut = printing.driver_page(settings, driver([paper(50.8, 152.4, '2x6')]))
+    assert not cut and page.size(QPageSize.Unit.Millimeter) == QSizeF(50.8, 152.4)
+    settings.paper_format = 'strip_cut'
+    page, cut = printing.driver_page(settings, driver())
+    assert cut and page.size(QPageSize.Unit.Millimeter) == QSizeF(101.6, 152.4)
+    settings.printer_profile = 'standard'
+    with pytest.raises(RuntimeError, match='file d’impression DS620'):
+        printing.driver_page(settings, driver())
+
+
+@pytest.mark.parametrize('kind,copies,pages,width,height', [
+    ('strip', 3, 3, 50, 150), ('strip_cut', 3, 2, 150, 100),
+])
+def test_strip_pdf_matches_sheet_layout(qt_app, tmp_path, kind, copies, pages, width, height):
+    from PySide6.QtPdf import QPdfDocument
+    image = tmp_path / 'image.jpg'
+    demo_photo().save(image)
+    printing.print_image(image, Settings(paper_format=kind, copies=copies, orientation='portrait'))
+    document = QPdfDocument()
+    assert document.load(str(image.with_suffix('.pdf'))) == QPdfDocument.Error.None_
+    assert document.pageCount() == pages
+    page = document.pagePointSize(0)
+    assert page.width() * 25.4 / 72 == pytest.approx(width, abs=0.5)
+    assert page.height() * 25.4 / 72 == pytest.approx(height, abs=0.5)
+    document.close()
+
+
 def test_operator_refresh_diagnostic_and_hardware_settings_roundtrip(qt_app, tmp_path, monkeypatch):
     monkeypatch.setattr('myselfieai.settings_ui.data_dir', lambda: tmp_path)
     monkeypatch.setattr('myselfieai.config.data_dir', lambda: tmp_path)

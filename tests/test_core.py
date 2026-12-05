@@ -8,7 +8,7 @@ import pytest
 
 from myselfieai.ai import GeminiProvider
 from myselfieai.config import DEFAULT_PROMPT, LEGACY_PROMPT, Settings
-from myselfieai.images import compose, demo_photo, fit_without_crop, jpeg_bytes, validate_template
+from myselfieai.images import compose, demo_photo, fit_without_crop, frame_fingerprint, jpeg_bytes, validate_template
 from myselfieai.workflow import create_session, finish_session
 
 
@@ -134,10 +134,65 @@ def test_frame_fits_whole_photo_without_cropping_edges(tmp_path):
     photo.paste("green", (250, 0, 300, 100))
     frame = tmp_path / "transparent.png"
     Image.new("RGBA", (1200, 1800), (0, 0, 0, 0)).save(frame)
-    result = compose(photo, Settings(template=str(frame), orientation="portrait"))
+    placement = {"zone": None, "fill": False}
+    result = compose(photo, Settings(template=str(frame), orientation="portrait",
+                                     frame_layouts={frame_fingerprint(frame): placement}))
     assert result.getpixel((10, result.height // 2)) == (255, 0, 0)
     assert result.getpixel((result.width - 10, result.height // 2)) == (0, 128, 0)
     assert result.getpixel((result.width // 2, 10)) == (255, 255, 255)
+
+
+@pytest.mark.parametrize("preview", [False, True])
+def test_new_frame_fills_opening_even_when_source_is_portrait(tmp_path, preview):
+    frame = tmp_path / "paysage.png"
+    overlay = Image.new("RGBA", (450, 300), "gold")
+    overlay.paste((0, 0, 0, 0), (25, 30, 425, 230))
+    overlay.save(frame)
+    photo = Image.new("RGB", (90, 160), "blue")
+    photo.paste("red", (0, 0, 90, 30))
+    photo.paste("red", (0, 130, 90, 160))
+    result = compose(photo, Settings(template=str(frame)), preview=preview)
+    middle = round(result.height * 130 / 300)
+    assert result.getpixel((round(result.width * 35 / 450), middle)) == (0, 0, 255)
+    assert result.getpixel((round(result.width * 415 / 450), middle)) == (0, 0, 255)
+    assert result.getpixel((result.width // 2, round(result.height * 40 / 300))) == (0, 0, 255)
+    assert result.getpixel((result.width // 2, round(result.height * 245 / 300))) == (255, 215, 0)
+
+
+def test_legacy_automatic_frame_defaults_fill_and_new_photo_entire_choice_sticks(tmp_path):
+    automatic, manual = "a" * 64, "b" * 64
+    layouts = {
+        automatic: {"zone": None, "fill": False},
+        manual: {"zone": [10, 10, 70, 60], "fill": False},
+    }
+    (tmp_path / "settings.json").write_text(json.dumps({"frame_layouts": layouts}), encoding="utf-8")
+    loaded = Settings.load(tmp_path)
+    assert loaded.frame_layouts[automatic]["fill"] is True
+    assert loaded.frame_layouts[manual] == layouts[manual]
+    loaded.frame_layouts[automatic]["fill"] = False
+    loaded.save(tmp_path)
+    assert Settings.load(tmp_path).frame_layouts == layouts
+
+
+def test_portrait_photo_centers_in_transparent_opening(tmp_path):
+    frame = tmp_path / "portrait.png"
+    overlay = Image.new("RGBA", (300, 450), "gold")
+    overlay.paste((0, 0, 0, 0), (60, 15, 240, 285))
+    overlay.save(frame)
+    photo = Image.new("RGB", (200, 300), "blue")
+    photo.paste("red", (0, 0, 200, 20))
+    photo.paste("green", (0, 280, 200, 300))
+    settings = Settings(template=str(frame), orientation="portrait")
+
+    for preview in (False, True):
+        rendered = compose(photo, settings, preview=preview)
+        center = rendered.width // 2
+        assert rendered.getpixel((center, round(rendered.height * 25 / 450))) == (255, 0, 0)
+        assert rendered.getpixel((center, round(rendered.height * 275 / 450))) == (0, 128, 0)
+        assert rendered.getpixel((center, round(rendered.height * 300 / 450))) == (255, 215, 0)
+    settings.photo_zone = [20, 20, 60, 60]
+    rendered = compose(photo, settings)
+    assert rendered.getpixel((rendered.width // 2, 100)) == (255, 255, 255)
 
 
 def test_restore_size_uses_margins_without_stretching_or_cutting():

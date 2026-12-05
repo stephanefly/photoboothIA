@@ -3,7 +3,7 @@ import logging
 from time import perf_counter
 
 from PySide6.QtCore import QRectF, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPainterPath, QPen, QTransform
 from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabel,
                               QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -56,9 +56,22 @@ class ImageView(QWidget):
         self.setMinimumSize(220, 160)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
-    def set_image(self, image):
-        self.image = image if isinstance(image, QImage) else QImage(str(image))
+    def set_image(self, image, rotation=0):
+        if isinstance(image, QImage):
+            self.image = image
+        else:
+            reader = QImageReader(str(image))
+            reader.setAutoTransform(True)
+            self.image = reader.read()
+        if rotation and not self.image.isNull():
+            self.image = self.image.transformed(QTransform().rotate(rotation))
         self.update()
+
+    def image_rect(self):
+        area = self.rect().adjusted(12, 12, -12, -12)
+        size = self.image.size().scaled(area.size(), Qt.AspectRatioMode.KeepAspectRatio)
+        return QRectF((self.width() - size.width()) / 2, (self.height() - size.height()) / 2,
+                      size.width(), size.height())
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -78,9 +91,7 @@ class ImageView(QWidget):
             text = QRectF(bounds.left() + 14, center.y() + 12, bounds.width() - 28, 62)
             painter.drawText(text, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, self.placeholder)
             return
-        area = self.rect().adjusted(12, 12, -12, -12)
-        size = self.image.size().scaled(area.size(), Qt.AspectRatioMode.KeepAspectRatio)
-        target = QRectF((self.width() - size.width()) / 2, (self.height() - size.height()) / 2, size.width(), size.height())
+        target = self.image_rect()
         clip = QPainterPath()
         clip.addRoundedRect(target, 10, 10)
         painter.setClipPath(clip)
@@ -191,7 +202,7 @@ QPushButton#chromeButton:hover { background: #1b293b; color: #ffffff; }
 QPushButton#quitButton:hover { background: #3a202b; border-color: #854455; color: #ffc2ca; }
 QPushButton#chromeButton:disabled { color: #53647b; border-color: #1d2b3c; }
 QPushButton#guestButton { font-size: 32px; border-radius: 24px; padding: 16px 24px; }
-QPushButton#guestButton[compact="true"] { font-size: 28px; }
+QPushButton#guestButton[compact="true"] { font-size: 20px; }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit { background: #0d1623; border: 1px solid #34465e; border-radius: 8px; padding: 9px 10px; color: #edf3fa; selection-background-color: #35695e; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus { border: 1px solid #74e2c2; }
 QLineEdit:disabled { color: #60718a; border-color: #253247; }

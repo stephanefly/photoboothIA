@@ -4,18 +4,20 @@ from pathlib import Path
 from uuid import uuid4
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QImage
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                               QHBoxLayout, QInputDialog, QLineEdit, QMessageBox, QScrollArea,
                               QPushButton, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
-from .config import data_dir, get_api_key, save_api_key
-from .images import compose, demo_photo, open_photo
+from .config import RETRO_PROMPT, data_dir, get_api_key, save_api_key
+from .images import compose, demo_photo, open_photo, rotate_photo
 from .ai_test_ui import AITestDialog
+from .frame_editor import FrameEditor
 from .local_ai import local_ready
 from .printing import DNP_DRIVER_URL, print_image, printer_diagnostic, printer_names
-from .canon import CanonCamera
+from .canon import CanonCamera, EXPOSURE, exposure_label
 from .widgets import ImageView, Job, button, label, pil_qimage
+from .workflow import create_session
 
 
 class SettingsDialog(QDialog):
@@ -44,6 +46,24 @@ class SettingsDialog(QDialog):
         self.photo = QLineEdit(settings.simulation_image)
         camera_form = self.tab("Caméra")
         camera_form.addRow("Source", self.camera)
+        canon_mode = "wired" if settings.canon_wired_flash else ("live" if settings.canon_live_view else "off")
+        self.canon_mode = self.combo([("Aperçu en direct (Live View)", "live"),
+                                     ("Flash studio filaire", "wired"),
+                                     ("Sans aperçu", "off")], canon_mode)
+        self.canon_mode.setToolTip("Pour le flash filaire, le Live View est coupé juste avant la photo.")
+        camera_form.addRow("Mode Canon", self.canon_mode)
+        self.canon_capture_button = button('Prendre et enregistrer une photo test', self.test_canon_capture, True)
+        camera_form.addRow(self.canon_capture_button)
+        self.canon_test_button = button('', self.test_canon, True)
+        camera_form.addRow(self.canon_test_button)
+        self.canon_status = label('', 'muted')
+        camera_form.addRow(self.canon_status)
+        self.canon_preview = ImageView()
+        self.canon_preview.setMinimumHeight(160)
+        self.canon_preview.hide()
+        camera_form.addRow(self.canon_preview)
+        self.canon_mode.currentIndexChanged.connect(self.update_canon_mode)
+        self.update_canon_mode()
         camera_form.addRow("Index webcam", self.webcam)
         self.simulation_row = self.file_picker(self.photo, "Images (*.jpg *.jpeg *.png)")
         camera_form.addRow("Photo de simulation", self.simulation_row)
@@ -57,18 +77,27 @@ class SettingsDialog(QDialog):
         camera_form.addRow(self.canon_link)
         self.canon_note = label('550D : USB, mode photo et JPEG. Fermer EOS Utility/dslrBooth. DLL Canon séparées ; matériel à valider sur Windows.', 'muted')
         camera_form.addRow(self.canon_note)
-        self.canon_test_button = button('Tester le Canon — aperçu sans déclencher', self.test_canon, True)
-        camera_form.addRow(self.canon_test_button)
-        self.canon_status = label('', 'muted')
-        camera_form.addRow(self.canon_status)
-        self.canon_preview = ImageView()
-        self.canon_preview.setMinimumHeight(160)
-        self.canon_preview.hide()
-        camera_form.addRow(self.canon_preview)
+        self.canon_autofocus = QCheckBox('Autofocus au déclenchement')
+        self.canon_autofocus.setToolTip("L’objectif doit être en position AF.")
+        self.canon_autofocus.setChecked(settings.canon_autofocus)
+        camera_form.addRow(self.canon_autofocus)
+        self.canon_rotation = self.combo([('Orientation du boîtier', 0), ('90° vers la gauche', -90),
+                                         ('90° vers la droite', 90), ('180°', 180)], settings.canon_rotation)
+        camera_form.addRow('Rotation du Canon', self.canon_rotation)
+        self.canon_exposure = {}
+        for name, title in (('iso', 'Sensibilité ISO'), ('aperture', 'Ouverture'), ('speed', 'Vitesse')):
+            control = self.canon_exposure[name] = self.combo([('Réglage du boîtier', None)], None)
+            code = settings.canon_exposure.get(name)
+            if code is not None:
+                control.addItem(exposure_label(name, code), code)
+                control.setCurrentIndex(1)
+            camera_form.addRow(title, control)
         self.camera_fields = [(control, camera_form.labelForField(control), source) for source, controls in (
             ('simulation', (self.simulation_row, self.simulation_note)),
             ('webcam', (self.webcam,)),
-            ('canon', (self.canon_sdk_row, self.canon_link, self.canon_note, self.canon_test_button, self.canon_status)))
+            ('canon', (self.canon_sdk_row, self.canon_link, self.canon_note, self.canon_test_button,
+                       self.canon_mode, self.canon_autofocus, self.canon_rotation, *self.canon_exposure.values(),
+                       self.canon_capture_button, self.canon_status)))
             for control in controls]
         self.camera.currentIndexChanged.connect(self.update_camera_source)
         self.update_camera_source()
@@ -86,6 +115,10 @@ class SettingsDialog(QDialog):
         ai_form.addRow("Modèle OpenAI", self.openai_model)
         self.openai_quality = self.combo([("Basse qualité", "low"), ("Standard", "medium"), ("Haute qualité", "high")], settings.openai_quality)
         ai_form.addRow("Qualité OpenAI", self.openai_quality)
+        self.openai_size = self.combo([('Selon la photo', 'auto'), ('Carré · 1024 × 1024', '1024x1024'),
+                                      ('Paysage · 1536 × 1024', '1536x1024'), ('Portrait · 1024 × 1536', '1024x1536')],
+                                     settings.openai_size)
+        ai_form.addRow('Résolution OpenAI', self.openai_size)
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.EchoMode.Password)
         self.key.setMinimumHeight(42)
@@ -106,22 +139,30 @@ class SettingsDialog(QDialog):
         self.openai_note = label("Clé conservée dans le coffre Windows. Appels OpenAI facturés séparément de ChatGPT.", "muted")
         ai_form.addRow(self.openai_note)
         self.openai_fields = [(control, ai_form.labelForField(control)) for control in
-                              (self.openai_model, self.openai_quality, key_row, self.key_status, self.openai_note)]
+                              (self.openai_model, self.openai_quality, self.openai_size, key_row,
+                               self.key_status, self.openai_note)]
+        self.local_resolution = self.combo([(f'{size} px maximum', size) for size in (256, 384, 512)],
+                                           settings.local_resolution)
+        self.local_steps = self.spin(settings.local_steps, 8, 32)
+        ai_form.addRow('Résolution de calcul local', self.local_resolution)
+        ai_form.addRow('Pas de calcul local', self.local_steps)
+        self.local_fields = [(control, ai_form.labelForField(control)) for control in
+                             (self.local_resolution, self.local_steps)]
         self.local_status = label("", "muted")
         ai_form.addRow(self.local_status)
+        ai_form.addRow(button('Tester le moteur IA', lambda: self.open_ai_test(), True))
         self.provider.currentIndexChanged.connect(self.update_ai_provider)
         self.update_ai_provider()
         output_form = self.tab("Impression")
-        self.template = QLineEdit(settings.template)
-        self.orientation = self.combo([("Paysage — 15 × 10 cm", "paysage"), ("Portrait — 10 × 15 cm", "portrait")], settings.orientation)
-        self.preview = ImageView()
-        self.preview.setMinimumHeight(220)
-
+        self.orientation = self.combo([("Paysage", "paysage"), ("Portrait", "portrait")], settings.orientation)
+        self.paper_format = self.combo([('Photo 10 × 15 cm', 'photo'), ('Bande 5 × 15 cm', 'strip'),
+                                       ('Bandes DNP 5 × 15 cm · file avec coupe 2 pouces', 'strip_cut')],
+                                      settings.paper_format)
         names = printer_names()
         if settings.printer not in names:
             names.append(settings.printer)
         self.printer = self.combo([(n, n) for n in names], settings.printer)
-        self.printer_profile = self.combo([('Automatique', 'auto'), ('DNP DS620 — 4 × 6', 'dnp_ds620'),
+        self.printer_profile = self.combo([('Automatique', 'auto'), ('DNP DS620', 'dnp_ds620'),
                                            ('Pilote standard', 'standard')], settings.printer_profile)
         self.copies = self.spin(settings.copies, 1, 5)
         self.auto = QCheckBox("Imprimer automatiquement le résultat final")
@@ -134,6 +175,8 @@ class SettingsDialog(QDialog):
         output_form.addRow(self.printer_check_button)
         self.printer_status = label('', 'muted')
         output_form.addRow(self.printer_status)
+        output_form.addRow("Format", self.paper_format)
+        output_form.addRow("Orientation", self.orientation)
         output_form.addRow("Copies", self.copies)
         output_form.addRow(self.auto)
         self.output = QLineEdit(settings.output_dir)
@@ -143,13 +186,31 @@ class SettingsDialog(QDialog):
         output_form.addRow(self.test_button)
         self.test_status = label("", "muted")
         output_form.addRow(self.test_status)
-        output_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
-        output_form.addRow(label("Facultatif · PNG transparent ajouté après l’IA. Photo entière, sans recadrage.", "muted"))
-        output_form.addRow("Format", self.orientation)
-        output_form.addRow(button("Aperçu", self.update_preview, True))
-        output_form.addRow(self.preview)
+
+        template_form = self.tab("Templates")
+        self.template = QLineEdit(settings.template)
+        self.template.setClearButtonEnabled(True)
+        self.template.setPlaceholderText("Choisir un cadre PNG transparent")
+        self.template_format = label("", "muted")
+        self.preview = ImageView("Clique sur Aperçu du cadre pour voir le rendu.")
+        self.preview.setMinimumHeight(280)
+        template_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
+        template_form.addRow("Format du tirage", self.template_format)
+        edit_zone = button("Régler la zone photo…", self.edit_frame, True)
+        edit_zone.setEnabled(bool(self.template.text().strip()))
+        self.template.textChanged.connect(lambda text: edit_zone.setEnabled(bool(text.strip())))
+        self.template.textChanged.connect(self.reset_template_preview)
+        self.paper_format.currentIndexChanged.connect(self.reset_template_preview)
+        self.orientation.currentIndexChanged.connect(self.reset_template_preview)
+        self.reset_template_preview()
+        frame_actions = QHBoxLayout()
+        frame_actions.addWidget(edit_zone)
+        frame_actions.addWidget(button("Aperçu du cadre", self.update_preview, True))
+        template_form.addRow(frame_actions)
+        template_form.addRow(self.preview)
         # Onglets fixes en premier, puis un onglet par prompt utilisateur.
         self.tabs.tabBar().moveTab(2, 1)
+        self.tabs.tabBar().moveTab(3, 2)
         for name, prompt in settings.available_styles().items():
             self.add_style(name, prompt)
         self.add_style_button = button("+ Ajouter un style", self.ask_add_style, True)
@@ -170,13 +231,15 @@ class SettingsDialog(QDialog):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         headings = {
-            "Caméra": ("Caméra et déclenchement", "Choisissez une source, puis ajustez le rythme de la prise de vue."),
+            "Caméra": ("Caméra et déclenchement", ""),
             "Paramètres IA": ("Moteur IA", "OpenAI ou Local · commun à tous les styles."),
             "Impression": ("Impression et sauvegarde", "Réglez la sortie et conservez les originaux ainsi que les résultats."),
+            "Templates": ("Cadres PNG", "Le placement est mémorisé par cadre. Le format du tirage se règle dans Impression."),
         }
         heading, description = headings.get(title, (title, ""))
         form.addRow(label(heading, "tileValue"))
-        form.addRow(label(description, "muted"))
+        if description:
+            form.addRow(label(description, "muted"))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(content)
@@ -192,7 +255,7 @@ class SettingsDialog(QDialog):
             ):
                 QMessageBox.warning(self, "Nom du style", "Choisir un nom unique de 1 à 60 caractères.")
                 return
-            self.add_style(name, "")
+            self.add_style(name, RETRO_PROMPT if name.casefold() == "années 80" else "")
             self.tabs.setCurrentIndex(self.tabs.count() - 1)
 
     def add_style(self, name, prompt):
@@ -244,6 +307,9 @@ class SettingsDialog(QDialog):
         self.key.setEchoMode(QLineEdit.EchoMode.Password)
         self.key_reveal.setText("Afficher")
         self.local_status.setVisible(not online)
+        for control, field_label in self.local_fields:
+            control.setVisible(not online)
+            field_label.setVisible(not online)
         if online:
             available = bool(get_api_key("openai"))
             self.key.setPlaceholderText("Clé déjà disponible — laisser vide pour la conserver" if available else "Coller la clé API OpenAI")
@@ -313,7 +379,7 @@ class SettingsDialog(QDialog):
         value = copy.deepcopy(self.value)
         value.camera = self.camera.currentData()
         value.webcam_index = self.webcam.value()
-        value.canon_sdk_dir = self.canon_sdk.text().strip()
+        self.read_canon_controls(value)
         value.simulation_image = self.photo.text().strip()
         value.mode = self.mode.currentData()
         value.countdown = self.countdown.value()
@@ -321,6 +387,9 @@ class SettingsDialog(QDialog):
         value.ai_provider = self.provider.currentData()
         value.openai_model = self.openai_model.text().strip()
         value.openai_quality = self.openai_quality.currentData()
+        value.openai_size = self.openai_size.currentData()
+        value.local_resolution = self.local_resolution.currentData()
+        value.local_steps = self.local_steps.value()
         value.style_prompts = {}
         if test_prompt is not None:
             value.prompt = test_prompt
@@ -335,6 +404,7 @@ class SettingsDialog(QDialog):
             value.prompt = next(iter(value.style_prompts.values()))
         value.template = self.template.text().strip()
         value.orientation = self.orientation.currentData()
+        value.paper_format = self.paper_format.currentData()
         value.printer = self.printer.currentData()
         value.printer_profile = self.printer_profile.currentData()
         value.copies, value.auto_print = self.copies.value(), self.auto.isChecked()
@@ -346,11 +416,26 @@ class SettingsDialog(QDialog):
         photo = open_photo(value.simulation_image) if value.simulation_image else demo_photo()
         return compose(photo, value, preview=True)
 
+    def reset_template_preview(self):
+        self.template_format.setText(f"{self.paper_format.currentText()} · {self.orientation.currentText()}")
+        self.preview.set_image(QImage())
+
     def update_preview(self):
         try:
             self.preview.set_image(pil_qimage(self.preview_image(self.collect())))
         except Exception as exc:
             QMessageBox.warning(self, "Composition", str(exc))
+
+    def edit_frame(self):
+        try:
+            editor = FrameEditor(self.collect(), self)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Placement de la photo", str(exc))
+            return
+        if editor.exec() == QDialog.DialogCode.Accepted:
+            self.value.frame_layouts[editor.fingerprint] = editor.placement()
+            self.update_preview()
+        editor.deleteLater()
 
     def save(self):
         if self.jobs:
@@ -404,6 +489,8 @@ class SettingsDialog(QDialog):
         self.jobs.remove(job)
         self.test_button.setEnabled(True)
         self.canon_test_button.setEnabled(True)
+        self.canon_capture_button.setEnabled(True)
+        self.canon_mode.setEnabled(True)
         self.printer_check_button.setEnabled(True)
         job.deleteLater()
 
@@ -460,6 +547,7 @@ class SettingsDialog(QDialog):
         value = copy.deepcopy(self.value)
         value.printer = self.printer.currentData()
         value.printer_profile = self.printer_profile.currentData()
+        value.paper_format = self.paper_format.currentData()
         self.printer_check_button.setEnabled(False)
         self.printer_status.setText('Vérification du pilote…')
         job = Job(lambda: printer_diagnostic(value), self)
@@ -469,34 +557,81 @@ class SettingsDialog(QDialog):
         job.finished.connect(lambda: self.finish_job(job))
         job.start()
 
-    def test_canon(self):
+    def update_canon_mode(self):
+        self.canon_test_button.setText('Tester le Canon — aperçu sans déclencher' if self.canon_mode.currentData() != "off"
+                                       else 'Tester la connexion Canon')
+        self.canon_status.clear()
+        self.canon_preview.set_image(QImage())
+        self.canon_preview.hide()
+
+    def read_canon_controls(self, value):
+        value.canon_sdk_dir = self.canon_sdk.text().strip()
+        mode = self.canon_mode.currentData()
+        value.canon_live_view = mode != "off"
+        value.canon_wired_flash = mode == "wired"
+        value.canon_autofocus = self.canon_autofocus.isChecked()
+        value.canon_rotation = self.canon_rotation.currentData()
+        value.canon_exposure = {name: control.currentData() for name, control in self.canon_exposure.items()
+                                if control.currentData() is not None}
+
+    def test_canon_capture(self):
+        self.test_canon(capture=True)
+
+    def test_canon(self, capture=False):
         if self.jobs:
             return
         value = copy.deepcopy(self.value)
-        value.canon_sdk_dir = self.canon_sdk.text().strip()
+        self.read_canon_controls(value)
+        value.output_dir = self.output.text().strip()
+        if not capture:
+            value.canon_exposure = {}
         self.canon_test_button.setEnabled(False)
-        self.canon_status.setText('Connexion au Canon et attente du live view…')
+        self.canon_capture_button.setEnabled(False)
+        self.canon_mode.setEnabled(False)
+        self.canon_status.setText('Connexion au Canon…')
         self.canon_preview.hide()
 
         def work():
             camera = CanonCamera(value)
             try:
+                if capture:
+                    photo = camera.capture()
+                    session = create_session(camera.jpeg, value)
+                    photo.thumbnail((800, 600))
+                    photo = rotate_photo(photo, value.canon_rotation)
+                    return camera.model_name, pil_qimage(photo), None, str(session.original)
+                options = {name: camera.exposure_codes(name) for name in EXPOSURE}
+                if not value.canon_live_view:
+                    return camera.model_name, None, options, 'Connexion établie.'
                 # read() borne l'attente de live view à 15 s, sans déclenchement.
                 import time
                 while True:
                     photo = camera.read()
                     if photo is not None:
                         photo.thumbnail((800, 600))
-                        return camera.model_name, pil_qimage(photo)
+                        photo = rotate_photo(photo, value.canon_rotation)
+                        return camera.model_name, pil_qimage(photo), options, 'aperçu reçu.'
                     time.sleep(0.06)
             finally:
                 camera.close()
 
         def show(result):
-            name, image = result
-            self.canon_preview.set_image(image)
-            self.canon_preview.setVisible(self.camera.currentData() == 'canon')
-            self.canon_status.setText(name + ' · aperçu reçu. Déclenchement et flash à tester sur la borne.')
+            name, image, options, message = result
+            if options is not None:
+                for key, codes in options.items():
+                    control = self.canon_exposure[key]
+                    saved = control.currentData()
+                    control.clear()
+                    control.addItem('Réglage du boîtier', None)
+                    for code in codes:
+                        control.addItem(exposure_label(key, code), code)
+                    if saved is not None and saved not in codes:
+                        control.addItem(exposure_label(key, saved) + ' · indisponible', saved)
+                    control.setCurrentIndex(max(0, control.findData(saved)))
+            if image is not None:
+                self.canon_preview.set_image(image)
+                self.canon_preview.setVisible(self.camera.currentData() == 'canon')
+            self.canon_status.setText(name + ' · ' + ('Photo enregistrée dans ' if capture else '') + message)
 
         job = Job(work, self)
         self.jobs.append(job)

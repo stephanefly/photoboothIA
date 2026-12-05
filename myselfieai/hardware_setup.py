@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
+import re
 import shutil
 import stat
 import subprocess
@@ -174,17 +175,31 @@ def canon_usb_devices():
         process = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script],
                                  capture_output=True, text=True, encoding='utf-8', errors='replace',
                                  timeout=12, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        if process.returncode:
-            return [], 'Détection USB indisponible : utiliser Tester le Canon.'
-        devices = json.loads(process.stdout or '[]') or []
-        devices = [devices] if isinstance(devices, dict) else devices
-        if not isinstance(devices, list):
-            raise ValueError()
-        names = [str(item.get('FriendlyName', '')) for item in devices
-                 if isinstance(item, dict) and item.get('Status') == 'OK' and item.get('FriendlyName')]
-        return sorted(names), ''
+        if not process.returncode:
+            devices = json.loads(process.stdout or '[]') or []
+            devices = [devices] if isinstance(devices, dict) else devices
+            if not isinstance(devices, list):
+                raise ValueError()
+            names = [str(item.get('FriendlyName', '')) for item in devices
+                     if isinstance(item, dict) and item.get('Status') == 'OK' and item.get('FriendlyName')]
+            return sorted(names), ''
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        return [], 'Détection USB indisponible : utiliser Tester le Canon.'
+        pass
+    try:
+        process = subprocess.run(['pnputil.exe', '/enum-devices', '/connected', '/bus', 'USB'],
+                                 capture_output=True, encoding='oem', errors='replace', timeout=6,
+                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if not process.returncode:
+            names = []
+            for block in re.split(r'\n[ \t]*\n', process.stdout):
+                values = [line.partition(':')[2].strip() for line in block.splitlines() if ':' in line]
+                if (len(values) >= 2 and values[0].upper().startswith('USB\\VID_04A9')
+                        and re.search(r'550D|REBEL T2i|Kiss X4', values[1], re.I)):
+                    names.append(values[1])
+            return sorted(names), 'Présence USB vérifiée avec PnPUtil. Tester la session et le pilote Canon.'
+    except (OSError, LookupError, subprocess.TimeoutExpired):
+        pass
+    return [], 'Détection USB indisponible. Utiliser Tester le Canon.'
 
 
 def discover(settings):
