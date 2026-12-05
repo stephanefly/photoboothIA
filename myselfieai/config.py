@@ -99,6 +99,7 @@ class Settings:
     openai_model: str = DEFAULT_OPENAI_MODEL
     openai_quality: str = "medium"
     prompt: str = DEFAULT_PROMPT
+    style_prompts: dict = field(default_factory=dict)
     mode: str = "choix"
     template: str = ""
     orientation: str = "paysage"
@@ -112,6 +113,10 @@ class Settings:
     copies: int = 1
     auto_print: bool = False
     output_dir: str = ""
+
+    def available_styles(self):
+        # Les réglages antérieurs conservent leur prompt personnalisé.
+        return dict(self.style_prompts) if self.style_prompts else {"Manga": self.prompt}
 
     def validate(self):
         if self.camera not in {"simulation", "webcam", "canon"}:
@@ -139,6 +144,17 @@ class Settings:
             raise ValueError("Recadrage : 0 à 100 %.")
         if not isinstance(self.prompt, str) or not self.prompt.strip():
             raise ValueError("Le prompt IA ne doit pas être vide.")
+        if not isinstance(self.style_prompts, dict):
+            raise ValueError("Les styles IA doivent associer un nom à un prompt.")
+        names = set()
+        for name, prompt in self.style_prompts.items():
+            if not isinstance(name, str) or not name.strip() or len(name) > 60:
+                raise ValueError("Chaque style doit avoir un nom de 1 à 60 caractères.")
+            if name.strip().casefold() in names:
+                raise ValueError("Chaque style doit avoir un nom différent.")
+            names.add(name.strip().casefold())
+            if not isinstance(prompt, str) or not prompt.strip():
+                raise ValueError("Le prompt IA du style « " + name + " » ne doit pas être vide.")
 
     def save(self, root=None):
         self.openai_model = current_openai_model(self.openai_model)

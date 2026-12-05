@@ -205,7 +205,7 @@ def test_provider_ui_uses_matching_key_and_model(qt_app, monkeypatch):
     monkeypatch.setattr("myselfieai.settings_ui.get_api_key", lambda provider: "" if provider == "openai" else "gemini-test")
     dialog = SettingsDialog(Settings(ai_provider="gemini"))
     dialog.show()
-    dialog.tabs.setCurrentIndex(1)
+    dialog.tabs.setCurrentIndex(2)
     dialog.key.setText("unsaved-gemini-key")
     dialog.provider.setCurrentIndex(dialog.provider.findData("openai"))
     qt_app.processEvents()

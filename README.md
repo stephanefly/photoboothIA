@@ -3,21 +3,26 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
-## Un seul prompt Miyazaki — version 0.2.4
+## Onglets et styles personnalisés — version 0.3.0
 
-**Manga / IA → Prompt IA** contient un seul texte modifiable, commun au parcours
-invité et au test opérateur. Par défaut : animation dessinée à la main inspirée de
-Hayao Miyazaki, décors aquarellés, couleurs douces et lumière chaleureuse, avec des
-consignes pour conserver la ressemblance de chaque personne. Le texte de ce champ
-est transmis tel quel au fournisseur, sans ajouter un deuxième prompt caché.
-Les anciens presets sont remplacés par ce défaut au chargement ; les modifications
-du nouveau champ restent enregistrées entre deux lancements.
+Les paramètres séparent **Caméra**, **Impression** (imprimante, copies,
+format, cadre et dossier de sauvegarde) et **OpenAI** (modèle, qualité, clé API).
+Ces réglages IA sont communs à tous les styles ; le fournisseur Gemini ou la
+simulation restent également disponibles dans l’onglet OpenAI.
 
-Le choix des styles est supprimé. Les paramètres ont trois onglets : **Caméra**,
-**Manga / IA**, **Impression / fichiers**. L’import du cadre PNG, le format et
-l’aperçu se trouvent dans Impression / fichiers. L’onglet de recadrage et ses
-commandes sont retirés ; le moteur conserve les anciennes valeurs de composition
-et utilise un recadrage centré par défaut pour les nouvelles installations.
+Chaque style a son propre onglet avec un nom, un prompt et un bouton de test.
+**+ Ajouter un style** permet de créer par exemple « Années 80 ». Le nom est
+modifiable ; **Supprimer ce style** retire l’onglet après confirmation. Il faut
+conserver au moins un style, avec des noms uniques et des prompts non vides.
+**Enregistrer** conserve tous les onglets et réglages entre les lancements ;
+**Annuler** abandonne les changements. L’ancien prompt personnalisé est repris
+sans modification dans le premier onglet **Manga**.
+
+Les styles enregistrés apparaissent dans le choix invité, à côté de **Classique**.
+La liste défile lorsque nécessaire. Chaque bouton applique uniquement son prompt,
+y compris lors d’un nouvel essai après une erreur. Les tests de styles utilisent
+les réglages saisis, sans nécessiter un enregistrement préalable.
+Le recadrage reste sans onglet ni commandes supplémentaires.
 
 ## Modèle OpenAI actualisé — version 0.2.3
 
