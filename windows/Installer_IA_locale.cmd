@@ -46,7 +46,8 @@ if not exist "local_manga\modele\installation_complete.txt" (
     ".venv-local\Scripts\python.exe" local_manga\worker.py --download
     if errorlevel 1 goto failed
 )
-echo Termine. Ouvrir MySelfieAI, Parametres, Manga / IA, Fournisseur Local.
+echo Termine. Moteur pret pour les profils existants ai_provider=local.
+echo Le panneau Parametres IA de cette version configure uniquement OpenAI.
 pause
 exit /b 0
 :python_missing

@@ -7,14 +7,13 @@ import time
 
 from PIL import Image
 import pytest
-from PySide6.QtWidgets import QMessageBox
 
 from myselfieai.ai import make_provider
+from myselfieai.ai_test_ui import AITestDialog
 from myselfieai.app import BoothWindow
 from myselfieai.config import DEFAULT_PROMPT, LEGACY_PROMPT, Settings, get_api_key, read_yaml_api_key
 from myselfieai.images import demo_photo, jpeg_bytes
 from myselfieai.local_ai import LocalMangaProvider
-from myselfieai.settings_ui import SettingsDialog
 from myselfieai.workflow import create_session, finish_session
 
 
@@ -115,37 +114,34 @@ def test_local_errors_never_retry_and_clean_temporary_files(fake_worker, monkeyp
     assert len(calls) == 1 and not calls[0].parent.exists()
 
 
-def test_local_settings_test_opens_without_key(qt_app, monkeypatch):
-    opened, messages = [], []
-    class FakeDialog:
-        def __init__(self, settings, key, parent):
-            opened.append((settings, key))
-        def exec(self):
-            return 0
-    monkeypatch.setattr('myselfieai.settings_ui.local_ready', lambda: True)
-    monkeypatch.setattr('myselfieai.settings_ui.AITestDialog', FakeDialog)
-    monkeypatch.setattr(QMessageBox, 'information', lambda *args: messages.append(args[2]))
-    dialog = SettingsDialog(Settings(ai_provider='local'))
-    assert not dialog.key.isEnabled()
-    dialog.open_ai_test()
-    assert not messages and opened[0][1] == ''
-    assert opened[0][0].ai_provider == 'local'
-    monkeypatch.setattr('myselfieai.settings_ui.local_ready', lambda: False)
-    dialog.open_ai_test()
-    assert len(opened) == 1 and 'Installer_IA_locale.cmd' in messages[-1]
-    dialog.close()
+def test_local_operator_backend_works_without_key(qt_app, fake_worker, tmp_path):
+    # Le panneau courant est réservé à OpenAI ; le moteur local reste compatible.
+    photo = tmp_path / 'portrait.jpg'
+    demo_photo().save(photo)
+    dialog = AITestDialog(Settings(ai_provider='local', output_dir=str(tmp_path / 'output'),
+                                  prompt='Portrait aquarelle, même pose.'), '')
+    try:
+        dialog.set_photo(photo)
+        dialog.generate_button.click()
+        wait_until(qt_app, lambda: dialog.job is None)
+        assert not dialog.session.ai_error
+        assert dialog.session.original.exists() and dialog.session.transformed.exists()
+        assert dialog.session.final.exists() and not dialog.after.image.isNull()
+        assert not dialog.session.final.with_suffix('.pdf').exists()
+    finally:
+        dialog.close()
 
 
 def test_local_touch_flow_and_pdf_without_api_key(qt_app, fake_worker, tmp_path, monkeypatch):
     monkeypatch.setattr('myselfieai.app.local_ready', lambda: True)
     settings = Settings(ai_provider='local', countdown=1, output_dir=str(tmp_path / 'output'),
-                        prompt='Portrait aquarelle, même pose.')
+                        style_prompts={'Manga': 'Premier style', 'Aquarelle': 'Portrait aquarelle, même pose.'})
     window = BoothWindow(settings)
     window.show()
     assert window.manga_button.isEnabled()
     assert 'sur ce PC' in window.choice_note.text()
     window.start_button.click()
-    window.manga_button.click()
+    window.style_buttons[1].click()
     wait_until(qt_app, lambda: window.shutter_button.isEnabled())
     window.shutter_button.click()
     wait_until(qt_app, lambda: window.page_name == 'result' and not window.jobs)
@@ -155,6 +151,31 @@ def test_local_touch_flow_and_pdf_without_api_key(qt_app, fake_worker, tmp_path,
     wait_until(qt_app, lambda: window.print_state == 'submitted' and not window.jobs)
     assert window.session.final.with_suffix('.pdf').exists()
     window.close()
+
+
+def test_local_failure_never_auto_prints_or_retries(qt_app, fake_worker, tmp_path, monkeypatch):
+    attempts, printed = [], []
+
+    def timeout(command, **kwargs):
+        attempts.append(command)
+        raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+
+    monkeypatch.setattr('myselfieai.local_ai.subprocess.run', timeout)
+    monkeypatch.setattr('myselfieai.app.local_ready', lambda: True)
+    monkeypatch.setattr('myselfieai.app.print_image', lambda *args: printed.append(args))
+    window = BoothWindow(Settings(ai_provider='local', auto_print=True, output_dir=str(tmp_path / 'photos')))
+    try:
+        window.begin()
+        window.manga_button.click()
+        wait_until(qt_app, lambda: window.shutter_button.isEnabled())
+        window.camera_thread.shutter.set()
+        wait_until(qt_app, lambda: window.page_name == 'result' and not window.jobs)
+        assert window.session.ai_error and window.session.original.exists()
+        assert window.session.final is None and not window.print_button.isVisible()
+        qt_app.processEvents()
+        assert len(attempts) == 1 and not printed
+    finally:
+        window.close()
 
 
 def test_legacy_default_prompt_migrates_but_custom_prompt_survives(tmp_path):

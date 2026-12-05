@@ -3,15 +3,13 @@ import shutil
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
-                              QHBoxLayout, QLineEdit, QMessageBox, QScrollArea,
+                              QHBoxLayout, QInputDialog, QLineEdit, QMessageBox, QScrollArea,
                               QPushButton, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
-from .config import data_dir, get_api_key, save_api_key, config_yaml_path, ensure_yaml_config, read_yaml_api_key
+from .config import data_dir, get_api_key, save_api_key
 from .images import compose, demo_photo, open_photo
-from .local_ai import local_ready
 from .ai_test_ui import AITestDialog
 from .printing import print_image, printer_names
 from .widgets import ImageView, Job, button, label, pil_qimage
@@ -33,7 +31,9 @@ class SettingsDialog(QDialog):
         layout.addWidget(label("Configurez votre studio", "title"))
         layout.addWidget(label("Caméra, transformation et impression.", "muted"))
         self.tabs = QTabWidget()
+        self.tabs.setUsesScrollButtons(True)
         layout.addWidget(self.tabs)
+        self.style_editors = []
         self.camera = self.combo([("Simulation", "simulation"), ("Webcam USB", "webcam"), ("Canon — non intégré", "canon")], settings.camera)
         self.webcam = self.spin(settings.webcam_index, 0, 20)
         self.photo = QLineEdit(settings.simulation_image)
@@ -42,18 +42,14 @@ class SettingsDialog(QDialog):
         camera_form.addRow("Index webcam", self.webcam)
         camera_form.addRow("Photo de simulation", self.file_picker(self.photo, "Images (*.jpg *.jpeg *.png)"))
         camera_form.addRow(label("Sans photo importée, une illustration de test est utilisée. Le Canon nécessite une intégration EDSDK ; aucune capture Canon n’est simulée.", "muted"))
-        self.mode = self.combo([("L’invité choisit", "choix"), ("Classique seulement", "classique"), ("Manga seulement", "manga")], settings.mode)
+        self.mode = self.combo([("L’invité choisit", "choix"), ("Classique seulement", "classique"), ("Styles IA seulement", "manga")], settings.mode)
         self.countdown = self.spin(settings.countdown, 1, 15)
         self.return_seconds = self.spin(settings.return_seconds, 10, 600)
         camera_form.addRow("Mode", self.mode)
         camera_form.addRow("Compte à rebours (s)", self.countdown)
         camera_form.addRow("Retour à l’accueil (s)", self.return_seconds)
 
-        ai_form = self.tab("Manga / IA")
-        self.provider = self.combo([("Simulation — filtre local, sans IA", "simulation"), ("Local — Radeon RX 580, sans Internet", "local"), ("OpenAI — transformation de la photo en ligne", "openai"), ("Gemini — vraie génération en ligne", "gemini")], settings.ai_provider)
-        ai_form.addRow("Fournisseur", self.provider)
-        self.model = QLineEdit(settings.ai_model)
-        ai_form.addRow("Modèle Gemini", self.model)
+        ai_form = self.tab("Paramètres IA")
         self.openai_model = QLineEdit(settings.openai_model)
         ai_form.addRow("Modèle OpenAI", self.openai_model)
         self.openai_quality = self.combo([("Basse qualité", "low"), ("Standard", "medium"), ("Haute qualité", "high")], settings.openai_quality)
@@ -73,52 +69,12 @@ class SettingsDialog(QDialog):
         key_layout.addWidget(self.key_paste)
         key_layout.addWidget(self.key_reveal)
         ai_form.addRow("Clé API (coffre Windows)", key_row)
-        self.yaml_status = label("", "muted")
-        ai_form.addRow(self.yaml_status)
-        self.yaml_button = button("Ouvrir config.yaml", self.open_yaml, True)
-        ai_form.addRow(self.yaml_button)
-        cloud_note = "Une clé renseignée dans config.yaml est prioritaire sur le champ ci-dessus. Ce fichier local est ignoré par Git. Les générations utilisent Internet et la facturation API du fournisseur, distincte de l’abonnement ChatGPT."
-        self.provider_note = label(cloud_note, "muted")
-        ai_form.addRow(self.provider_note)
-        def update_provider():
-            provider = self.provider.currentData()
-            self.key.clear()
-            cloud = provider in {"openai", "gemini"}
-            key_row.setVisible(cloud)
-            ai_form.labelForField(key_row).setVisible(cloud)
-            self.yaml_button.setVisible(cloud)
-            self.provider_note.setText(
-                "Après installation, traitement sur ce PC sans clé API. Calcul à 512 px puis retour aux dimensions originales. Vitesse et ressemblance à tester sur la RX 580."
-                if provider == "local" else cloud_note if cloud else "Simulation locale : filtre de démonstration sans génération IA.")
-            self.key.setEnabled(provider in {"openai", "gemini"})
-            self.key_paste.setEnabled(provider in {"openai", "gemini"})
-            self.key_reveal.setEnabled(provider in {"openai", "gemini"})
-            self.key.setEchoMode(QLineEdit.EchoMode.Password)
-            self.key_reveal.setText("Afficher")
-            available = bool(get_api_key(provider))
-            self.key.setPlaceholderText("Clé déjà disponible — laisser vide pour la conserver" if available else "Saisir la clé API du fournisseur choisi")
-            if provider == "local":
-                self.yaml_status.setText("Moteur local installé — aucune clé API." if local_ready() else
-                                        "Lancer windows/Installer_IA_locale.cmd avant le premier essai. Aucune clé API.")
-            try:
-                loaded = bool(read_yaml_api_key(provider))
-                if provider != "local":
-                    self.yaml_status.setText(("Clé YAML chargée. Modifier le fichier pour la changer.\n" if loaded else "Fichier YAML local :\n") + str(config_yaml_path()))
-            except ValueError as exc:
-                self.yaml_status.setText(str(exc))
-            for control, visible in [(self.model, provider == "gemini"), (self.openai_model, provider == "openai"), (self.openai_quality, provider == "openai")]:
-                control.setVisible(visible)
-                ai_form.labelForField(control).setVisible(visible)
-        self.provider.currentIndexChanged.connect(update_provider)
-        update_provider()
-        self.prompt = QTextEdit()
-        self.prompt.setAcceptRichText(False)
-        self.prompt.setPlainText(settings.prompt)
-        self.prompt.setMinimumHeight(190)
-        ai_form.addRow("Prompt IA", self.prompt)
-        ai_form.addRow(button("Tester la transformation IA sur une photo", self.open_ai_test))
-
-        output_form = self.tab("Impression / fichiers")
+        available = bool(get_api_key("openai"))
+        self.key.setPlaceholderText("Clé déjà disponible — laisser vide pour la conserver" if available else "Coller la clé API OpenAI")
+        self.key_status = label("Clé disponible" if available else "Aucune clé enregistrée", "muted")
+        ai_form.addRow(self.key_status)
+        ai_form.addRow(label("Clé conservée dans le coffre Windows. Appels OpenAI facturés séparément de ChatGPT.", "muted"))
+        output_form = self.tab("Impression")
         self.template = QLineEdit(settings.template)
         output_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
         output_form.addRow(label("Facultatif · PNG transparent ajouté après l’IA. Photo entière, sans recadrage.", "muted"))
@@ -146,6 +102,12 @@ class SettingsDialog(QDialog):
         output_form.addRow(self.test_button)
         self.test_status = label("", "muted")
         output_form.addRow(self.test_status)
+        # Onglets fixes en premier, puis un onglet par prompt utilisateur.
+        self.tabs.tabBar().moveTab(2, 1)
+        for name, prompt in settings.available_styles().items():
+            self.add_style(name, prompt)
+        self.add_style_button = button("+ Ajouter un style", self.ask_add_style, True)
+        layout.addWidget(self.add_style_button)
         actions = QHBoxLayout()
         actions.addWidget(button("Annuler", self.reject, True))
         actions.addWidget(button("Enregistrer", self.save))
@@ -163,8 +125,8 @@ class SettingsDialog(QDialog):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         headings = {
             "Caméra": ("Caméra et déclenchement", "Choisissez une source, puis ajustez le rythme de la prise de vue."),
-            "Manga / IA": ("Transformation du portrait", "Un seul prompt · animation japonaise et aquarelle douce."),
-            "Impression / fichiers": ("Impression et sauvegarde", "Réglez la sortie et conservez les originaux ainsi que les résultats."),
+            "Paramètres IA": ("OpenAI", "Modèle, qualité et clé API communs à tous les styles."),
+            "Impression": ("Impression et sauvegarde", "Réglez la sortie et conservez les originaux ainsi que les résultats."),
         }
         heading, description = headings.get(title, (title, ""))
         form.addRow(label(heading, "tileValue"))
@@ -175,36 +137,66 @@ class SettingsDialog(QDialog):
         self.tabs.addTab(scroll, title)
         return form
 
+    def ask_add_style(self):
+        name, accepted = QInputDialog.getText(self, "Ajouter un style", "Nom du style (ex. Années 80) :")
+        if accepted:
+            name = name.strip()
+            if not name or len(name) > 60 or any(
+                row[1].text().strip().casefold() == name.casefold() for row in self.style_editors
+            ):
+                QMessageBox.warning(self, "Nom du style", "Choisir un nom unique de 1 à 60 caractères.")
+                return
+            self.add_style(name, "")
+            self.tabs.setCurrentIndex(self.tabs.count() - 1)
+
+    def add_style(self, name, prompt):
+        form = self.tab(name)
+        page = self.tabs.widget(self.tabs.count() - 1)
+        name_edit = QLineEdit(name)
+        name_edit.setMaxLength(60)
+        prompt_edit = QTextEdit()
+        prompt_edit.setAcceptRichText(False)
+        prompt_edit.setPlainText(prompt)
+        prompt_edit.setMinimumHeight(190)
+        prompt_edit.setPlaceholderText("Décrivez la transformation à appliquer à la photo…")
+        row = (page, name_edit, prompt_edit)
+        self.style_editors.append(row)
+        self.prompt = self.style_editors[0][2]
+        form.addRow("Nom du style", name_edit)
+        form.addRow("Prompt", prompt_edit)
+        form.addRow(label("Utilise les réglages de Paramètres IA. Proposé aux invités après Enregistrer.", "muted"))
+        form.addRow(button("Tester ce style sur une photo", lambda: self.open_ai_test(prompt_edit)))
+        form.addRow(button("Supprimer ce style", lambda: self.remove_style(row), True))
+        name_edit.textChanged.connect(lambda text: self.tabs.setTabText(self.tabs.indexOf(page), text.strip() or "Sans nom"))
+        for control in page.findChildren(QPushButton):
+            control.setMinimumHeight(44)
+        return row
+
+    def remove_style(self, row):
+        if len(self.style_editors) == 1:
+            QMessageBox.information(self, "Styles IA", "Conserver au moins un style IA.")
+            return
+        if QMessageBox.question(self, "Supprimer le style", "Supprimer « " + row[1].text() + " » ?") != QMessageBox.StandardButton.Yes:
+            return
+        self.style_editors.remove(row)
+        self.tabs.removeTab(self.tabs.indexOf(row[0]))
+        row[0].deleteLater()
+        self.prompt = self.style_editors[0][2]
+
     def toggle_key_visibility(self):
         visible = self.key.echoMode() == QLineEdit.EchoMode.Password
         self.key.setEchoMode(QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password)
         self.key_reveal.setText("Masquer" if visible else "Afficher")
 
-    def open_yaml(self):
-        try:
-            path = ensure_yaml_config()
-            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
-                QMessageBox.information(self, "Fichier YAML", "Ouvrir ce fichier dans un éditeur :\n" + str(path))
-        except ValueError as exc:
-            QMessageBox.warning(self, "Configuration YAML", str(exc))
-
-    def open_ai_test(self):
+    def open_ai_test(self, prompt_edit=None):
         if self.jobs:
             return
         try:
-            settings = self.collect()
-            if settings.ai_provider == "simulation":
-                QMessageBox.information(self, "Choisir le fournisseur", "Sélectionner Local, OpenAI ou Gemini dans Fournisseur pour tester une vraie transformation manga.")
-                return
-            if settings.ai_provider == "local":
-                if not local_ready():
-                    QMessageBox.information(self, "Installer le moteur local", "Fermer le logiciel et lancer windows/Installer_IA_locale.cmd dans son dossier.")
-                    return
-                key = ""
-            else:
-                key = read_yaml_api_key(settings.ai_provider) or self.key.text().strip() or get_api_key(settings.ai_provider)
-            if settings.ai_provider != "local" and not key:
-                QMessageBox.information(self, "Clé API nécessaire", "Renseigner la clé dans config.yaml ou dans le champ Clé API avant de lancer le test.")
+            editor = prompt_edit if prompt_edit is not None else self.prompt
+            settings = self.collect(test_prompt=editor.toPlainText().strip())
+            key = self.key.text().strip() or get_api_key("openai")
+            if not key:
+                QMessageBox.information(self, "Clé API nécessaire", "Coller la clé OpenAI dans Paramètres IA avant de lancer le test.")
                 return
             AITestDialog(settings, key, self).exec()
         except ValueError as exc:
@@ -245,7 +237,7 @@ class SettingsDialog(QDialog):
         row.addWidget(pick)
         return container
 
-    def collect(self):
+    def collect(self, test_prompt=None):
         value = copy.deepcopy(self.value)
         value.camera = self.camera.currentData()
         value.webcam_index = self.webcam.value()
@@ -253,11 +245,21 @@ class SettingsDialog(QDialog):
         value.mode = self.mode.currentData()
         value.countdown = self.countdown.value()
         value.return_seconds = self.return_seconds.value()
-        value.ai_provider = self.provider.currentData()
-        value.ai_model = self.model.text().strip()
+        value.ai_provider = "openai"
         value.openai_model = self.openai_model.text().strip()
         value.openai_quality = self.openai_quality.currentData()
-        value.prompt = self.prompt.toPlainText().strip()
+        value.style_prompts = {}
+        if test_prompt is not None:
+            value.prompt = test_prompt
+        else:
+            names = set()
+            for _, name_edit, prompt_edit in self.style_editors:
+                name = name_edit.text().strip()
+                if name.casefold() in names:
+                    raise ValueError("Chaque style doit avoir un nom différent.")
+                names.add(name.casefold())
+                value.style_prompts[name] = prompt_edit.toPlainText().strip()
+            value.prompt = next(iter(value.style_prompts.values()))
         value.template = self.template.text().strip()
         value.orientation = self.orientation.currentData()
         value.printer = self.printer.currentData()

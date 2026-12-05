@@ -147,6 +147,8 @@ def test_secrets_are_isolated_by_provider(monkeypatch):
     assert get_api_key("gemini") == "gemini-test"
     assert get_api_key("simulation") == ""
     monkeypatch.setenv("OPENAI_API_KEY", "env-test")
+    assert get_api_key("openai") == "openai-test"
+    saved.pop(("MySelfieAI", "openai"))
     assert get_api_key("openai") == "env-test"
     assert get_api_key("gemini") == "gemini-test"
 

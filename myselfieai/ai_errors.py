@@ -49,7 +49,7 @@ def openai_http_error(exc, model, key):
                      "project_spend_limit_exceeded", "api_key_spend_limit_exceeded", "credit_balance_exhausted"}
     if exc.code == 401:
         title = "Clé API OpenAI refusée."
-        action = "Vérifier la clé et le projet OpenAI. Une clé YAML est prioritaire sur le champ des paramètres."
+        action = "Vérifier la clé dans Paramètres IA et le projet OpenAI. La clé enregistrée dans le coffre est prioritaire."
     elif code in billing_codes or kind == "insufficient_quota" or any(text in message for text in (
             "billing hard limit", "billing limit", "insufficient quota", "billing is not active", "credit balance")):
         title = "Crédit ou plafond API OpenAI atteint."

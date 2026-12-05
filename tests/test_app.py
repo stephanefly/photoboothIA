@@ -201,20 +201,22 @@ def test_live_preview_continues_during_countdown(qt_app, tmp_path):
     window.close()
 
 
-def test_provider_ui_uses_matching_key_and_model(qt_app, monkeypatch):
+def test_ai_panel_uses_only_openai_and_keeps_legacy_data_on_cancel(qt_app, monkeypatch):
     monkeypatch.setattr("myselfieai.settings_ui.get_api_key", lambda provider: "" if provider == "openai" else "gemini-test")
-    dialog = SettingsDialog(Settings(ai_provider="gemini"))
+    original = Settings(ai_provider="gemini")
+    dialog = SettingsDialog(original)
     dialog.show()
-    dialog.tabs.setCurrentIndex(1)
-    dialog.key.setText("unsaved-gemini-key")
-    dialog.provider.setCurrentIndex(dialog.provider.findData("openai"))
+    dialog.tabs.setCurrentIndex(2)
     qt_app.processEvents()
-    assert dialog.key.text() == ""  # Une clé Gemini saisie n'est pas envoyée à OpenAI.
+    assert dialog.key.text() == ""
     assert "déjà disponible" not in dialog.key.placeholderText()
-    assert dialog.openai_model.isVisible() and not dialog.model.isVisible()
+    assert dialog.openai_model.isVisible()
+    assert not hasattr(dialog, "provider") and not hasattr(dialog, "model")
     value = dialog.collect()
     assert value.ai_provider == "openai" and value.openai_model == "gpt-image-2.6-sunburst"
     assert value.ai_model == "gemini-2.5-flash-image"
+    dialog.reject()
+    assert original.ai_provider == "gemini"
     dialog.close()
 
 

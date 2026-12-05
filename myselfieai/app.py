@@ -6,11 +6,11 @@ import sys
 
 from PySide6.QtCore import QEvent, QTimer, Qt
 from PySide6.QtGui import QImage, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QMainWindow,
-                              QMessageBox, QProgressBar, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QMainWindow,
+                              QMessageBox, QProgressBar, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from .camera import CameraThread
-from .config import Settings, data_dir, get_api_key, ensure_yaml_config
+from .config import Settings, data_dir, get_api_key
 from .local_ai import local_ready
 from .instance import acquire_app_lock
 from .printing import PDF_PRINTER, print_image
@@ -33,6 +33,7 @@ class BoothWindow(QMainWindow):
         self.quitting = False
         self.session = None
         self.manga = False
+        self.session_prompt = self.settings.prompt
         self.print_state = "idle"
         self.page_name = "home"
         self.remaining = 0
@@ -115,18 +116,21 @@ class BoothWindow(QMainWindow):
     def build_choice(self):
         page = self.page("choice")
         page.addStretch()
+        self.choice_scroll = QScrollArea()
+        self.choice_scroll.setWidgetResizable(True)
+        self.choice_scroll.setMinimumHeight(240)
         choices = QWidget()
-        choices.setMaximumWidth(980)
-        row = QHBoxLayout(choices)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(24)
+        self.choice_grid = QGridLayout(choices)
+        self.choice_grid.setContentsMargins(0, 0, 0, 0)
+        self.choice_grid.setSpacing(24)
+        self.choice_scroll.setWidget(choices)
         self.classic_button = button("Classique", lambda: self.start_camera(False), True)
-        self.manga_button = button("Manga", lambda: self.start_camera(True))
-        for control in (self.classic_button, self.manga_button):
-            control.setObjectName("guestButton")
-            control.setMinimumSize(320, 220)
-            row.addWidget(control, 1)
-        page.addWidget(choices, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.classic_button.setObjectName("guestButton")
+        self.classic_button.setMinimumSize(320, 220)
+        self.choice_grid.addWidget(self.classic_button, 0, 0)
+        self.style_buttons = []
+        self._choice_styles = None
+        page.addWidget(self.choice_scroll, 1)
         self.choice_note = label("", "muted", True)
         page.addWidget(self.choice_note)
         page.addStretch()
@@ -203,13 +207,32 @@ class BoothWindow(QMainWindow):
     def refresh_settings(self):
         key_available = (local_ready() if self.settings.ai_provider == "local" else
                          self.settings.ai_provider == "simulation" or bool(get_api_key(self.settings.ai_provider)))
-        self.manga_button.setEnabled(key_available)
+        styles = self.settings.available_styles()
+        if list(styles) != self._choice_styles:
+            for control in self.style_buttons:
+                self.choice_grid.removeWidget(control)
+                control.deleteLater()
+            self.style_buttons = []
+            for index, name in enumerate(styles, 1):
+                control = button(name, lambda checked=False, name=name: self.start_camera(True, name))
+                control.setObjectName("guestButton")
+                control.setMinimumSize(320, 220)
+                control.setToolTip(name)
+                control.setAccessibleName(name)
+                control.ensurePolished()
+                control.setText(control.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, 260))
+                self.choice_grid.addWidget(control, index // 2, index % 2)
+                self.style_buttons.append(control)
+            self._choice_styles = list(styles)
+            self.manga_button = self.style_buttons[0]
+        for control in self.style_buttons:
+            control.setEnabled(key_available)
         self.choice_note.setText(
             "Démo · sans IA"
             if self.settings.ai_provider == "simulation" else
             "Transformation sur ce PC" if self.settings.ai_provider == "local" and key_available else
             "Photo envoyée à l’IA" if key_available else
-            "Manga indisponible · voir les paramètres"
+            "Manga indisponible · styles IA : voir les paramètres"
         )
         testing = self.settings.camera == "simulation" or self.settings.printer == PDF_PRINTER or (
             self.settings.mode != "classique" and self.settings.ai_provider == "simulation")
@@ -219,7 +242,7 @@ class BoothWindow(QMainWindow):
     def begin(self):
         if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
             return
-        self.refresh_settings()  # Relire aussi une clé modifiée dans le YAML externe.
+        self.refresh_settings()  # Actualiser la disponibilité de la clé avant la session.
         self.session = None
         self.print_state = "idle"
         if self.settings.mode == "classique":
@@ -228,7 +251,7 @@ class BoothWindow(QMainWindow):
             self.classic_button.setVisible(self.settings.mode != "manga")
             self.show_page("choice")
 
-    def start_camera(self, manga):
+    def start_camera(self, manga, style=None):
         if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
             return
         if manga and self.settings.ai_provider == "local" and not local_ready():
@@ -238,6 +261,7 @@ class BoothWindow(QMainWindow):
             QMessageBox.warning(self, "Manga indisponible", "Ajouter une clé API dans les paramètres. Le mode classique reste disponible.")
             return
         self.manga = manga
+        self.session_prompt = self.settings.available_styles().get(style, self.settings.prompt)
         self.shutter_button.setEnabled(False)
         self.live.set_image(QImage())
         self.count_label.hide()
@@ -308,6 +332,7 @@ class BoothWindow(QMainWindow):
             return
         self.start_processing()
         settings = copy.deepcopy(self.settings)
+        settings.prompt = self.session_prompt
         key = get_api_key(settings.ai_provider) if self.manga and settings.ai_provider in {"openai", "gemini"} else ""
 
         def work():
@@ -331,6 +356,7 @@ class BoothWindow(QMainWindow):
             return
         self.start_processing()
         settings = copy.deepcopy(self.settings)
+        settings.prompt = self.session_prompt
         key = get_api_key(settings.ai_provider) if settings.ai_provider in {"openai", "gemini"} else ""
         session = self.session
         self.run_job(lambda: finish_session(session, settings, manga=self.manga, key=key, keep_original=keep_original),
@@ -542,10 +568,6 @@ def main():
     data_dir().mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(data_dir() / "myselfieai.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, handlers=[handler], format="%(asctime)s %(levelname)s %(message)s")
-    try:
-        ensure_yaml_config()
-    except ValueError as exc:
-        logging.warning("%s", exc)
     try:
         settings = Settings.load()
     except Exception:
