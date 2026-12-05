@@ -1,1 +1,1 @@
-"""Moteur optionnel, execute dans son environnement Python 3.10 separe."""
+"""Moteur optionnel, execute dans un environnement Python separe."""

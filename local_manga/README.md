@@ -6,8 +6,9 @@ Le bouton **Tester la transformation IA sur une photo** utilise ce même moteur,
 sans clé API. La capture photobooth, la conservation de l'original et l'impression
 suivent le parcours habituel.
 
-Python **3.10 64 bits avec le lanceur py** est nécessaire pour le moteur.
-Il est installé dans `.venv-local`, séparément du Python 3.12 du logiciel.
+Python **3.12, 3.11 ou 3.10 en 64 bits** convient au moteur. L’installateur
+réutilise en priorité le Python de `.venv`, sinon il détecte ces versions via `py`.
+Il crée `.venv-local` séparément, sans ajouter torch dans le Python du logiciel.
 L'installation télécharge les dépendances et plusieurs Go de poids. Prévoir
 15 Go libres et une connexion lors de l'installation. Ensuite le traitement
 fonctionne hors ligne : les portraits passent par des fichiers temporaires

@@ -231,3 +231,14 @@ correspondent aux métadonnées de la roue torch-directml Windows choisie.
 
 Non vérifiés ici : exécution des scripts CMD sous Windows, téléchargement complet
 des poids, inférence réelle sur RX 580, ressemblance et débit en prestation.
+
+### Correction de la détection Python
+
+L’installateur ne force plus Python 3.10 : réutilisation prioritaire de `.venv`,
+puis détection de Python 3.12 / 3.11 / 3.10 en 64 bits via le lanceur.
+Le moteur conserve son environnement isolé `.venv-local`.
+Les paquets officiels torch-directml fournissent des roues Windows pour ces versions.
+La disponibilité des dix paquets directs pour Python 3.12 Windows est vérifiée avec
+pip --dry-run --no-deps. La résolution transitive depuis Linux est limitée par
+les marqueurs de plateforme ; installation complète et script CMD restent à
+confirmer sur Windows.

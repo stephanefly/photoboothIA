@@ -373,7 +373,7 @@ impressions avant de l’utiliser pendant une prestation client.
 ## Transformation locale Radeon RX 580
 
 Lancer **Installer_IA_locale.cmd**, puis choisir **Paramètres → Manga / IA → Fournisseur → Local — Radeon RX 580**.
-Python 3.10 64 bits avec le lanceur `py` est requis en plus du Python du logiciel.
+L’installateur réutilise le Python 3.12 du logiciel ou détecte Python 3.12, 3.11 ou 3.10 en 64 bits via `py`.
 Le modèle est téléchargé une seule fois ; les portraits sont ensuite traités sur le PC, sans clé API.
 Le même moteur est utilisé par le test sur photo, le mode manga de la borne et l'impression.
 Le prompt unique reprend le texte fourni (animation japonaise des années 1990).
