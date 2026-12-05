@@ -1,0 +1,257 @@
+# MySelfieAI — prototype Windows 11
+
+Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
+classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
+
+## Mises à jour sans recompilation
+
+La version 0.1.4 prépare un fonctionnement depuis un dépôt GitHub privé.
+Une fois le dépôt créé et le code publié, utiliser **Installer_depuis_GitHub.cmd**
+une seule fois, puis le raccourci **Mettre a jour MySelfieAI** pour chaque évolution.
+Le dépôt se trouve dans `%USERPROFILE%\PycharmProjects\photoboothIA`, avec son
+environnement `.venv` local. Dans PyCharm, ouvrir ce dossier et choisir l’interpréteur
+`.venv\Scripts\python.exe` ; le fichier à lancer est `main.py`.
+Le raccourci MySelfieAI lance directement le code Python ; aucun `.exe` à reconstruire.
+Voir **GITHUB.md** pour l’installation, la connexion au dépôt privé et la conservation des données.
+
+## Tester sur ton PC Windows
+
+1. Installer **Python 3.12 64 bits** depuis https://www.python.org/downloads/windows/
+   en conservant le lanceur Python (`py`).
+2. Décompresser entièrement l’archive sur le PC ou le NAS.
+   Ne pas lancer depuis l’intérieur du ZIP.
+3. Double-cliquer sur **Installer_et_lancer.cmd**. Internet est nécessaire pour
+   télécharger les dépendances lors de cette première installation.
+4. L’application s’ouvre et un raccourci **MySelfieAI** est créé sur le bureau.
+   Avec l’installation ZIP, le logiciel et son environnement Python sont copiés/installés
+   dans `%LOCALAPPDATA%\MySelfieAI\application`. Avec Git, ils restent dans le dépôt
+   `%USERPROFILE%\PycharmProjects\photoboothIA`. Le raccourci pointe vers la copie active,
+   et fonctionne même si le NAS est ensuite déconnecté (hors fichiers photos que tu
+   choisis explicitement d’enregistrer sur le NAS).
+5. Cliquer sur **Commencer**, choisir classique ou manga, puis prendre une photo.
+   Le premier lancement utilise une illustration locale et le mode **PDF (test)**.
+   Aucun crédit API ni papier n’est consommé.
+
+Le raccourci lance une application de bureau Python/Qt, sans navigateur.
+**F11** bascule entre fenêtre et plein écran. Le bouton **Quitter**, en haut à droite,
+ferme l’application après confirmation. Si un traitement ou un envoi à l’imprimante
+est en cours, il se termine avant la fermeture ; aucune nouvelle impression automatique
+n’est lancée ensuite. Un compte à rebours peut être annulé pour quitter.
+**Alt+F4** fonctionne aussi lorsque aucune opération n’est en cours.
+`Lancer.cmd` permet également de relancer l’application.
+En cas d’erreur au démarrage, lancer depuis un terminal dans le dossier local :
+`.venv\Scripts\python.exe main.py --windowed` pour afficher l’erreur.
+
+### Lancement depuis un NAS : correctif 0.1.1
+
+Les trois lanceurs utilisent `Preparer_local.cmd` pour préparer la copie locale
+avant de créer `.venv`. Ils s’arrêtent si la copie ou le changement de dossier échoue.
+Ils ne créent rien dans `C:\Windows` et ne demandent pas de droits administrateur.
+Un avertissement UNC peut encore s’afficher à l’ouverture initiale de CMD depuis
+le NAS ; la copie utilise des chemins explicites puis le travail se fait en local.
+Seuls le code, les scripts, les dépendances décrites et les exemples sont copiés :
+les environnements Python et les sessions/photos existantes ne sont pas transférés.
+La copie est additive, sans suppression de fichiers à destination. Lors d’une mise à
+jour, fermer l’application avant de relancer l’installation.
+
+Avec l’ancienne archive, la solution immédiate est de copier le dossier complet sur
+le Bureau Windows puis de lancer `Installer_et_lancer.cmd` depuis cette copie locale.
+
+## Parcours et paramètres
+
+### Premier test avec OpenAI
+
+| Onglet | Paramètre | Valeur pour commencer |
+| --- | --- | --- |
+| Caméra | Source | Simulation, puis importer une vraie photo JPG/PNG ; ou Webcam USB, index 0 |
+| Caméra | Mode | L’invité choisit |
+| Caméra | Compte à rebours | 3 secondes |
+| Manga / IA | Fournisseur | OpenAI |
+| Manga / IA | Modèle | gpt-image-1.5 |
+| Manga / IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
+| Manga / IA | Qualité | Standard |
+| Cadre / recadrage | Cadre PNG | Laisser vide pour le premier essai |
+| Impression / fichiers | Imprimante | PDF (test) |
+| Impression / fichiers | Impression automatique | Désactivée pour le premier essai |
+
+Enregistrer, puis **Commencer → Photo manga → Prendre la photo**.
+Avec OpenAI sélectionné, une capture simulée depuis une photo importée produit
+une vraie génération API : le fournisseur peut donc la facturer.
+Pour imprimer sur papier ensuite, sélectionner l’imprimante Windows installée.
+
+La roue dentée ouvre quatre onglets : caméra, IA, cadre/recadrage et impression/fichiers.
+Elle est disponible à l’accueil et sur le résultat. Pendant la capture et le traitement,
+les changements de réglages sont désactivés.
+
+| Réglage | Fonctionnement |
+| --- | --- |
+| Simulation | Photo importée ou illustration fournie ; aucun appareil requis |
+| Webcam USB | Aperçu et capture via OpenCV ; essayer les index 0, 1, 2… |
+| Canon | Point d’extension uniquement, **pas encore de capture EDSDK** |
+| IA simulation | Filtre local de démonstration ; **ce n’est pas du manga généré par IA** |
+| IA OpenAI | Transformation réelle par l’API Images avec ta clé OpenAI |
+| IA Gemini | Transformation réelle par API avec ta clé et ton compte Google |
+| Classique / manga / choix | Limiter le parcours ou laisser l’invité choisir |
+| Impression automatique | Envoie le résultat final après capture ou après génération IA |
+| PDF (test) | Écrit le PDF à côté de la composition finale, sans imprimante |
+
+Le compte à rebours et le délai de retour sont réglables. Le retour à l’accueil
+intervient après l’affichage du résultat, et se suspend pendant l’impression ou les
+paramètres. Un incident d’impression reste affiché pour intervention opérateur.
+
+### Importer un cadre
+
+- Créer le cadre dans Canva, Photoshop ou un autre outil et l’exporter en **PNG transparent**.
+- Format paysage **3:2**, idéalement 1772 × 1181 pixels ; portrait **2:3**,
+  idéalement 1181 × 1772 pixels (100 × 150 mm à 300 dpi).
+- Un cadre non transparent ou de mauvaises proportions est refusé pour éviter
+  de masquer la photo ou de déformer les textes.
+- Régler la zone photo en pourcentage : X, Y, largeur, hauteur. Par exemple
+  `0, 0, 100, 85` laisse le bas libre pour une bande de marque.
+- Régler le point de recadrage horizontal/vertical : 50 = centre.
+- Cliquer sur **Aperçu de la composition**, puis enregistrer.
+- Les cadres importés sont copiés dans les données locales de l’application.
+- Effacer le chemin du cadre pour imprimer sans cadre. Aucun éditeur n’est intégré.
+
+Le dossier `exemples` contient deux cadres de test et les aperçus réels de l’interface.
+Le cadre est ajouté **après** l’IA ; ses textes et logos ne sont jamais envoyés au modèle.
+
+### Activer le manga avec OpenAI (version 0.1.2)
+
+1. Fermer l’application, extraire la nouvelle archive, puis relancer
+   `Installer_et_lancer.cmd` pour mettre à jour la copie locale.
+2. Ouvrir **⚙ → Manga / IA → Fournisseur → OpenAI**.
+3. Saisir ta **clé API OpenAI** et enregistrer. Si tu disposes déjà d’une clé API
+   avec les accès et le crédit nécessaires, tu peux la réutiliser. Ne pas la partager
+   dans une conversation ni la placer dans le code. L’abonnement ChatGPT et la
+   facturation API sont distincts : https://help.openai.com/en/articles/9039756
+4. Le modèle proposé est **`gpt-image-1.5`**, avec qualité Standard (`medium`).
+   L’identifiant est modifiable si les modèles accessibles à ton projet évoluent.
+   Les choix de qualité sont basse, standard et haute ; le coût et le délai varient.
+5. Pour tester sans webcam : onglet **Caméra**, source **Simulation**, importer
+   une vraie photo (JPG/PNG), puis **Commencer → Photo manga**. Avec OpenAI choisi,
+   la capture est simulée mais la transformation est une **vraie génération API**.
+
+Le connecteur transmet la photo et le prompt à `POST https://api.openai.com/v1/images/edits`
+en multipart, puis lit l’image `b64_json` renvoyée par le service. Une seule image
+est demandée. Pour `gpt-image-1.5`, `input_fidelity=high` vise une meilleure conservation
+des traits ; la ressemblance doit néanmoins être évaluée sur tes photos.
+L’original est enregistré avant l’appel et le cadre est ajouté après la génération.
+Il n’y a aucun nouvel appel automatique après une erreur ou un délai dépassé.
+
+La clé est conservée dans le coffre Windows sous le fournisseur `openai`, séparément
+de la clé Gemini. Pour le développement, `MYSELFIEAI_OPENAI_KEY`, puis `OPENAI_API_KEY`
+sont lus en priorité sur le coffre. Aucune clé n’est incluse dans l’archive.
+
+Documentation de l’API vérifiée :
+https://developers.openai.com/api/reference/resources/images/methods/edit
+
+### Alternative : activer le manga avec Gemini
+
+1. Créer une clé dans https://aistudio.google.com/apikey et activer la facturation API
+   nécessaire au modèle. Un abonnement ChatGPT ne couvre pas cette API.
+2. Choisir **Gemini** dans les paramètres et saisir la clé.
+3. Le connecteur utilise `gemini-2.5-flash-image`, modèle Nano Banana documenté par
+   Google, via `POST /v1beta/models/{model}:generateContent`.
+   Le nom du modèle reste modifiable si sa disponibilité évolue.
+4. Adapter les trois prompts proposés. Un complément demande de conserver les
+   personnes, leurs traits et leur pose. La ressemblance dépend du modèle et doit
+   être évaluée sur tes photos ; elle n’est pas garantie.
+
+Seule la photo est envoyée au service, redimensionnée à 1600 pixels maximum par côté.
+Les générations sont facturées par le fournisseur. Pas de tentative payante automatique
+en cas d’échec : l’invité peut réessayer ou conserver l’original.
+Sans clé pour le fournisseur choisi, le mode classique fonctionne et le choix manga
+est désactivé. Choisir OpenAI ne réutilise jamais une clé Gemini, et inversement.
+
+La clé saisie est stockée via `keyring` dans le **Gestionnaire d’identifiants Windows**,
+hors du code et du JSON. Laisser le champ vide conserve la clé existante. Si le coffre
+échoue, l’application signale l’erreur et n’écrit pas de fichier secret en clair.
+Pour le développement, `MYSELFIEAI_GEMINI_KEY` peut remplacer le coffre. Ne pas mettre
+cette variable dans le dépôt. Elle est prioritaire sur la clé enregistrée dans le coffre.
+
+Documentation officielle vérifiée lors du développement :
+
+- https://ai.google.dev/gemini-api/docs/models/gemini-2.5-flash-image
+- https://ai.google.dev/api/generate-content
+- https://ai.google.dev/gemini-api/docs/image-generation
+
+### Canon : ce qu’il reste à brancher
+
+`myselfieai/camera.py` sépare les sources et expose `read()`, `capture()` et `close()`.
+La classe `CanonCamera` affiche volontairement une erreur explicite. Ce prototype
+n’inclut ni DLL Canon ni implémentation prétendument fonctionnelle.
+
+Pour l’intégration réelle : connaître le modèle exact du Canon, obtenir le **Canon
+EDSDK officiel** et ses conditions d’utilisation, utiliser des bibliothèques de même
+architecture que Python/Windows, puis implémenter ouverture de session, Live View,
+déclenchement, téléchargement de la photo haute définition et libération des ressources.
+Cela doit être validé avec le boîtier connecté. Fermer EOS Utility et les autres
+applications qui réservent l’appareil pendant les essais.
+
+### DNP / imprimante Windows
+
+Installer le pilote Windows du modèle DNP, puis choisir l’imprimante et le papier
+10 × 15 cm / 4 × 6 pouces dans ses préférences. Relancer l’application si l’imprimante
+vient d’être installée. Les copies vont de 1 à 5. **Tester l’impression** utilise une
+illustration de test ; avec une imprimante réelle, cela consomme du papier.
+
+L’application compose un JPEG à 300 dpi et imprime via Qt/Windows sans boîte de dialogue.
+Elle choisit un format 100 × 150 mm ou un format 4 × 6 compatible exposé par le pilote.
+Le comportement sans marges dépend du pilote et doit être vérifié physiquement.
+
+Les doubles appuis sont bloqués pendant l’envoi, puis le bouton est désactivé après
+succès. « Travail envoyé » signifie que le pilote a accepté le travail, **pas** que le
+papier est effectivement sorti. Une panne ultérieure n’est pas forcément remontée
+par Windows. En cas d’échec ou d’incertitude, vérifier la file avant de réessayer pour
+éviter une copie supplémentaire. La composition reste accessible pour une réimpression
+manuelle depuis Windows, même après redémarrage de l’application.
+
+## Fichiers et journaux
+
+Par défaut, données dans `%LOCALAPPDATA%\MySelfieAI` :
+
+- `settings.json` : réglages, sans clé API ; écriture via remplacement atomique.
+- `assets` : cadres et images de simulation importés.
+- `myselfieai.log` : journal tournant (1 Mo × 3 fichiers au maximum).
+- `tests` : compositions et PDF des tests opérateur.
+- `photos` ou dossier choisi : un sous-dossier horodaté et unique par session.
+
+Une session conserve `original.jpg`, `manga.png` si généré, `impression.jpg`,
+éventuellement `impression.pdf`, et `impression.json` après un envoi.
+L’original est enregistré avant l’appel API. Il n’y a pas de suppression automatique.
+Les journaux ne contiennent ni clé, ni requête API, ni contenu des photos.
+
+## Construire une version .exe
+
+Sur **Windows 11 avec Python 3.12 64 bits**, double-cliquer sur **Construire_exe.cmd**.
+Le script prépare la copie locale, installe les dépendances de développement puis lance PyInstaller.
+Il crée `dist\MySelfieAI\MySelfieAI.exe` dans la copie locale sous
+`%LOCALAPPDATA%\MySelfieAI\application` et remplace le raccourci du bureau pour le lancer.
+**Distribuer tout le dossier `dist\MySelfieAI`**, pas seulement le `.exe`.
+Python n’est plus requis sur les autres PC recevant ce dossier complet.
+
+La construction doit se faire sous Windows. Aucun `.exe` Windows n’est fourni dans
+cette archive : il ne peut pas être compilé/validé nativement dans l’environnement Linux
+utilisé ici. Le script est livré, mais sa réussite sous Windows reste à vérifier.
+
+## Tests et structure
+
+Installer `requirements-dev.txt`, puis lancer `python -m pytest -q`.
+Sous Linux sans écran : `QT_QPA_PLATFORM=offscreen python -m pytest -q`.
+`tools/make_demo.py` génère les aperçus Qt et un PDF de démonstration.
+Voir **VERIFICATION.md** pour les résultats réellement obtenus et les limites matérielles.
+
+| Module | Rôle |
+| --- | --- |
+| `app.py` | Parcours invité, états et tâches en arrière-plan |
+| `settings_ui.py` | Paramètres opérateur |
+| `camera.py` | Sources caméra et thread d’acquisition |
+| `ai.py` | Connecteurs OpenAI, Gemini et simulation |
+| `images.py` | Recadrage, simulation et superposition du cadre |
+| `printing.py` | Pilote Windows/Qt et PDF |
+| `workflow.py` | Sauvegarde des sessions et traitement |
+| `config.py` | Réglages persistants et coffre à secrets |
+
+Ce logiciel reste un prototype : valider ton matériel, la génération réelle et les
+impressions avant de l’utiliser pendant une prestation client.
