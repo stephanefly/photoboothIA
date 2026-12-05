@@ -37,12 +37,14 @@ def test_operator_can_transform_photo_without_capture_or_print(qt_app, tmp_path,
         time.sleep(0.15)
         assert req.full_url.endswith("/images/edits")
         assert list((tmp_path / "output").glob("*/original.jpg"))
+        assert b"Single operator prompt" in req.data
         return response()
     monkeypatch.setattr("myselfieai.ai.request.urlopen", opener)
     monkeypatch.setattr("myselfieai.printing.print_image", lambda *args: printed.append(True))
     photo = tmp_path / "photo.jpg"
     demo_photo().save(photo)
-    settings = Settings(ai_provider="openai", output_dir=str(tmp_path / "output"), auto_print=True)
+    settings = Settings(ai_provider="openai", output_dir=str(tmp_path / "output"), auto_print=True,
+                        prompt="Single operator prompt")
     dialog = AITestDialog(settings, "test-only")
     dialog.show()
     assert not dialog.generate_button.isEnabled()
@@ -117,8 +119,8 @@ def test_settings_test_uses_yaml_key_and_current_prompt(qt_app, monkeypatch):
     monkeypatch.setattr("myselfieai.settings_ui.read_yaml_api_key", lambda provider: "yaml-example")
     dialog = SettingsDialog(Settings(ai_provider="openai"))
     dialog.key.setText("field-example")
-    dialog.prompts["Manga couleur"].setPlainText("My custom manga style")
+    dialog.prompt.setPlainText("My custom manga style")
     dialog.open_ai_test()
     assert opened[0][1] == "yaml-example"
-    assert opened[0][0].styles["Manga couleur"] == "My custom manga style"
+    assert opened[0][0].prompt == "My custom manga style"
     dialog.close()

@@ -3,7 +3,7 @@ import copy
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QImage
-from PySide6.QtWidgets import QComboBox, QDialog, QFileDialog, QHBoxLayout, QMessageBox, QProgressBar, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QMessageBox, QProgressBar, QVBoxLayout
 
 from .images import jpeg_bytes, open_photo
 from .widgets import ImageView, Job, button, label, pil_qimage, restyle, show_diagnostic
@@ -34,14 +34,10 @@ class AITestDialog(QDialog):
         layout.addWidget(label(provider + " • Choisissez une photo, puis lancez une génération. L’import seul n’envoie rien au service IA.", "muted"))
         controls = QHBoxLayout()
         self.choose_button = button("Choisir une photo", self.choose_photo, True)
-        controls.addWidget(self.choose_button)
-        self.style = QComboBox()
-        self.style.addItems(list(settings.styles))
-        self.style.setMinimumHeight(54)
-        controls.addWidget(self.style, 1)
+        controls.addWidget(self.choose_button, 1)
         self.generate_button = button("Transformer en manga", self.transform)
         self.generate_button.setEnabled(False)
-        controls.addWidget(self.generate_button)
+        controls.addWidget(self.generate_button, 1)
         layout.addLayout(controls)
         previews = QHBoxLayout()
         self.before = ImageView("Choisissez une photo")
@@ -103,19 +99,19 @@ class AITestDialog(QDialog):
         if self.job or not self.photo_path:
             return
         settings = copy.deepcopy(self.settings)
-        path, style = self.photo_path, self.style.currentText()
+        path = self.photo_path
         self.after.set_image(QImage())
         self.details_button.hide()
         self.files_button.setEnabled(False)
         self.status.setText("Transformation en cours… La photo originale sera conservée.")
         restyle(self.status, "tone", "normal")
         self.progress.show()
-        for control in (self.choose_button, self.style, self.generate_button, self.close_button):
+        for control in (self.choose_button, self.generate_button, self.close_button):
             control.setEnabled(False)
 
         def work():
             session = create_session(jpeg_bytes(open_photo(path)), settings)
-            return finish_session(session, settings, manga=True, style=style, key=self.key)
+            return finish_session(session, settings, manga=True, key=self.key)
 
         self.job = Job(work, self)
         self.job.succeeded.connect(self.on_result)
@@ -147,7 +143,7 @@ class AITestDialog(QDialog):
         self.job = None
         job.deleteLater()
         self.progress.hide()
-        for control in (self.choose_button, self.style, self.generate_button, self.close_button):
+        for control in (self.choose_button, self.generate_button, self.close_button):
             control.setEnabled(True)
 
     def open_files(self):

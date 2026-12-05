@@ -6,7 +6,7 @@ from io import BytesIO
 from urllib import error, request
 from uuid import uuid4
 
-from .config import DEFAULT_OPENAI_MODEL, IDENTITY_PROMPT, current_openai_model
+from .config import DEFAULT_OPENAI_MODEL, current_openai_model
 from .ai_errors import openai_http_error
 from .images import jpeg_bytes, open_photo, simulation_effect
 
@@ -40,7 +40,7 @@ class OpenAIProvider:
         upload = photo.copy()
         upload.thumbnail((1600, 1600))
         fields = {
-            "model": self.model, "prompt": prompt + IDENTITY_PROMPT,
+            "model": self.model, "prompt": prompt,
             "quality": self.quality, "n": "1", "output_format": "png",
             "size": "1536x1024" if photo.width >= photo.height else "1024x1536",
         }
@@ -101,7 +101,7 @@ class GeminiProvider:
         payload = {
             "contents": [{"role": "user", "parts": [
                 {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg_bytes(upload)).decode("ascii")}},
-                {"text": prompt + IDENTITY_PROMPT},
+                {"text": prompt},
             ]}],
             "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
         }

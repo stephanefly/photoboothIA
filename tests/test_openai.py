@@ -40,7 +40,7 @@ def test_openai_edit_multipart_contract(model, expected):
         assert fields["output_format"] == "png"
         assert "response_format" not in fields
         assert "input_fidelity" not in fields
-        assert "identity" in fields["prompt"] and "Manga français" in fields["prompt"]
+        assert fields["prompt"] == "Manga français"
         source = parts["image[]"]
         assert source.get_content_type() == "image/jpeg"
         image = Image.open(BytesIO(source.get_payload(decode=True)))
@@ -90,7 +90,7 @@ def test_openai_workflow_from_original_to_template(tmp_path, monkeypatch):
     monkeypatch.setattr("myselfieai.ai.request.urlopen", opener)
     settings = Settings(ai_provider="openai", output_dir=str(tmp_path))
     session = create_session(jpeg_bytes(demo_photo()), settings)
-    finish_session(session, settings, True, "Manga couleur", key="test")
+    finish_session(session, settings, manga=True, key="test")
     assert len(calls) == 1
     assert session.original.exists() and session.transformed.exists() and session.final.exists()
     assert not session.simulated and not session.ai_error
@@ -99,10 +99,10 @@ def test_openai_workflow_from_original_to_template(tmp_path, monkeypatch):
 def test_openai_missing_key_fallback(tmp_path):
     settings = Settings(ai_provider="openai", output_dir=str(tmp_path))
     session = create_session(jpeg_bytes(demo_photo()), settings)
-    finish_session(session, settings, True, "Manga couleur")
+    finish_session(session, settings, manga=True)
     assert "clé API OpenAI" in session.ai_error and session.original.exists()
     assert session.final is None
-    finish_session(session, settings, True, "Manga couleur", keep_original=True)
+    finish_session(session, settings, manga=True, keep_original=True)
     assert session.final.exists() and not session.ai_error
 
 

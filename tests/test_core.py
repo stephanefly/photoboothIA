@@ -7,7 +7,7 @@ from PIL import Image
 import pytest
 
 from myselfieai.ai import GeminiProvider
-from myselfieai.config import Settings
+from myselfieai.config import DEFAULT_PROMPT, Settings
 from myselfieai.images import compose, demo_photo, jpeg_bytes, validate_template
 from myselfieai.workflow import create_session, finish_session
 
@@ -63,7 +63,7 @@ def test_simulation_and_classic_sessions(tmp_path):
     session = create_session(jpeg_bytes(demo_photo()), settings)
     other = create_session(jpeg_bytes(demo_photo()), settings)
     assert session.directory != other.directory
-    finish_session(session, settings, True, "Manga couleur")
+    finish_session(session, settings, manga=True)
     assert session.simulated and not session.ai_error
     assert session.original.exists() and session.transformed.exists() and session.final.exists()
     assert Image.open(session.final).info["dpi"] == (300, 300)
@@ -75,10 +75,10 @@ def test_missing_key_keeps_original_and_allows_fallback(tmp_path):
     settings = Settings(output_dir=str(tmp_path), ai_provider="gemini")
     session = create_session(jpeg_bytes(demo_photo()), settings)
     before = session.original.read_bytes()
-    finish_session(session, settings, True, "Manga couleur", key="")
+    finish_session(session, settings, manga=True, key="")
     assert "clé" in session.ai_error
     assert session.final is None and session.original.read_bytes() == before
-    finish_session(session, settings, True, "Manga couleur", keep_original=True)
+    finish_session(session, settings, manga=True, keep_original=True)
     assert not session.ai_error and session.final.exists()
 
 
@@ -94,10 +94,29 @@ def test_gemini_request_and_response_contract():
         body = json.loads(req.data)
         assert body["generationConfig"]["responseModalities"] == ["TEXT", "IMAGE"]
         assert body["contents"][0]["parts"][0]["inlineData"]["mimeType"] == "image/jpeg"
-        assert "identity" in body["contents"][0]["parts"][1]["text"]
+        assert body["contents"][0]["parts"][1]["text"] == "Manga."
         return BytesIO(json.dumps({"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": encoded}}]}}]}).encode())
     result = GeminiProvider("test-only", "gemini-2.5-flash-image", opener).transform(demo_photo(), "Manga.")
     assert result.size == (24, 36)
+
+
+def test_old_style_presets_become_one_miyazaki_prompt(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"styles": {"Manga couleur": "old", "Anime doux": "other"},
+                                "countdown": 6, "orientation": "portrait", "crop_x": 35}), encoding="utf-8")
+    value = Settings.load(tmp_path)
+    assert value.prompt == DEFAULT_PROMPT
+    assert "Miyazaki" in value.prompt and "identity" in value.prompt
+    assert value.countdown == 6 and value.orientation == "portrait" and value.crop_x == 35
+    value.prompt = "My single modified prompt"
+    value.save(tmp_path)
+    assert Settings.load(tmp_path).prompt == "My single modified prompt"
+    assert "styles" not in json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_empty_ai_prompt_rejected():
+    with pytest.raises(ValueError, match="prompt IA"):
+        Settings(prompt="  ").validate()
 
 
 @pytest.mark.parametrize("code", [400, 403, 404, 429, 503])

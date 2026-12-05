@@ -3,7 +3,7 @@ import logging
 
 from PySide6.QtCore import QRectF, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QApplication, QComboBox, QFrame, QLabel, QListView, QMessageBox, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QLabel, QMessageBox, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 
 class ImageView(QWidget):
@@ -44,22 +44,6 @@ class ImageView(QWidget):
         painter.setClipPath(clip)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.drawImage(target, self.image)
-
-
-class TouchCombo(QComboBox):
-    """Liste tactile, avec une flèche lisible quel que soit le thème Windows."""
-    def __init__(self):
-        super().__init__()
-        self.setView(QListView())
-
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor("#93a5bb"), 2))
-        x, y = self.width() - 23, self.height() // 2
-        painter.drawLine(x - 6, y - 3, x, y + 3)
-        painter.drawLine(x, y + 3, x + 6, y - 3)
 
 
 class Job(QThread):
@@ -161,10 +145,6 @@ QPushButton#quitButton:hover { background: #3a202b; border-color: #854455; color
 QPushButton#chromeButton:disabled { color: #53647b; border-color: #1d2b3c; }
 QPushButton#guestButton { font-size: 32px; border-radius: 24px; padding: 16px 24px; }
 QPushButton#guestButton[compact="true"] { font-size: 28px; }
-QComboBox#guestStyle { font-size: 22px; border-radius: 14px; padding: 12px 20px; }
-QComboBox#guestStyle::down-arrow { image: none; }
-QComboBox#guestStyle QAbstractItemView { font-size: 22px; }
-QComboBox#guestStyle QAbstractItemView::item { min-height: 64px; padding: 8px 16px; }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit { background: #0d1623; border: 1px solid #34465e; border-radius: 8px; padding: 9px 10px; color: #edf3fa; selection-background-color: #35695e; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QTextEdit:focus { border: 1px solid #74e2c2; }
 QLineEdit:disabled { color: #60718a; border-color: #253247; }

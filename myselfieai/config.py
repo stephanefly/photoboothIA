@@ -17,14 +17,14 @@ def current_openai_model(model):
     return model
 
 
-STYLES = {
-    "Manga couleur": "Transform this photo into a vibrant Japanese manga illustration, clean ink lines, cel shading and rich colors.",
-    "Manga noir et blanc": "Transform this photo into a black and white manga illustration, expressive clean ink lines, fine screentones, no panels.",
-    "Anime doux": "Transform this photo into a soft hand-drawn anime portrait, gentle colors, beautiful painterly background and warm lighting.",
-}
-IDENTITY_PROMPT = (
-    " Preserve the identity, facial features, skin tone, apparent age and expression of EVERY person. "
-    "Keep the same number of people, pose and framing. No text, captions, logos or borders."
+DEFAULT_PROMPT = (
+    "Transform this photo into a hand-drawn animated film still inspired by Hayao Miyazaki, "
+    "with expressive clean linework, soft watercolor backgrounds, natural pastel colors, "
+    "warm gentle light and a whimsical cinematic atmosphere. "
+    "Preserve the identity, facial features, skin tone, apparent age, expression, hairstyle, "
+    "clothing, pose and gestures of EVERY person. Keep the exact number of people and "
+    "the original framing. Keep hands anatomically coherent. Avoid caricature or exaggerated "
+    "facial changes. No text, captions, logos, borders or additional people."
 )
 
 
@@ -98,7 +98,7 @@ class Settings:
     ai_model: str = "gemini-2.5-flash-image"
     openai_model: str = DEFAULT_OPENAI_MODEL
     openai_quality: str = "medium"
-    styles: dict = field(default_factory=lambda: dict(STYLES))
+    prompt: str = DEFAULT_PROMPT
     mode: str = "choix"
     template: str = ""
     orientation: str = "paysage"
@@ -137,8 +137,8 @@ class Settings:
             raise ValueError("La zone photo doit rester dans la page (0 à 100 %).")
         if not 0 <= self.crop_x <= 100 or not 0 <= self.crop_y <= 100:
             raise ValueError("Recadrage : 0 à 100 %.")
-        if not self.styles or any(not str(k).strip() or not str(v).strip() for k, v in self.styles.items()):
-            raise ValueError("Chaque style doit avoir un nom et un prompt.")
+        if not isinstance(self.prompt, str) or not self.prompt.strip():
+            raise ValueError("Le prompt IA ne doit pas être vide.")
 
     def save(self, root=None):
         self.openai_model = current_openai_model(self.openai_model)

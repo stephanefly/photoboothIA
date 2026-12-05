@@ -52,9 +52,8 @@ def test_ai_failure_retry_and_keep_original(qt_app, tmp_path, monkeypatch):
     window = BoothWindow(Settings(output_dir=str(tmp_path), ai_provider="gemini"))
     window.show()
     window.manga = True
-    window.selected_style = "Manga couleur"
     session = create_session(jpeg_bytes(demo_photo()), window.settings)
-    finish_session(session, window.settings, True, "Manga couleur", key="")
+    finish_session(session, window.settings, manga=True, key="")
     window.on_processed(session)
     assert window.retry_ai.isVisible() and window.keep_photo.isVisible()
     assert not window.print_button.isVisible()
@@ -168,7 +167,7 @@ def test_camera_failure_releases_guest_flow(qt_app, monkeypatch):
     window.close()
 
 
-def test_settings_save_imports_frame_and_preserves_prompts(qt_app, tmp_path, monkeypatch):
+def test_settings_save_imports_frame_and_preserves_single_prompt(qt_app, tmp_path, monkeypatch):
     from PIL import Image
     root = tmp_path / "appdata"
     monkeypatch.setattr("myselfieai.settings_ui.data_dir", lambda: root)
@@ -178,11 +177,11 @@ def test_settings_save_imports_frame_and_preserves_prompts(qt_app, tmp_path, mon
     dialog = SettingsDialog(Settings())
     dialog.template.setText(str(frame))
     dialog.countdown.setValue(6)
-    dialog.prompts["Manga couleur"].setPlainText("My custom manga prompt")
+    dialog.prompt.setPlainText("My custom manga prompt")
     dialog.save()
     loaded = Settings.load(root)
     assert loaded.countdown == 6
-    assert loaded.styles["Manga couleur"] == "My custom manga prompt"
+    assert loaded.prompt == "My custom manga prompt"
     assert loaded.template != str(frame)
     assert loaded.template.startswith(str(root / "assets"))
     assert loaded.template.endswith(".png")
@@ -336,7 +335,7 @@ def test_api_diagnostic_is_accessible_and_saved_without_secret(qt_app, tmp_path,
     monkeypatch.setattr("myselfieai.ai.request.urlopen", opener)
     settings = Settings(output_dir=str(tmp_path), ai_provider="openai")
     session = create_session(jpeg_bytes(demo_photo()), settings)
-    finish_session(session, settings, True, "Manga couleur", key="private-test-key")
+    finish_session(session, settings, manga=True, key="private-test-key")
     details = (session.directory / "diagnostic_ia.txt").read_text(encoding="utf-8")
     assert "billing_hard_limit_reached" in details and "HTTP : 400" in details
     assert "private-test-key" not in details and "private-prompt" not in details

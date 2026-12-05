@@ -1,4 +1,18 @@
-# Vérification du prototype 0.2.3
+# Vérification du prototype 0.2.4
+
+## Prompt unique et retrait de l’onglet recadrage — 0.2.4
+
+Un champ prompt unique remplace les trois presets. Défaut inspiré de Miyazaki avec
+consignes de ressemblance, transmis exactement tel qu’édité aux connecteurs OpenAI
+et Gemini ; aucun suffixe caché. Les anciens presets chargent ce nouveau défaut,
+les futures modifications du champ sont conservées. Les sélecteurs de styles sont
+retirés du parcours invité et de l’essai IA. Les paramètres ont trois onglets ;
+cadre, format et aperçu rejoignent Impression / fichiers. Les anciens paramètres
+de composition restent conservés dans le moteur, sans commandes de recadrage UI.
+Tests : migration et sauvegarde du prompt, refus du texte vide, requêtes exactes,
+un seul éditeur et trois onglets, parcours classique/manga simulé et PDF. Aperçus
+Qt réels inspectés. Aucun rendu Miyazaki réel généré ici ; la qualité et la
+ressemblance restent à évaluer avec la clé et les photos choisies sur le PC.
 
 ## Remplacement du modèle retiré — 0.2.3
 
@@ -151,7 +165,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**96 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**98 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -159,6 +173,7 @@ Le fichier `tests_results.xml` contient le rapport machine.
 | --- | --- |
 | Application Qt réelle | Fenêtres créées et actions déclenchées dans les tests ; captures PNG produites depuis les widgets réels |
 | Présentation tactile | Accueil épuré, boutons centrés et agrandis à 900 × 650, libellés de résultat non tronqués après succès/échec IA, collage et affichage de clé sans sauvegarde implicite |
+| Prompt unique | Défaut Miyazaki, anciennes listes remplacées, édition conservée et texte transmis sans suffixe, aucun sélecteur invité/opérateur, trois onglets |
 | Classique complet | Accueil → choix → aperçu simulé → compte à rebours → capture → composition → PDF |
 | Manga simulation complet | Même parcours avec filtre local, clairement étiqueté sans IA |
 | Cadres | Transparence, superposition au-dessus de la photo, rejet des PNG opaques ou du mauvais ratio |

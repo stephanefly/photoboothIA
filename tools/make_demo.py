@@ -49,7 +49,7 @@ def main():
     app.processEvents()
     window.grab().save(str(examples / "apercu_choix.png"))
     session = create_session(jpeg_bytes(demo_photo()), settings)
-    finish_session(session, settings, True, "Manga couleur")
+    finish_session(session, settings, manga=True)
     window.on_processed(session)
     app.processEvents()
     window.grab().save(str(examples / "apercu_resultat.png"))

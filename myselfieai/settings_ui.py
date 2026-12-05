@@ -6,7 +6,7 @@ from uuid import uuid4
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
-                              QHBoxLayout, QLabel, QLineEdit, QMessageBox, QScrollArea,
+                              QHBoxLayout, QLineEdit, QMessageBox, QScrollArea,
                               QPushButton, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from .config import data_dir, get_api_key, save_api_key, config_yaml_path, ensure_yaml_config, read_yaml_api_key
@@ -30,7 +30,7 @@ class SettingsDialog(QDialog):
         layout.setSpacing(16)
         layout.addWidget(label("ESPACE OPÉRATEUR", "eyebrow"))
         layout.addWidget(label("Configurez votre studio", "title"))
-        layout.addWidget(label("La prise de vue, les styles et l’impression, au même endroit.", "muted"))
+        layout.addWidget(label("Caméra, transformation et impression.", "muted"))
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs)
         self.camera = self.combo([("Simulation", "simulation"), ("Webcam USB", "webcam"), ("Canon — non intégré", "canon")], settings.camera)
@@ -96,38 +96,24 @@ class SettingsDialog(QDialog):
                 ai_form.labelForField(control).setVisible(visible)
         self.provider.currentIndexChanged.connect(update_provider)
         update_provider()
-        self.prompts = {}
-        for name, prompt in settings.styles.items():
-            editor = QTextEdit(prompt)
-            editor.setFixedHeight(85)
-            self.prompts[name] = editor
-            ai_form.addRow(name, editor)
+        self.prompt = QTextEdit()
+        self.prompt.setAcceptRichText(False)
+        self.prompt.setPlainText(settings.prompt)
+        self.prompt.setMinimumHeight(190)
+        ai_form.addRow("Prompt IA", self.prompt)
         ai_form.addRow(button("Tester la transformation IA sur une photo", self.open_ai_test))
 
-        frame_form = self.tab("Cadre / recadrage")
+        output_form = self.tab("Impression / fichiers")
         self.template = QLineEdit(settings.template)
-        frame_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
-        frame_form.addRow(label("Effacer le chemin pour utiliser la photo sans cadre. Le PNG doit être au ratio 3:2 (paysage) ou 2:3 (portrait).", "muted"))
+        output_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
+        output_form.addRow(label("Facultatif · PNG transparent ajouté après l’IA.", "muted"))
         self.orientation = self.combo([("Paysage — 15 × 10 cm", "paysage"), ("Portrait — 10 × 15 cm", "portrait")], settings.orientation)
-        frame_form.addRow("Format", self.orientation)
-        self.zone = [self.spin(n, 0 if i < 2 else 1, 100) for i, n in enumerate(settings.photo_zone)]
-        zone_widget = QWidget()
-        row = QHBoxLayout(zone_widget)
-        row.setContentsMargins(0, 0, 0, 0)
-        for title, control in zip(["X %", "Y %", "Largeur %", "Hauteur %"], self.zone):
-            row.addWidget(QLabel(title))
-            row.addWidget(control)
-        frame_form.addRow("Zone photo", zone_widget)
-        self.crop_x = self.spin(settings.crop_x, 0, 100)
-        self.crop_y = self.spin(settings.crop_y, 0, 100)
-        frame_form.addRow("Recadrage horizontal (50 = centre)", self.crop_x)
-        frame_form.addRow("Recadrage vertical (50 = centre)", self.crop_y)
+        output_form.addRow("Format", self.orientation)
         self.preview = ImageView()
         self.preview.setMinimumHeight(220)
-        frame_form.addRow(button("Aperçu de la composition", self.update_preview, True))
-        frame_form.addRow(self.preview)
+        output_form.addRow(button("Aperçu", self.update_preview, True))
+        output_form.addRow(self.preview)
 
-        output_form = self.tab("Impression / fichiers")
         names = printer_names()
         if settings.printer not in names:
             names.append(settings.printer)
@@ -162,8 +148,7 @@ class SettingsDialog(QDialog):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         headings = {
             "Caméra": ("Caméra et déclenchement", "Choisissez une source, puis ajustez le rythme de la prise de vue."),
-            "Manga / IA": ("Transformation du portrait", "Configurez votre fournisseur et personnalisez les styles proposés aux invités."),
-            "Cadre / recadrage": ("Cadre et composition", "Importez votre création et vérifiez le rendu avant l’impression."),
+            "Manga / IA": ("Transformation du portrait", "Un seul prompt · rendu inspiré de Miyazaki par défaut."),
             "Impression / fichiers": ("Impression et sauvegarde", "Réglez la sortie et conservez les originaux ainsi que les résultats."),
         }
         heading, description = headings.get(title, (title, ""))
@@ -251,11 +236,9 @@ class SettingsDialog(QDialog):
         value.ai_model = self.model.text().strip()
         value.openai_model = self.openai_model.text().strip()
         value.openai_quality = self.openai_quality.currentData()
-        value.styles = {name: editor.toPlainText().strip() for name, editor in self.prompts.items()}
+        value.prompt = self.prompt.toPlainText().strip()
         value.template = self.template.text().strip()
         value.orientation = self.orientation.currentData()
-        value.photo_zone = [item.value() for item in self.zone]
-        value.crop_x, value.crop_y = self.crop_x.value(), self.crop_y.value()
         value.printer = self.printer.currentData()
         value.copies, value.auto_print = self.copies.value(), self.auto.isChecked()
         value.output_dir = self.output.text().strip()

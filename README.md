@@ -3,6 +3,22 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
+## Un seul prompt Miyazaki — version 0.2.4
+
+**Manga / IA → Prompt IA** contient un seul texte modifiable, commun au parcours
+invité et au test opérateur. Par défaut : animation dessinée à la main inspirée de
+Hayao Miyazaki, décors aquarellés, couleurs douces et lumière chaleureuse, avec des
+consignes pour conserver la ressemblance de chaque personne. Le texte de ce champ
+est transmis tel quel au fournisseur, sans ajouter un deuxième prompt caché.
+Les anciens presets sont remplacés par ce défaut au chargement ; les modifications
+du nouveau champ restent enregistrées entre deux lancements.
+
+Le choix des styles est supprimé. Les paramètres ont trois onglets : **Caméra**,
+**Manga / IA**, **Impression / fichiers**. L’import du cadre PNG, le format et
+l’aperçu se trouvent dans Impression / fichiers. L’onglet de recadrage et ses
+commandes sont retirés ; le moteur conserve les anciennes valeurs de composition
+et utilise un recadrage centré par défaut pour les nouvelles installations.
+
 ## Modèle OpenAI actualisé — version 0.2.3
 
 OpenAI a arrêté `gpt-image-1.5` et son snapshot `gpt-image-1.5-2025-12-16` le
@@ -33,14 +49,14 @@ essai explicite après la mise à jour pour obtenir le diagnostic.
 ## Interface tactile — version 0.2.1
 
 Accueil avec un seul bouton **Commencer** au centre. Choix **Classique / Manga**
-en grands boutons, liste des styles tactile, compte à rebours superposé à la photo,
+en grands boutons, compte à rebours superposé à la photo,
 puis grands boutons **Imprimer / Recommencer** sous le résultat. Les slogans,
 paragraphes, indicateurs techniques et étapes ont été retirés des écrans invités.
 Le bouton Commencer mesure 540 × 150 pixels logiques ; les actions de capture et
 de résultat ont une hauteur de 100 pixels. La disposition est vérifiée à 900 × 650.
 Le mode test et le manga simulé restent signalés brièvement ; les erreurs restent
 visibles. Les détails de caméra, IA et imprimante sont dans **⚙ Paramètres**.
-Les paramètres sont répartis en quatre onglets ; le champ clé comporte les boutons
+Les paramètres sont répartis en trois onglets ; le champ clé comporte les boutons
 **Coller** et **Afficher / Masquer**. Une clé YAML reste prioritaire sur ce champ.
 
 ![Accueil de l’application Qt](exemples/apercu_accueil.png)
@@ -89,10 +105,10 @@ L’application ne remplace jamais un fichier `config.yaml` déjà présent.
 1. Mettre à jour le logiciel, puis ouvrir **Paramètres → Manga / IA**.
 2. Choisir **OpenAI** et renseigner la clé API dans `config.yaml` (ou dans le champ).
 3. Cliquer sur **Tester la transformation IA sur une photo**.
-4. Choisir une photo JPG/PNG, sélectionner le style puis cliquer sur **Transformer en manga**.
+4. Choisir une photo JPG/PNG puis cliquer sur **Transformer en manga**.
 
 L’essai utilise le véritable connecteur d’édition d’image, avec les paramètres et
-prompts actuellement affichés dans les réglages. Le résultat apparaît à côté de
+le prompt actuellement affiché dans les réglages. Le résultat apparaît à côté de
 l’original ; **Ouvrir les fichiers** donne accès aux images sauvegardées.
 La photo n’est envoyée qu’au clic sur Transformer. Chaque clic accepté lance une
 génération API facturable ; aucun nouvel essai automatique ni aucune impression
@@ -164,7 +180,8 @@ le Bureau Windows puis de lancer `Installer_et_lancer.cmd` depuis cette copie lo
 | Manga / IA | Modèle | gpt-image-2.6-sunburst |
 | Manga / IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
 | Manga / IA | Qualité | Standard |
-| Cadre / recadrage | Cadre PNG | Laisser vide pour le premier essai |
+| Manga / IA | Prompt IA | Rendu Miyazaki prérempli et modifiable |
+| Impression / fichiers | Cadre PNG | Laisser vide pour le premier essai |
 | Impression / fichiers | Imprimante | PDF (test) |
 | Impression / fichiers | Impression automatique | Désactivée pour le premier essai |
 
@@ -173,7 +190,7 @@ Avec OpenAI sélectionné, une capture simulée depuis une photo importée produ
 une vraie génération API : le fournisseur peut donc la facturer.
 Pour imprimer sur papier ensuite, sélectionner l’imprimante Windows installée.
 
-La roue dentée ouvre quatre onglets : caméra, IA, cadre/recadrage et impression/fichiers.
+La roue dentée ouvre trois onglets : caméra, IA et impression/fichiers.
 Elle est disponible à l’accueil et sur le résultat. Pendant la capture et le traitement,
 les changements de réglages sont désactivés.
 
@@ -200,10 +217,9 @@ paramètres. Un incident d’impression reste affiché pour intervention opérat
   idéalement 1181 × 1772 pixels (100 × 150 mm à 300 dpi).
 - Un cadre non transparent ou de mauvaises proportions est refusé pour éviter
   de masquer la photo ou de déformer les textes.
-- Régler la zone photo en pourcentage : X, Y, largeur, hauteur. Par exemple
-  `0, 0, 100, 85` laisse le bas libre pour une bande de marque.
-- Régler le point de recadrage horizontal/vertical : 50 = centre.
-- Cliquer sur **Aperçu de la composition**, puis enregistrer.
+- Importer le PNG et choisir le format dans **Impression / fichiers**.
+- Cliquer sur **Aperçu**, puis enregistrer. La photo est centrée par défaut ;
+  les anciens réglages de composition restent conservés pour les cadres existants.
 - Les cadres importés sont copiés dans les données locales de l’application.
 - Effacer le chemin du cadre pour imprimer sans cadre. Aucun éditeur n’est intégré.
 

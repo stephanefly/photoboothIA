@@ -14,7 +14,7 @@ from .config import Settings, data_dir, get_api_key, ensure_yaml_config
 from .instance import acquire_app_lock
 from .printing import PDF_PRINTER, print_image
 from .settings_ui import SettingsDialog
-from .widgets import ImageView, Job, STYLESHEET, TouchCombo, button, label, panel, restyle, show_diagnostic
+from .widgets import ImageView, Job, STYLESHEET, button, label, panel, restyle, show_diagnostic
 from .workflow import create_session, finish_session, write_print_receipt
 
 
@@ -31,7 +31,6 @@ class BoothWindow(QMainWindow):
         self.quitting = False
         self.session = None
         self.manga = False
-        self.selected_style = ""
         self.print_state = "idle"
         self.page_name = "home"
         self.remaining = 0
@@ -126,12 +125,6 @@ class BoothWindow(QMainWindow):
             control.setMinimumSize(320, 220)
             row.addWidget(control, 1)
         page.addWidget(choices, 0, Qt.AlignmentFlag.AlignHCenter)
-        self.style_combo = TouchCombo()
-        self.style_combo.setObjectName("guestStyle")
-        self.style_combo.setAccessibleName("Style manga")
-        self.style_combo.setMinimumHeight(68)
-        self.style_combo.setFixedWidth(460)
-        page.addWidget(self.style_combo, 0, Qt.AlignmentFlag.AlignHCenter)
         self.choice_note = label("", "muted", True)
         page.addWidget(self.choice_note)
         page.addStretch()
@@ -206,8 +199,6 @@ class BoothWindow(QMainWindow):
         self.home_button.setEnabled(not self.busy)
 
     def refresh_settings(self):
-        self.style_combo.clear()
-        self.style_combo.addItems(list(self.settings.styles))
         key_available = self.settings.ai_provider == "simulation" or bool(get_api_key(self.settings.ai_provider))
         self.manga_button.setEnabled(key_available)
         self.choice_note.setText(
@@ -216,7 +207,6 @@ class BoothWindow(QMainWindow):
             "Photo envoyée à l’IA" if key_available else
             "Manga indisponible · voir les paramètres"
         )
-        self.style_combo.setEnabled(key_available)
         testing = self.settings.camera == "simulation" or self.settings.printer == PDF_PRINTER or (
             self.settings.mode != "classique" and self.settings.ai_provider == "simulation")
         self.home_notice.setText("Mode test" if testing else "")
@@ -241,7 +231,6 @@ class BoothWindow(QMainWindow):
             QMessageBox.warning(self, "Manga indisponible", "Ajouter une clé API dans les paramètres. Le mode classique reste disponible.")
             return
         self.manga = manga
-        self.selected_style = self.style_combo.currentText()
         self.shutter_button.setEnabled(False)
         self.live.set_image(QImage())
         self.count_label.hide()
@@ -316,7 +305,7 @@ class BoothWindow(QMainWindow):
 
         def work():
             session = create_session(photo_bytes, settings)
-            return finish_session(session, settings, self.manga, self.selected_style, key)
+            return finish_session(session, settings, manga=self.manga, key=key)
 
         self.run_job(work, self.on_processed, self.processing_failed)
 
@@ -336,7 +325,7 @@ class BoothWindow(QMainWindow):
         settings = copy.deepcopy(self.settings)
         key = get_api_key(settings.ai_provider) if settings.ai_provider != "simulation" else ""
         session = self.session
-        self.run_job(lambda: finish_session(session, settings, self.manga, self.selected_style, key, keep_original),
+        self.run_job(lambda: finish_session(session, settings, manga=self.manga, key=key, keep_original=keep_original),
                      self.on_processed, self.processing_failed)
 
     def run_job(self, function, success, failure):

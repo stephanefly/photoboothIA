@@ -30,13 +30,13 @@ def create_session(photo_bytes, settings):
     return Session(directory, original)
 
 
-def finish_session(session, settings, manga=False, style="", key="", keep_original=False):
+def finish_session(session, settings, manga=False, key="", keep_original=False):
     photo = open_photo(session.original)
     session.ai_error = ""
     session.ai_details = ""
     if manga and not keep_original:
         try:
-            photo = make_provider(settings, key).transform(photo, settings.styles[style])
+            photo = make_provider(settings, key).transform(photo, settings.prompt)
             session.transformed = session.directory / "manga.png"
             photo.save(session.transformed)
             session.simulated = settings.ai_provider == "simulation"

@@ -1,6 +1,6 @@
 """Contrôles de la présentation réelle et des nouvelles commandes opérateur."""
 from PySide6.QtCore import QPoint, QSize
-from PySide6.QtWidgets import QLabel, QLineEdit
+from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QTextEdit
 import pytest
 
 from myselfieai.app import BoothWindow
@@ -44,11 +44,11 @@ def test_compact_studio_keeps_touch_actions_visible(studio_app):
         assert len(visible_words.split()) <= 6
         window.start_button.click()
         studio_app.processEvents()
-        for control in (window.classic_button, window.manga_button, window.style_combo):
+        for control in (window.classic_button, window.manga_button):
             assert_inside(window, control)
         for control in (window.classic_button, window.manga_button):
             assert control.width() >= 320 and control.height() >= 200
-        assert window.style_combo.height() >= 64
+        assert not window.findChildren(QComboBox)
         window.show_page("processing")
         studio_app.processEvents()
         assert_inside(window, window.minimize_button)
@@ -67,6 +67,10 @@ def test_operator_can_paste_and_reveal_key_without_saving(studio_app, monkeypatc
     monkeypatch.setattr("myselfieai.settings_ui.save_api_key", lambda *args: saved.append(args))
     dialog = SettingsDialog(Settings(ai_provider="openai"))
     try:
+        assert dialog.tabs.count() == 3
+        assert [dialog.tabs.tabText(i) for i in range(3)] == ["Caméra", "Manga / IA", "Impression / fichiers"]
+        assert dialog.findChildren(QTextEdit) == [dialog.prompt]
+        assert "Miyazaki" in dialog.prompt.toPlainText()
         dialog.key_paste.click()
         assert dialog.key.text() == "fake-openai-test-key"
         assert dialog.key.echoMode() == QLineEdit.EchoMode.Password
@@ -104,7 +108,7 @@ def test_result_buttons_fit_on_compact_touch_screen(studio_app, tmp_path, failed
     settings = Settings(output_dir=str(tmp_path), ai_provider="openai" if failed else "simulation")
     session = create_session(jpeg_bytes(demo_photo()), settings)
     # L’absence de clé produit l’échec attendu sans aucun appel API.
-    finish_session(session, settings, True, "Manga couleur", key="")
+    finish_session(session, settings, manga=True, key="")
     window = BoothWindow(settings)
     try:
         window.resize(900, 650)
