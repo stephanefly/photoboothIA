@@ -14,7 +14,7 @@ from .config import Settings, data_dir, get_api_key, ensure_yaml_config
 from .instance import acquire_app_lock
 from .printing import PDF_PRINTER, print_image
 from .settings_ui import SettingsDialog
-from .widgets import ImageView, Job, STYLESHEET, TouchCombo, button, label, panel, restyle
+from .widgets import ImageView, Job, STYLESHEET, TouchCombo, button, label, panel, restyle, show_diagnostic
 from .workflow import create_session, finish_session, write_print_receipt
 
 
@@ -172,7 +172,14 @@ class BoothWindow(QMainWindow):
         self.result_image = ImageView()
         page.addWidget(self.result_image, 1)
         self.result_status = label("", "status", True)
-        page.addWidget(self.result_status)
+        notice = QHBoxLayout()
+        notice.addWidget(self.result_status, 1)
+        self.details_button = button("Détails", self.show_ai_details, True)
+        self.details_button.setObjectName("chromeButton")
+        self.details_button.setMinimumHeight(48)
+        self.details_button.hide()
+        notice.addWidget(self.details_button)
+        page.addLayout(notice)
         controls = QWidget()
         controls.setMinimumWidth(816)
         controls.setMaximumWidth(1080)
@@ -351,6 +358,7 @@ class BoothWindow(QMainWindow):
             return
         self.print_state = "idle"
         failed = bool(session.ai_error)
+        self.details_button.setVisible(failed and bool(session.ai_details))
         restyle(self.result_status, "tone", "error" if failed else "normal")
         self.retry_ai.setVisible(failed)
         self.keep_photo.setVisible(failed)
@@ -365,6 +373,13 @@ class BoothWindow(QMainWindow):
         self.arm_return()
         if self.settings.auto_print and not failed:
             QTimer.singleShot(0, self.submit_print)
+
+    def show_ai_details(self):
+        if self.session and self.session.ai_details:
+            self.return_timer.stop()
+            show_diagnostic(self, self.session.ai_details)
+            if self.page_name == "result" and not self.busy and self.print_state != "failed":
+                self.arm_return()
 
     def processing_failed(self, message):
         self.busy = False

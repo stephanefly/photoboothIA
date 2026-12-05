@@ -125,3 +125,50 @@ def test_old_settings_load_without_mixing_models(tmp_path):
     assert value.ai_provider == "gemini"
     assert value.ai_model == "gemini-2.5-flash-image"
     assert value.openai_model == "gpt-image-1.5"
+
+
+@pytest.mark.parametrize("status,body,expected", [
+    (400, {"code": "billing_hard_limit_reached"}, "Crédit ou plafond"),
+    (429, {"code": "credit_balance_exhausted"}, "Crédit ou plafond"),
+    (400, {"message": "Your organization must be verified to use this model"}, "Vérification"),
+    (400, {"code": "content_policy_violation"}, "Transformation refusée"),
+    (400, {"code": "invalid_image"}, "Photo refusée"),
+    (400, {"code": "unsupported_parameter", "param": "input_fidelity"}, "input_fidelity"),
+])
+def test_openai_explains_http_cause_without_automatic_retry(status, body, expected):
+    calls = []
+    def opener(req, timeout):
+        calls.append(True)
+        raise error.HTTPError(req.full_url, status, "private", {"x-request-id": "req_example123"},
+                              BytesIO(json.dumps({"error": body}).encode()))
+    with pytest.raises(RuntimeError) as caught:
+        OpenAIProvider("secret-test", opener=opener).transform(demo_photo(), "Manga")
+    assert expected in str(caught.value)
+    assert f"HTTP : {status}" in caught.value.details
+    assert "req_example123" in caught.value.details
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("raw", [b'not-json', b'{"error":null}', b'x' * (16 * 1024 + 1)])
+def test_openai_diagnostic_survives_invalid_or_oversized_error_body(raw):
+    def opener(req, timeout):
+        raise error.HTTPError(req.full_url, 400, "private secret-test", None, BytesIO(raw))
+    with pytest.raises(RuntimeError) as caught:
+        OpenAIProvider("secret-test", opener=opener).transform(demo_photo(), "Manga")
+    assert "HTTP 400" in str(caught.value)
+    assert "non communiqué" in caught.value.details
+    assert "secret-test" not in caught.value.details
+
+
+def test_openai_never_displays_raw_response_prompt_photo_or_secret():
+    body = {"error": {"message": "secret-test Bearer sk-proj-hidden private-prompt data:image/jpeg;base64,private-photo",
+                      "code": "secret-test", "param": "private-prompt", "type": "invalid_request_error"}}
+    def opener(req, timeout):
+        raise error.HTTPError(req.full_url, 400, "secret-test", {"x-request-id": "secret-test"},
+                              BytesIO(json.dumps(body).encode()))
+    with pytest.raises(RuntimeError) as caught:
+        OpenAIProvider("secret-test", opener=opener).transform(demo_photo(), "private-prompt")
+    output = str(caught.value) + caught.value.details
+    for private in ("secret-test", "sk-proj-hidden", "private-prompt", "private-photo", "data:image"):
+        assert private not in output
+    assert "invalid_request_error" in caught.value.details

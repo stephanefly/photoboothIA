@@ -1,4 +1,20 @@
-# Vérification du prototype 0.2.1
+# Vérification du prototype 0.2.2
+
+## Diagnostic des refus OpenAI — 0.2.2
+
+Le message générique HTTP 400 cachait la cause envoyée par OpenAI. Le connecteur
+lit désormais une réponse d’erreur JSON limitée à 16 Ko pour classifier les causes
+connues, puis expose seulement des métadonnées filtrées et une aide en français.
+Le message HTTP brut n’est ni affiché ni sauvegardé : il peut reprendre des secrets
+ou du contenu envoyé. Le bouton Détails permet de copier le diagnostic ; le retour
+automatique est suspendu pendant sa lecture. Un fichier `diagnostic_ia.txt` conserve
+le dernier échec de la session. Le diagnostic courant disparaît après reprise avec
+l’original ou réussite d’un nouvel essai. Les tests simulent les réponses OpenAI,
+y compris crédit, vérification, image, paramètre, corps malformé/surdimensionné et
+contenu privé. Aucun appel réel ni réessai payant automatique n’a été effectué.
+La capture utilisateur établit un HTTP 400, mais sa cause exacte reste inconnue
+jusqu’au prochain essai sur son PC ; cette version ne prétend pas résoudre un
+éventuel blocage de compte ou de facturation.
 
 ## Écrans invités épurés — 0.2.1
 
@@ -115,7 +131,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**81 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**92 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -131,6 +147,7 @@ Le fichier `tests_results.xml` contient le rapport machine.
 | Sauvegarde | Dossiers uniques, original et résultat séparés, JPEG final à 300 dpi |
 | Gemini | Requête REST et réponse image testées avec réponses HTTP simulées ; 400/403/404/429/503 et absence d’image gérées |
 | OpenAI | Multipart photo + prompt vérifié, réponse base64 décodée, erreurs 400/401/403/404/429/503 gérées sans fuite de clé ; aucun nouvel appel automatique après timeout |
+| Diagnostic OpenAI | Causes courantes reconnues, métadonnées filtrées, message brut exclu, fichier de diagnostic et accès Détails testés sans appel supplémentaire |
 | Sélection du fournisseur | Clé et modèle du bon fournisseur, pas de réutilisation d’une clé Gemini pour OpenAI ; anciens réglages compatibles |
 | Clé YAML | Création sans écrasement, UTF-8 avec BOM Windows, priorité et séparation des clés, erreurs sans fuite, relecture après édition, exclusion Git/ZIP et conservation pendant une mise à jour Git |
 | Échec IA | Original conservé ; nouvelle tentative et recours à l’original testés dans l’interface |

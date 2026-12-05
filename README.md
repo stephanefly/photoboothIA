@@ -3,6 +3,19 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
+## Diagnostiquer un refus OpenAI — version 0.2.2
+
+En cas d’erreur API, **Détails → Copier** fournit le statut HTTP, le code d’erreur,
+le paramètre refusé, le modèle et la référence de requête lorsqu’ils sont disponibles.
+Le logiciel distingue notamment crédit/plafond API, vérification de l’organisation,
+modèle, image et paramètre refusés. Un motif non reconnu est signalé sans supposer
+une cause. Le diagnostic reste accessible dans l’essai IA des paramètres et est
+enregistré dans `diagnostic_ia.txt`, à côté de l’original de la session.
+Le corps HTTP brut, la clé, la photo et le prompt ne sont pas inclus. Aucun nouvel
+appel n’est déclenché par Détails ou Copier ; Réessayer reste une action manuelle.
+Un refus antérieur à cette version ne peut pas être reconstitué : faire un nouvel
+essai explicite après la mise à jour pour obtenir le diagnostic.
+
 ## Interface tactile — version 0.2.1
 
 Accueil avec un seul bouton **Commencer** au centre. Choix **Classique / Manga**

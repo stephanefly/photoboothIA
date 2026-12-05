@@ -18,6 +18,7 @@ class Session:
     final: Path | None = None
     ai_error: str = ""
     simulated: bool = False
+    ai_details: str = ""
 
 
 def create_session(photo_bytes, settings):
@@ -32,6 +33,7 @@ def create_session(photo_bytes, settings):
 def finish_session(session, settings, manga=False, style="", key="", keep_original=False):
     photo = open_photo(session.original)
     session.ai_error = ""
+    session.ai_details = ""
     if manga and not keep_original:
         try:
             photo = make_provider(settings, key).transform(photo, settings.styles[style])
@@ -40,6 +42,12 @@ def finish_session(session, settings, manga=False, style="", key="", keep_origin
             session.simulated = settings.ai_provider == "simulation"
         except Exception as exc:
             session.ai_error = str(exc)
+            session.ai_details = getattr(exc, "details", "")
+            if session.ai_details:
+                try:
+                    (session.directory / "diagnostic_ia.txt").write_text(session.ai_details, encoding="utf-8")
+                except OSError:
+                    logging.warning("Diagnostic IA non enregistré")
             logging.warning("Transformation IA interrompue (%s)", type(exc).__name__)
             return session
     final = compose(photo, settings)

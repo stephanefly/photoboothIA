@@ -7,6 +7,7 @@ from urllib import error, request
 from uuid import uuid4
 
 from .config import IDENTITY_PROMPT
+from .ai_errors import openai_http_error
 from .images import jpeg_bytes, open_photo, simulation_effect
 
 
@@ -65,14 +66,7 @@ class OpenAIProvider:
                 raise RuntimeError("Réponse OpenAI trop volumineuse.")
             result = json.loads(raw)
         except error.HTTPError as exc:
-            messages = {
-                400: "Requête OpenAI refusée : vérifier le modèle, la photo et le prompt.",
-                401: "Clé API OpenAI refusée.",
-                403: "Accès OpenAI refusé : vérifier l’accès au modèle et la facturation API.",
-                404: "Modèle OpenAI indisponible : vérifier son identifiant et les accès du projet.",
-                429: "Quota ou limite OpenAI atteint. Vérifier le crédit API et réessayer plus tard.",
-            }
-            raise RuntimeError(messages.get(exc.code, f"Service OpenAI indisponible (HTTP {exc.code}).")) from None
+            raise openai_http_error(exc, self.model, self.key) from None
         except (error.URLError, TimeoutError, OSError):
             raise RuntimeError("Connexion OpenAI interrompue ou délai dépassé. Original conservé ; aucun réessai automatique.") from None
         except (ValueError, UnicodeError):

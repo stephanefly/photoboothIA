@@ -81,6 +81,12 @@ def test_failed_api_keeps_original_and_never_retries_automatically(qt_app, tmp_p
     assert "test-only" not in dialog.status.text()
     assert dialog.generate_button.isEnabled() and dialog.files_button.isEnabled()
     assert dialog.after.image.isNull()
+    opened = []
+    monkeypatch.setattr("myselfieai.ai_test_ui.show_diagnostic", lambda parent, details: opened.append(details))
+    assert not dialog.details_button.isHidden()
+    dialog.details_button.click()
+    assert len(opened) == 1 and "HTTP : 401" in opened[0]
+    assert len(calls) == 1
     dialog.close()
 
 

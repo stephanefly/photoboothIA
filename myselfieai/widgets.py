@@ -3,7 +3,7 @@ import logging
 
 from PySide6.QtCore import QRectF, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QComboBox, QFrame, QLabel, QListView, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QFrame, QLabel, QListView, QMessageBox, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 
 class ImageView(QWidget):
@@ -117,6 +117,19 @@ def restyle(widget, name, value):
     widget.setProperty(name, value)
     widget.style().unpolish(widget)
     widget.style().polish(widget)
+
+
+def show_diagnostic(parent, details):
+    """Texte sélectionnable et copiable, sans requête API supplémentaire."""
+    box = QMessageBox(parent)
+    box.setWindowTitle("Diagnostic IA")
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setText(details)
+    box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard)
+    copy = box.addButton("Copier", QMessageBox.ButtonRole.ActionRole)
+    box.addButton("Fermer", QMessageBox.ButtonRole.AcceptRole)
+    copy.clicked.connect(lambda: QApplication.clipboard().setText(details))
+    box.exec()
 
 
 STYLESHEET = """

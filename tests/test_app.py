@@ -323,3 +323,38 @@ def test_minimize_keeps_processing_running(qt_app, tmp_path):
     assert window.isMinimized() and session.final.exists()
     window.showNormal()
     window.close()
+
+
+def test_api_diagnostic_is_accessible_and_saved_without_secret(qt_app, tmp_path, monkeypatch):
+    import json
+    from io import BytesIO
+    from urllib.error import HTTPError
+    def opener(req, timeout):
+        body = {"error": {"code": "billing_hard_limit_reached", "message": "private-test-key private-prompt"}}
+        raise HTTPError(req.full_url, 400, "private-test-key", {"x-request-id": "req_demo"},
+                        BytesIO(json.dumps(body).encode()))
+    monkeypatch.setattr("myselfieai.ai.request.urlopen", opener)
+    settings = Settings(output_dir=str(tmp_path), ai_provider="openai")
+    session = create_session(jpeg_bytes(demo_photo()), settings)
+    finish_session(session, settings, True, "Manga couleur", key="private-test-key")
+    details = (session.directory / "diagnostic_ia.txt").read_text(encoding="utf-8")
+    assert "billing_hard_limit_reached" in details and "HTTP : 400" in details
+    assert "private-test-key" not in details and "private-prompt" not in details
+    window = BoothWindow(settings)
+    window.show()
+    window.on_processed(session)
+    opened = []
+    def show(parent, value):
+        assert not window.return_timer.isActive()
+        opened.append(value)
+    monkeypatch.setattr("myselfieai.app.show_diagnostic", show)
+    assert window.details_button.isVisible()
+    window.details_button.click()
+    assert opened == [details]
+    assert window.return_timer.isActive()
+    # Garder l’original retire le diagnostic courant et conserve l’historique local.
+    finish_session(session, settings, keep_original=True)
+    window.on_processed(session)
+    assert not window.details_button.isVisible() and not session.ai_details
+    assert session.final.exists()
+    window.close()

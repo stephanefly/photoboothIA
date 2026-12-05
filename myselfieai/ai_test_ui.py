@@ -6,7 +6,7 @@ from PySide6.QtGui import QDesktopServices, QImage
 from PySide6.QtWidgets import QComboBox, QDialog, QFileDialog, QHBoxLayout, QMessageBox, QProgressBar, QVBoxLayout
 
 from .images import jpeg_bytes, open_photo
-from .widgets import ImageView, Job, button, label, pil_qimage, restyle
+from .widgets import ImageView, Job, button, label, pil_qimage, restyle, show_diagnostic
 from .workflow import create_session, finish_session
 
 
@@ -65,10 +65,13 @@ class AITestDialog(QDialog):
         self.files_button = button("Ouvrir les fichiers", self.open_files, True)
         self.files_button.setEnabled(False)
         self.close_button = button("Fermer", self.reject, True)
+        self.details_button = button("Détails", self.show_ai_details, True)
+        self.details_button.hide()
         actions.addWidget(self.files_button)
+        actions.addWidget(self.details_button)
         actions.addWidget(self.close_button)
         layout.addLayout(actions)
-        for control in (self.choose_button, self.generate_button, self.files_button, self.close_button):
+        for control in (self.choose_button, self.generate_button, self.files_button, self.close_button, self.details_button):
             control.setMinimumHeight(48)
 
     def choose_photo(self):
@@ -88,6 +91,8 @@ class AITestDialog(QDialog):
             self.after.set_image(QImage())
             self.photo_path = str(path)
             self.session = None
+            self.details_button.hide()
+            restyle(self.status, "tone", "normal")
             self.generate_button.setEnabled(True)
             self.files_button.setEnabled(False)
             self.status.setText("Photo prête. Cliquez sur Transformer en manga pour lancer l’API.")
@@ -100,6 +105,7 @@ class AITestDialog(QDialog):
         settings = copy.deepcopy(self.settings)
         path, style = self.photo_path, self.style.currentText()
         self.after.set_image(QImage())
+        self.details_button.hide()
         self.files_button.setEnabled(False)
         self.status.setText("Transformation en cours… La photo originale sera conservée.")
         restyle(self.status, "tone", "normal")
@@ -119,6 +125,7 @@ class AITestDialog(QDialog):
 
     def on_result(self, session):
         self.session = session
+        self.details_button.setVisible(bool(session.ai_error and session.ai_details))
         self.files_button.setEnabled(True)
         if session.ai_error:
             restyle(self.status, "tone", "error")
@@ -130,6 +137,10 @@ class AITestDialog(QDialog):
     def on_failure(self, message):
         restyle(self.status, "tone", "error")
         self.status.setText("Test interrompu : " + message)
+
+    def show_ai_details(self):
+        if self.session and self.session.ai_details and not self.job:
+            show_diagnostic(self, self.session.ai_details)
 
     def finished_job(self):
         job = self.job
