@@ -65,13 +65,14 @@ la liaison USB. Les étapes manuelles ci-dessous restent disponibles si nécessa
    boîtier dans son mode actuel. Le choix **Réglage du boîtier** garde la valeur
    du boîtier. Les valeurs choisies dans l'application sont appliquées pendant
    la session puis restaurées à la fermeture si la liaison répond encore.
-5. Ouvrir **Paramètres → Caméra** : source **Canon EOS 550D — EDSDK**, sélectionner
-   le dossier qui contient `EDSDK.dll`, puis **Tester le Canon — aperçu sans
-   déclencher**. Ce test ouvre une session et le live view, puis les referme ;
-   il ne prend pas de photo et ne déclenche pas le flash. Live View est facultatif.
-   **Prendre et enregistrer une photo test** déclenche réellement, avec la
-   possibilité d'activer le flash, et enregistre le JPEG dans un dossier de
-   session sans traitement IA ni impression.
+5. Ouvrir **Paramètres → Caméra**, choisir **Canon EOS 550D — EDSDK** comme source
+   et sélectionner le dossier qui contient `EDSDK.dll`. Sous **Mode Canon**,
+   choisir **Aperçu en direct (Live View)** pour afficher le retour vidéo ou
+   **Flash studio filaire (aperçu désactivé)** pour une prise avec un flash de
+   studio relié à la griffe. Vérifier aussi que le Live View du boîtier est fermé.
+   **Tester le Canon** ouvre une session de vérification. Pour vérifier l'éclair,
+   cliquer sur **Prendre et enregistrer une photo test**. Le JPEG est sauvegardé
+   dans un dossier de session sans traitement IA ni impression.
 6. Enregistrer et tester **Commencer → Classique → Prendre la photo**, d'abord
    vers **PDF (test)**. Vérifier la netteté, l'orientation et la résolution de
    `original.jpg`. Le fichier contient les octets du JPEG téléchargé du boîtier.

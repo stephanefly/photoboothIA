@@ -298,11 +298,46 @@ def test_camera_panel_shows_only_selected_source_fields(qt_app):
         dialog.show()
         qt_app.processEvents()
         assert dialog.simulation_row.isVisible() and not dialog.canon_sdk_row.isVisible()
+        assert not dialog.canon_mode.isVisible()
         dialog.camera.setCurrentIndex(dialog.camera.findData('canon'))
+        qt_app.processEvents()
         assert dialog.canon_sdk_row.isVisible() and dialog.canon_test_button.isVisible()
+        assert dialog.canon_mode.isVisible() and dialog.canon_capture_button.isVisible()
+        assert dialog.canon_mode.y() < dialog.canon_capture_button.y() < dialog.canon_sdk_row.y()
         assert not dialog.webcam.isVisible() and not dialog.simulation_row.isVisible()
         dialog.camera.setCurrentIndex(dialog.camera.findData('webcam'))
         assert dialog.webcam.isVisible() and not dialog.canon_sdk_row.isVisible()
+    finally:
+        dialog.close()
+
+
+def test_operator_wired_flash_mode_tests_capture_without_opening_live_view(qt_app, sdk, tmp_path, monkeypatch):
+    root = tmp_path / 'settings'
+    photos = tmp_path / 'photos'
+    monkeypatch.setattr('myselfieai.config.data_dir', lambda: root)
+    original_call = sdk.call
+    live_view_writes = []
+
+    def track_live_view(operation, *args):
+        if operation == 'EdsSetPropertyData' and args[1] in {canon.EVF_MODE, canon.EVF_OUTPUT}:
+            live_view_writes.append(args[1])
+        return original_call(operation, *args)
+
+    sdk.call = track_live_view
+    dialog = SettingsDialog(Settings(camera='canon', output_dir=str(photos)))
+    try:
+        assert dialog.canon_mode.currentData() is True
+        dialog.canon_mode.setCurrentIndex(dialog.canon_mode.findData(False))
+        assert 'Flash studio filaire' in dialog.canon_mode.currentText()
+        assert dialog.canon_test_button.text() == 'Tester la connexion Canon'
+        dialog.canon_capture_button.click()
+        wait_until(qt_app, lambda: not dialog.jobs)
+        assert 'Photo enregistrée' in dialog.canon_status.text()
+        assert len(list(photos.glob('*/original.jpg'))) == 1
+        assert not live_view_writes and sdk.closed
+        dialog.save()
+        assert dialog.result() == dialog.DialogCode.Accepted
+        assert Settings.load(root).canon_live_view is False
     finally:
         dialog.close()
 

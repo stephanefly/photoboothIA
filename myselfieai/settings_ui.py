@@ -46,6 +46,22 @@ class SettingsDialog(QDialog):
         self.photo = QLineEdit(settings.simulation_image)
         camera_form = self.tab("Caméra")
         camera_form.addRow("Source", self.camera)
+        self.canon_mode = self.combo([("Aperçu en direct (Live View)", True),
+                                     ("Flash studio filaire (aperçu désactivé)", False)],
+                                    settings.canon_live_view)
+        camera_form.addRow("Mode Canon", self.canon_mode)
+        self.canon_capture_button = button('Prendre et enregistrer une photo test', self.test_canon_capture, True)
+        camera_form.addRow(self.canon_capture_button)
+        self.canon_test_button = button('', self.test_canon, True)
+        camera_form.addRow(self.canon_test_button)
+        self.canon_status = label('', 'muted')
+        camera_form.addRow(self.canon_status)
+        self.canon_preview = ImageView()
+        self.canon_preview.setMinimumHeight(160)
+        self.canon_preview.hide()
+        camera_form.addRow(self.canon_preview)
+        self.canon_mode.currentIndexChanged.connect(self.update_canon_mode)
+        self.update_canon_mode()
         camera_form.addRow("Index webcam", self.webcam)
         self.simulation_row = self.file_picker(self.photo, "Images (*.jpg *.jpeg *.png)")
         camera_form.addRow("Photo de simulation", self.simulation_row)
@@ -59,11 +75,6 @@ class SettingsDialog(QDialog):
         camera_form.addRow(self.canon_link)
         self.canon_note = label('550D : USB, mode photo et JPEG. Fermer EOS Utility/dslrBooth. DLL Canon séparées ; matériel à valider sur Windows.', 'muted')
         camera_form.addRow(self.canon_note)
-        self.canon_test_button = button('Tester le Canon — aperçu sans déclencher', self.test_canon, True)
-        camera_form.addRow(self.canon_test_button)
-        self.canon_live_view = QCheckBox('Activer le Live View')
-        self.canon_live_view.setChecked(settings.canon_live_view)
-        camera_form.addRow(self.canon_live_view)
         self.canon_autofocus = QCheckBox('Demander l’autofocus au déclenchement si l’objectif est en AF')
         self.canon_autofocus.setChecked(settings.canon_autofocus)
         camera_form.addRow(self.canon_autofocus)
@@ -78,19 +89,11 @@ class SettingsDialog(QDialog):
                 control.addItem(exposure_label(name, code), code)
                 control.setCurrentIndex(1)
             camera_form.addRow(title, control)
-        self.canon_capture_button = button('Prendre et enregistrer une photo test', self.test_canon_capture, True)
-        camera_form.addRow(self.canon_capture_button)
-        self.canon_status = label('', 'muted')
-        camera_form.addRow(self.canon_status)
-        self.canon_preview = ImageView()
-        self.canon_preview.setMinimumHeight(160)
-        self.canon_preview.hide()
-        camera_form.addRow(self.canon_preview)
         self.camera_fields = [(control, camera_form.labelForField(control), source) for source, controls in (
             ('simulation', (self.simulation_row, self.simulation_note)),
             ('webcam', (self.webcam,)),
             ('canon', (self.canon_sdk_row, self.canon_link, self.canon_note, self.canon_test_button,
-                       self.canon_live_view, self.canon_autofocus, self.canon_rotation, *self.canon_exposure.values(),
+                       self.canon_mode, self.canon_autofocus, self.canon_rotation, *self.canon_exposure.values(),
                        self.canon_capture_button, self.canon_status)))
             for control in controls]
         self.camera.currentIndexChanged.connect(self.update_camera_source)
@@ -483,6 +486,7 @@ class SettingsDialog(QDialog):
         self.test_button.setEnabled(True)
         self.canon_test_button.setEnabled(True)
         self.canon_capture_button.setEnabled(True)
+        self.canon_mode.setEnabled(True)
         self.printer_check_button.setEnabled(True)
         job.deleteLater()
 
@@ -549,9 +553,16 @@ class SettingsDialog(QDialog):
         job.finished.connect(lambda: self.finish_job(job))
         job.start()
 
+    def update_canon_mode(self):
+        self.canon_test_button.setText('Tester le Canon — aperçu sans déclencher' if self.canon_mode.currentData()
+                                       else 'Tester la connexion Canon')
+        self.canon_status.clear()
+        self.canon_preview.set_image(QImage())
+        self.canon_preview.hide()
+
     def read_canon_controls(self, value):
         value.canon_sdk_dir = self.canon_sdk.text().strip()
-        value.canon_live_view = self.canon_live_view.isChecked()
+        value.canon_live_view = self.canon_mode.currentData()
         value.canon_autofocus = self.canon_autofocus.isChecked()
         value.canon_rotation = self.canon_rotation.currentData()
         value.canon_exposure = {name: control.currentData() for name, control in self.canon_exposure.items()
@@ -570,6 +581,7 @@ class SettingsDialog(QDialog):
             value.canon_exposure = {}
         self.canon_test_button.setEnabled(False)
         self.canon_capture_button.setEnabled(False)
+        self.canon_mode.setEnabled(False)
         self.canon_status.setText('Connexion au Canon…')
         self.canon_preview.hide()
 
