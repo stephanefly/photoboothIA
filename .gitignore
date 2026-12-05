@@ -26,3 +26,10 @@ artifacts/
 .venv-local/
 local_manga/modele/
 local_manga/cache_telechargement/
+
+# SDK et pilotes officiels obtenus séparément sur le PC
+canon_sdk/
+drivers/
+*.[dD][lL][lL]
+*.[eE][xX][eE]
+*.[mM][sS][iI]

@@ -104,6 +104,7 @@ def read_yaml_api_key(provider):
 class Settings:
     camera: str = "simulation"
     webcam_index: int = 0
+    canon_sdk_dir: str = ""
     simulation_image: str = ""
     ai_provider: str = "simulation"
     ai_model: str = "gemini-2.5-flash-image"
@@ -119,6 +120,7 @@ class Settings:
     countdown: int = 3
     return_seconds: int = 45
     printer: str = "PDF (test)"
+    printer_profile: str = "auto"
     copies: int = 1
     auto_print: bool = False
     output_dir: str = ""
@@ -128,6 +130,8 @@ class Settings:
         return dict(self.style_prompts) if self.style_prompts else {"Manga": self.prompt}
 
     def validate(self):
+        if self.printer_profile not in {"auto", "standard", "dnp_ds620"}:
+            raise ValueError("Profil imprimante inconnu.")
         if self.camera not in {"simulation", "webcam", "canon"}:
             raise ValueError("Source caméra inconnue.")
         if self.ai_provider not in {"simulation", "gemini", "openai", "local"}:

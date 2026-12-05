@@ -149,14 +149,15 @@ def test_ui_remains_responsive_during_background_job(qt_app):
     assert len(ticks) >= 5
 
 
-def test_canon_is_explicitly_unimplemented():
-    with pytest.raises(RuntimeError, match="non intégré"):
+def test_canon_requires_real_windows_sdk(tmp_path, monkeypatch):
+    monkeypatch.setattr('myselfieai.canon.sdk_folder', lambda settings: tmp_path / 'sdk_absent')
+    with pytest.raises(RuntimeError, match="EDSDK"):
         CanonCamera(Settings(camera="canon"))
 
 
-def test_camera_failure_releases_guest_flow(qt_app, monkeypatch):
+def test_camera_failure_releases_guest_flow(qt_app, tmp_path, monkeypatch):
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: QMessageBox.StandardButton.Ok)
-    window = BoothWindow(Settings(camera="canon"))
+    window = BoothWindow(Settings(camera="canon", canon_sdk_dir=str(tmp_path / 'sdk_absent')))
     window.start_camera(False)
     wait_until(qt_app, lambda: window.camera_thread is None)
     assert not window.busy

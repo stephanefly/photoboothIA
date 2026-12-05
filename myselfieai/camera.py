@@ -1,10 +1,11 @@
-"""Sources indépendantes de l'interface : simulation, OpenCV, extension Canon."""
+"""Sources indépendantes de l'interface : simulation, OpenCV et Canon EDSDK."""
 import threading
 
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtGui import QImage
 
 from .images import demo_photo, jpeg_bytes, open_photo
+from .canon import CanonCamera
 
 
 class SimulationCamera:
@@ -47,15 +48,6 @@ class WebcamCamera:
         self.device.release()
 
 
-class CanonCamera:
-    def __init__(self, settings):
-        # Point d'extension explicite, sans DLL non redistribuable ni fausse capture.
-        raise RuntimeError(
-            "Canon EDSDK non intégré dans ce prototype. Utiliser Webcam ou Simulation. "
-            "L’intégration nécessite le SDK Canon officiel et le modèle exact du boîtier."
-        )
-
-
 class CameraThread(QThread):
     preview = Signal(QImage)
     captured = Signal(bytes)
@@ -71,13 +63,17 @@ class CameraThread(QThread):
         source = None
         try:
             source_type = {"simulation": SimulationCamera, "webcam": WebcamCamera, "canon": CanonCamera}[self.settings.camera]
-            source = source_type(self.settings)
+            source = (source_type(self.settings, self.stop_event) if self.settings.camera == 'canon'
+                      else source_type(self.settings))
             while not self.stop_event.is_set():
                 if self.shutter.is_set():
                     photo = source.capture()
                     self.captured.emit(jpeg_bytes(photo))
                     break
                 image = source.read()
+                if image is None:
+                    self.stop_event.wait(0.06)
+                    continue
                 image.thumbnail((1280, 800))
                 rgb = image.convert("RGB")
                 self.preview.emit(QImage(rgb.tobytes(), rgb.width, rgb.height, rgb.width * 3, QImage.Format.Format_RGB888).copy())
@@ -86,7 +82,10 @@ class CameraThread(QThread):
             self.failed.emit(str(exc))
         finally:
             if source:
-                source.close()
+                try:
+                    source.close()
+                except Exception:
+                    self.failed.emit('Fermeture caméra incomplète. Vérifier la connexion avant de recommencer.')
 
     def stop(self):
         self.stop_event.set()

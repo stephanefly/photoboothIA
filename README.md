@@ -3,6 +3,27 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
+## Canon 550D et DNP DS620 — version 0.4.0
+
+| Matériel | Ajout dans le logiciel | Préparation sur le PC |
+| --- | --- | --- |
+| Canon EOS 550D | Session EDSDK, live view, déclenchement AF selon le boîtier et téléchargement du JPEG ; test opérateur sans déclencher | SDK Canon Windows x64 officiel, DLL et dépendances du même paquet, USB, mode photo/JPEG ; fermer EOS Utility/dslrBooth |
+| DNP DS620 | Profil 4 × 6, vérification du papier déclaré par le pilote, diagnostic sans imprimer, copies gérées une fois | Pilote DS620 Windows 11 officiel, papier/ruban, choix de la file et du profil dans Impression |
+
+Dans **Caméra**, choisir **Canon EOS 550D — EDSDK**, sélectionner le dossier
+contenant `EDSDK.dll`, puis tester l’aperçu et Enregistrer. Dans **Impression**,
+le bouton du pilote ouvre le site DNP ; installer le pilote sur Windows,
+**Actualiser les imprimantes**, sélectionner la DS620 et vérifier le papier.
+Le test d’impression réel consomme une feuille.
+
+Le code est fourni et testé avec des interfaces SDK/pilote simulées. Les DLL
+Canon et les pilotes propriétaires ne sont pas inclus ni installés par cette
+mise à jour. Aucun essai physique n’a été réalisé ici. Procédure complète,
+sources officielles, limites et version EXE : [MATERIEL.md](MATERIEL.md).
+Le lanceur `windows/Aide_materiel.cmd` ouvre les sites fabricants.
+Les aperçus [Caméra](exemples/apercu_camera.png) et
+[Impression](exemples/apercu_impression.png) proviennent de l’interface Qt réelle.
+
 ## Compteur de traitement — version 0.3.3
 
 Un compteur tourne pendant la préparation de la photo, puis reste affiché sous
@@ -80,6 +101,7 @@ Tous les fichiers `.cmd` sont regroupés dans **`windows/`** :
 | `windows/Construire_exe.cmd` | Compiler plus tard, sur Windows |
 | `windows/Installer_IA_locale.cmd` | Installer le moteur local optionnel RX 580 |
 | `windows/Preparer_local.cmd` | Préparation interne du dossier local |
+| `windows/Aide_materiel.cmd` | Ouvrir les sites SDK Canon et pilote DNP DS620 |
 
 La racine du projet reste le dossier de travail. Après cette mise à jour, lancer
 MySelfieAI une fois : l’ancien raccourci de mise à jour est adapté en arrière-plan
@@ -285,7 +307,7 @@ les changements de réglages sont désactivés.
 | --- | --- |
 | Simulation | Photo importée ou illustration fournie ; aucun appareil requis |
 | Webcam USB | Aperçu et capture via OpenCV ; essayer les index 0, 1, 2… |
-| Canon | Point d’extension uniquement, **pas encore de capture EDSDK** |
+| Canon 550D | Connecteur EDSDK live view + JPEG, DLL externes ; validation matérielle Windows nécessaire |
 | IA simulation (ancien profil / tests) | Filtre local de démonstration ; **ce n’est pas du manga généré par IA** |
 | IA OpenAI | Transformation réelle par l’API Images avec ta clé OpenAI |
 | IA Gemini (ancien profil) | Connecteur conservé, absent du panneau de configuration courant |
@@ -354,28 +376,27 @@ Enregistrer conserve le moteur sélectionné ; Annuler conserve le profil charg�
 Si le coffre Windows échoue, l’application signale l’erreur sans écrire la clé
 dans un fichier en clair.
 
-### Canon : ce qu’il reste à brancher
+### Canon EOS 550D
 
-`myselfieai/camera.py` sépare les sources et expose `read()`, `capture()` et `close()`.
-La classe `CanonCamera` affiche volontairement une erreur explicite. Ce prototype
-n’inclut ni DLL Canon ni implémentation prétendument fonctionnelle.
-
-Pour l’intégration réelle : connaître le modèle exact du Canon, obtenir le **Canon
-EDSDK officiel** et ses conditions d’utilisation, utiliser des bibliothèques de même
-architecture que Python/Windows, puis implémenter ouverture de session, Live View,
-déclenchement, téléchargement de la photo haute définition et libération des ressources.
-Cela doit être validé avec le boîtier connecté. Fermer EOS Utility et les autres
-applications qui réservent l’appareil pendant les essais.
+`myselfieai/canon.py` expose `read()`, `capture()` et `close()` via le SDK Canon
+officiel. Toute la session s’exécute dans le thread caméra, avec transfert du
+JPEG, événements EDSDK et libération des références. Le live view n’est jamais
+utilisé comme photo finale. Une absence de SDK, de boîtier ou de photo génère
+une erreur explicite, sans image de remplacement ni redéclenchement automatique.
+Préparation des DLL, USB, objectif et tests matériels : [MATERIEL.md](MATERIEL.md).
 
 ### DNP / imprimante Windows
 
 Installer le pilote Windows du modèle DNP, puis choisir l’imprimante et le papier
-10 × 15 cm / 4 × 6 pouces dans ses préférences. Relancer l’application si l’imprimante
-vient d’être installée. Les copies vont de 1 à 5. **Tester l’impression** utilise une
+10 × 15 cm / 4 × 6 pouces dans ses préférences. Cliquer **Actualiser les imprimantes**
+si elle vient d’être installée. Les copies vont de 1 à 5. **Tester l’impression** utilise une
 illustration de test ; avec une imprimante réelle, cela consomme du papier.
 
 L’application compose un JPEG à 300 dpi et imprime via Qt/Windows sans boîte de dialogue.
 Elle choisit un format 100 × 150 mm ou un format 4 × 6 compatible exposé par le pilote.
+Le profil **DNP DS620** privilégie le 101,6 × 152,4 mm déclaré par le pilote et
+refuse l’envoi si aucun papier photo compatible n’est proposé. Les préférences
+Windows conservent les réglages de finition et de couleur.
 Le comportement sans marges dépend du pilote et doit être vérifié physiquement.
 
 Les doubles appuis sont bloqués pendant l’envoi, puis le bouton est désactivé après
@@ -426,6 +447,7 @@ Voir **VERIFICATION.md** pour les résultats réellement obtenus et les limites 
 | `settings_ui.py` | Paramètres opérateur |
 | `camera.py` | Sources caméra et thread d’acquisition |
 | `ai.py` | Connecteurs OpenAI, Gemini et simulation |
+| `canon.py` | Liaison ctypes EDSDK Canon 550D ; DLL fournies séparément |
 | `images.py` | Conservation des dimensions, simulation et superposition du cadre |
 | `printing.py` | Pilote Windows/Qt et PDF |
 | `workflow.py` | Sauvegarde des sessions et traitement |

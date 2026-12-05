@@ -3,7 +3,8 @@ import shutil
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                               QHBoxLayout, QInputDialog, QLineEdit, QMessageBox, QScrollArea,
                               QPushButton, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
@@ -12,7 +13,8 @@ from .config import data_dir, get_api_key, save_api_key
 from .images import compose, demo_photo, open_photo
 from .ai_test_ui import AITestDialog
 from .local_ai import local_ready
-from .printing import print_image, printer_names
+from .printing import DNP_DRIVER_URL, print_image, printer_diagnostic, printer_names
+from .canon import CanonCamera
 from .widgets import ImageView, Job, button, label, pil_qimage
 
 
@@ -35,14 +37,39 @@ class SettingsDialog(QDialog):
         self.tabs.setUsesScrollButtons(True)
         layout.addWidget(self.tabs)
         self.style_editors = []
-        self.camera = self.combo([("Simulation", "simulation"), ("Webcam USB", "webcam"), ("Canon — non intégré", "canon")], settings.camera)
+        self.camera = self.combo([("Simulation", "simulation"), ("Webcam USB", "webcam"), ("Canon EOS 550D — EDSDK", "canon")], settings.camera)
         self.webcam = self.spin(settings.webcam_index, 0, 20)
         self.photo = QLineEdit(settings.simulation_image)
         camera_form = self.tab("Caméra")
         camera_form.addRow("Source", self.camera)
         camera_form.addRow("Index webcam", self.webcam)
-        camera_form.addRow("Photo de simulation", self.file_picker(self.photo, "Images (*.jpg *.jpeg *.png)"))
-        camera_form.addRow(label("Sans photo importée, une illustration de test est utilisée. Le Canon nécessite une intégration EDSDK ; aucune capture Canon n’est simulée.", "muted"))
+        self.simulation_row = self.file_picker(self.photo, "Images (*.jpg *.jpeg *.png)")
+        camera_form.addRow("Photo de simulation", self.simulation_row)
+        self.simulation_note = label("Sans photo importée, une illustration de test est utilisée.", "muted")
+        camera_form.addRow(self.simulation_note)
+        self.canon_sdk = QLineEdit(settings.canon_sdk_dir)
+        self.canon_sdk.setPlaceholderText('Dossier contenant EDSDK.dll et ses dépendances x64')
+        self.canon_sdk_row = self.file_picker(self.canon_sdk, directory=True)
+        camera_form.addRow('Dossier SDK Canon', self.canon_sdk_row)
+        self.canon_link = button('Obtenir le SDK Canon officiel', lambda: self.open_support('https://developers.canon-europe.com/'), True)
+        camera_form.addRow(self.canon_link)
+        self.canon_note = label('550D : USB, mode photo et JPEG. Fermer EOS Utility/dslrBooth. DLL Canon séparées ; matériel à valider sur Windows.', 'muted')
+        camera_form.addRow(self.canon_note)
+        self.canon_test_button = button('Tester le Canon — aperçu sans déclencher', self.test_canon, True)
+        camera_form.addRow(self.canon_test_button)
+        self.canon_status = label('', 'muted')
+        camera_form.addRow(self.canon_status)
+        self.canon_preview = ImageView()
+        self.canon_preview.setMinimumHeight(160)
+        self.canon_preview.hide()
+        camera_form.addRow(self.canon_preview)
+        self.camera_fields = [(control, camera_form.labelForField(control), source) for source, controls in (
+            ('simulation', (self.simulation_row, self.simulation_note)),
+            ('webcam', (self.webcam,)),
+            ('canon', (self.canon_sdk_row, self.canon_link, self.canon_note, self.canon_test_button, self.canon_status)))
+            for control in controls]
+        self.camera.currentIndexChanged.connect(self.update_camera_source)
+        self.update_camera_source()
         self.mode = self.combo([("L’invité choisit", "choix"), ("Classique seulement", "classique"), ("Styles IA seulement", "manga")], settings.mode)
         self.countdown = self.spin(settings.countdown, 1, 15)
         self.return_seconds = self.spin(settings.return_seconds, 10, 600)
@@ -84,23 +111,27 @@ class SettingsDialog(QDialog):
         self.update_ai_provider()
         output_form = self.tab("Impression")
         self.template = QLineEdit(settings.template)
-        output_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
-        output_form.addRow(label("Facultatif · PNG transparent ajouté après l’IA. Photo entière, sans recadrage.", "muted"))
         self.orientation = self.combo([("Paysage — 15 × 10 cm", "paysage"), ("Portrait — 10 × 15 cm", "portrait")], settings.orientation)
-        output_form.addRow("Format", self.orientation)
         self.preview = ImageView()
         self.preview.setMinimumHeight(220)
-        output_form.addRow(button("Aperçu", self.update_preview, True))
-        output_form.addRow(self.preview)
 
         names = printer_names()
         if settings.printer not in names:
             names.append(settings.printer)
         self.printer = self.combo([(n, n) for n in names], settings.printer)
+        self.printer_profile = self.combo([('Automatique', 'auto'), ('DNP DS620 — 4 × 6', 'dnp_ds620'),
+                                           ('Pilote standard', 'standard')], settings.printer_profile)
         self.copies = self.spin(settings.copies, 1, 5)
         self.auto = QCheckBox("Imprimer automatiquement le résultat final")
         self.auto.setChecked(settings.auto_print)
         output_form.addRow("Imprimante", self.printer)
+        output_form.addRow('Profil imprimante', self.printer_profile)
+        output_form.addRow(button('Actualiser les imprimantes', self.refresh_printers, True))
+        output_form.addRow(button('Pilote DNP DS620 — Windows 11', lambda: self.open_support(DNP_DRIVER_URL), True))
+        self.printer_check_button = button('Vérifier le pilote et le papier', self.check_printer, True)
+        output_form.addRow(self.printer_check_button)
+        self.printer_status = label('', 'muted')
+        output_form.addRow(self.printer_status)
         output_form.addRow("Copies", self.copies)
         output_form.addRow(self.auto)
         self.output = QLineEdit(settings.output_dir)
@@ -110,6 +141,11 @@ class SettingsDialog(QDialog):
         output_form.addRow(self.test_button)
         self.test_status = label("", "muted")
         output_form.addRow(self.test_status)
+        output_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
+        output_form.addRow(label("Facultatif · PNG transparent ajouté après l’IA. Photo entière, sans recadrage.", "muted"))
+        output_form.addRow("Format", self.orientation)
+        output_form.addRow(button("Aperçu", self.update_preview, True))
+        output_form.addRow(self.preview)
         # Onglets fixes en premier, puis un onglet par prompt utilisateur.
         self.tabs.tabBar().moveTab(2, 1)
         for name, prompt in settings.available_styles().items():
@@ -275,6 +311,7 @@ class SettingsDialog(QDialog):
         value = copy.deepcopy(self.value)
         value.camera = self.camera.currentData()
         value.webcam_index = self.webcam.value()
+        value.canon_sdk_dir = self.canon_sdk.text().strip()
         value.simulation_image = self.photo.text().strip()
         value.mode = self.mode.currentData()
         value.countdown = self.countdown.value()
@@ -297,6 +334,7 @@ class SettingsDialog(QDialog):
         value.template = self.template.text().strip()
         value.orientation = self.orientation.currentData()
         value.printer = self.printer.currentData()
+        value.printer_profile = self.printer_profile.currentData()
         value.copies, value.auto_print = self.copies.value(), self.auto.isChecked()
         value.output_dir = self.output.text().strip()
         value.validate()
@@ -363,7 +401,83 @@ class SettingsDialog(QDialog):
     def finish_job(self, job):
         self.jobs.remove(job)
         self.test_button.setEnabled(True)
+        self.canon_test_button.setEnabled(True)
+        self.printer_check_button.setEnabled(True)
         job.deleteLater()
+
+    def open_support(self, url):
+        if not QDesktopServices.openUrl(QUrl(url)):
+            QMessageBox.information(self, 'Page du fabricant', 'Ouvrir cette adresse :\n' + url)
+
+    def refresh_printers(self):
+        current = self.printer.currentData()
+        names = printer_names()
+        if current not in names:
+            names.append(current)
+        self.printer.clear()
+        for name in names:
+            self.printer.addItem(name, name)
+        self.printer.setCurrentIndex(self.printer.findData(current))
+        self.printer_status.clear()
+
+    def update_camera_source(self):
+        source = self.camera.currentData()
+        for control, field_label, wanted in self.camera_fields:
+            control.setVisible(source == wanted)
+            if field_label is not None:
+                field_label.setVisible(source == wanted)
+        self.canon_preview.setVisible(source == 'canon' and not self.canon_preview.image.isNull())
+
+    def check_printer(self):
+        if self.jobs:
+            return
+        value = copy.deepcopy(self.value)
+        value.printer = self.printer.currentData()
+        value.printer_profile = self.printer_profile.currentData()
+        self.printer_check_button.setEnabled(False)
+        self.printer_status.setText('Vérification du pilote…')
+        job = Job(lambda: printer_diagnostic(value), self)
+        self.jobs.append(job)
+        job.succeeded.connect(lambda text: self.printer_status.setText(str(text)))
+        job.failed.connect(lambda text: self.printer_status.setText('Vérification interrompue : ' + text))
+        job.finished.connect(lambda: self.finish_job(job))
+        job.start()
+
+    def test_canon(self):
+        if self.jobs:
+            return
+        value = copy.deepcopy(self.value)
+        value.canon_sdk_dir = self.canon_sdk.text().strip()
+        self.canon_test_button.setEnabled(False)
+        self.canon_status.setText('Connexion au Canon et attente du live view…')
+        self.canon_preview.hide()
+
+        def work():
+            camera = CanonCamera(value)
+            try:
+                # read() borne l'attente de live view à 15 s, sans déclenchement.
+                import time
+                while True:
+                    photo = camera.read()
+                    if photo is not None:
+                        photo.thumbnail((800, 600))
+                        return camera.model_name, pil_qimage(photo)
+                    time.sleep(0.06)
+            finally:
+                camera.close()
+
+        def show(result):
+            name, image = result
+            self.canon_preview.set_image(image)
+            self.canon_preview.setVisible(self.camera.currentData() == 'canon')
+            self.canon_status.setText(name + ' · aperçu reçu. Déclenchement et flash à tester sur la borne.')
+
+        job = Job(work, self)
+        self.jobs.append(job)
+        job.succeeded.connect(show)
+        job.failed.connect(lambda text: self.canon_status.setText('Canon : ' + text))
+        job.finished.connect(lambda: self.finish_job(job))
+        job.start()
 
     def reject(self):
         if not self.jobs:

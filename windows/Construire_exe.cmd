@@ -17,6 +17,10 @@ if not exist "dist\MySelfieAI\windows" mkdir "dist\MySelfieAI\windows"
 if errorlevel 1 goto failed
 copy /Y "windows\Installer_IA_locale.cmd" "dist\MySelfieAI\windows\Installer_IA_locale.cmd" >nul
 if errorlevel 1 goto failed
+copy /Y "windows\Aide_materiel.cmd" "dist\MySelfieAI\windows\Aide_materiel.cmd" >nul
+if errorlevel 1 goto failed
+copy /Y "MATERIEL.md" "dist\MySelfieAI\MATERIEL.md" >nul
+if errorlevel 1 goto failed
 echo.
 echo Application construite : dist\MySelfieAI\MySelfieAI.exe
 echo Conserver tout le dossier dist\MySelfieAI, pas uniquement le fichier exe.

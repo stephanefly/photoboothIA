@@ -15,9 +15,9 @@ def main():
     with ZipFile(target, "w", ZIP_DEFLATED) as archive:
         for path in sorted(root.rglob("*")):
             relative = path.relative_to(root)
-            if not path.is_file() or any(p in {".git", "__pycache__", ".pytest_cache", ".venv", ".venv-local", "modele", "cache_telechargement", "sessions", "dist", "build"} for p in relative.parts):
+            if not path.is_file() or any(p in {".git", "__pycache__", ".pytest_cache", ".venv", ".venv-local", "modele", "cache_telechargement", "sessions", "dist", "build", "canon_sdk", "drivers", "artifacts"} for p in relative.parts):
                 continue
-            if path.name.lower() in {".env", "settings.json", "config.yaml", "config.yml"} or path.name.startswith(".env.") or path.suffix in {".key", ".pyc", ".log"}:
+            if path.name.lower() in {".env", "settings.json", "config.yaml", "config.yml"} or path.name.startswith(".env.") or path.suffix.lower() in {".key", ".pyc", ".log", ".dll", ".msi", ".exe"}:
                 continue
             name = "MySelfieAI/" + relative.as_posix()
             if path.suffix == ".cmd":
@@ -29,7 +29,7 @@ def main():
     with ZipFile(target) as archive:
         if archive.testzip() is not None:
             raise RuntimeError("Archive corrompue.")
-        required = {"MySelfieAI/main.py", "MySelfieAI/README.md", "MySelfieAI/windows/Installer_et_lancer.cmd", "MySelfieAI/windows/Installer_IA_locale.cmd", "MySelfieAI/windows/Preparer_local.cmd", "MySelfieAI/VERIFICATION.md"}
+        required = {"MySelfieAI/main.py", "MySelfieAI/README.md", "MySelfieAI/MATERIEL.md", "MySelfieAI/windows/Aide_materiel.cmd", "MySelfieAI/windows/Installer_et_lancer.cmd", "MySelfieAI/windows/Installer_IA_locale.cmd", "MySelfieAI/windows/Preparer_local.cmd", "MySelfieAI/VERIFICATION.md"}
         if not required.issubset(archive.namelist()):
             raise RuntimeError("Archive incomplète.")
     print(f"Archive validée : {target} ({target.stat().st_size} octets, {count} fichiers)")

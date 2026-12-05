@@ -26,7 +26,7 @@ if /I "%MSB_SOURCE%"=="%MSB_APP_ROOT%\" goto ready
 echo Copie du logiciel sur ce PC :
 echo "%MSB_APP_ROOT%"
 rem Pas de /MIR ni de /PURGE : aucune suppression dans la destination.
-robocopy "%MSB_SOURCE%." "%MSB_APP_ROOT%" main.py requirements*.txt README.md VERIFICATION.md /R:1 /W:1 /COPY:DAT /NP /NFL /NDL /NJH /NJS
+robocopy "%MSB_SOURCE%." "%MSB_APP_ROOT%" main.py requirements*.txt README.md VERIFICATION.md MATERIEL.md /R:1 /W:1 /COPY:DAT /NP /NFL /NDL /NJH /NJS
 if errorlevel 8 goto copy_error
 for %%D in (myselfieai tests tools exemples windows local_manga) do (
     if exist "%MSB_SOURCE%%%D\" (

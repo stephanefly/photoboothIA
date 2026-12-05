@@ -1,4 +1,40 @@
-# Vérification du prototype 0.3.3
+# Vérification du prototype 0.4.0
+
+## Canon EOS 550D et DNP DS620 — 0.4.0
+
+Le connecteur Canon remplace le stub par une liaison ctypes EDSDK : types à
+taille fixe, pointeurs natifs, contrôle d’architecture PE, initialisation COM
+STA et SDK sur le thread caméra, sélection du 550D/T2i/Kiss X4, session unique,
+live view, commande de déclenchement et transfert JPEG par callback. Les erreurs
+du callback sont propagées sans traverser l’ABI C. Le déclencheur est relâché,
+les transferts RAW sont annulés, les propriétés SaveTo/EVF sont restaurées et
+les références libérées. Le test opérateur effectue uniquement un aperçu.
+
+Source de conception : référence Canon EDSDK 13.20.11, sections sessions,
+événements, streams, types et exemples. Aucune DLL Canon n’est présente ici.
+Le fake SDK teste des échanges Python conformes à ces signatures, mais ne valide
+pas le chargement natif Windows, le comportement réel de ses DLL ou le firmware.
+Les listes Canon de contrôle caméra et de RAW sont distinguées dans MATERIEL.md.
+
+Le profil DS620 sélectionne un format 4 × 6 exposé par le pilote, refuse un
+pilote sans papier compatible, vérifie les erreurs connues de la file, demande
+300 dpi et une copie au pilote puis gère les copies dans l’application. Les
+tests simulent le pilote et le peintre ; le PDF utilise Qt réellement. Les
+retours Qt ne prouvent pas la sortie papier, le ruban ou la connexion USB.
+
+Vérifications ajoutées : captures JPEG distinctes du preview, boîtier absent ou
+ambigu, connexion déjà réservée, RAW+JPEG, arrêt avant et pendant capture,
+déconnexion de transfert, attentes bornées, restauration/libération, parcours
+Canon de test jusqu’au PDF, aperçu opérateur sans déclencher, profil DS620,
+formats du pilote, erreur avant envoi, copies, diagnostic et persistance des
+réglages. Archive : SDK/DLL, pilotes/installateurs et artefacts exclus ; guide
+matériel et lanceur d’aide inclus. Les scripts CMD restent vérifiés à la lecture.
+
+Les liens fabricants sont accessibles dans les paramètres. Le SDK Canon et le
+pilote DNP doivent être obtenus et installés sur le PC Windows. L’aide matérielle
+ne les télécharge ni ne les installe automatiquement. Aucun pilote/DLL tiers
+ou secret n’est ajouté au dépôt. Aucune génération IA, impression physique,
+capture 550D ou compilation EXE réelle effectuée ici.
 
 ## Temps de traitement — 0.3.3
 
@@ -292,7 +328,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**152 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**174 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -327,6 +363,8 @@ Le fichier `tests_results.xml` contient le rapport machine.
 | Essai IA opérateur | Choix photo sans appel API, transformation avant/après via réponse HTTP simulée, génération unique, original conservé et aucune impression automatique |
 | Mise à jour Git | Fast-forward réel entre dépôts temporaires, blocage sur modifications locales/divergence/mauvaise branche/mauvais dépôt, verrou partagé avec l’application |
 | Canon absent | Erreur explicite et retour à l’accueil vérifiés ; pas de fausse capture |
+| Canon EDSDK | SDK de test, JPEG complet distinct du live view, erreurs/annulation/nettoyage, aperçu opérateur et parcours jusqu’au PDF ; aucun boîtier réel |
+| DNP DS620 | Pilote de test : format 4 × 6, copies sans multiplication, diagnostic et erreur avant envoi ; aucun papier réel |
 | Syntaxe Python | Compilation `compileall` réussie |
 
 Versions utilisées : PySide6 6.12.1, Pillow 13.0.0, OpenCV headless 4.14.0.94,
@@ -339,7 +377,7 @@ keyring 25.7.0, pytest 9.2.0. Les fourchettes de versions sont dans les fichiers
 | Installation Windows | Exécuter `windows/Installer_et_lancer.cmd`, vérifier les dépendances et les raccourcis bureau, dont la migration de l’ancienne cible |
 | Exécutable Windows | Lancer `windows/Construire_exe.cmd`, puis tester le dossier distribué sur une machine sans Python ; aucun .exe Windows n’est livré ici |
 | Webcam réelle | Vérifier autorisations, index, résolution, qualité et vitesse de capture |
-| Canon EDSDK | **Non implémenté** ; nécessite le SDK officiel, le modèle exact et des essais matériels |
+| Canon EDSDK | Connecteur implémenté ; charger les DLL x64 officielles sur Windows 11 puis vérifier le 550D, autofocus, flash, firmware, USB, veille et reconnexions |
 | IA manga réelle | Connecteur fourni, mais aucun appel réel effectué ; vérifier clé, facturation, modèle, ressemblance, temps et qualité |
 | Coffre Windows | Vérifier l’enregistrement et la relecture via le Gestionnaire d’identifiants ; aucun secret n’a été enregistré pendant les tests |
 | Moteur RX 580 | Installation DirectML, téléchargement des poids, inférence hors ligne, qualité, ressemblance, mémoire et débit à vérifier sur la borne ; aucun poids ni environnement Python embarqué dans les sources |
