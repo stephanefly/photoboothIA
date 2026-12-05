@@ -3,12 +3,13 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
-## Un seul prompt Miyazaki — version 0.2.4
+## Un seul prompt — animation japonaise et aquarelle douce
 
 **Manga / IA → Prompt IA** contient un seul texte modifiable, commun au parcours
-invité et au test opérateur. Par défaut : animation dessinée à la main inspirée de
-Hayao Miyazaki, décors aquarellés, couleurs douces et lumière chaleureuse, avec des
-consignes pour conserver la ressemblance de chaque personne. Le texte de ce champ
+invité et au test opérateur. Par défaut : illustration d’animation japonaise des
+années 1990, aquarelle douce, couleurs pastel, traits dessinés à la main, lumière
+naturelle chaleureuse et atmosphère onirique. Le prompt demande de garder la
+composition et les poses d’origine. Le texte de ce champ
 est transmis tel quel au fournisseur, sans ajouter un deuxième prompt caché.
 Les anciens presets sont remplacés par ce défaut au chargement ; les modifications
 du nouveau champ restent enregistrées entre deux lancements.
@@ -180,7 +181,7 @@ le Bureau Windows puis de lancer `Installer_et_lancer.cmd` depuis cette copie lo
 | Manga / IA | Modèle | gpt-image-2.6-sunburst |
 | Manga / IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
 | Manga / IA | Qualité | Standard |
-| Manga / IA | Prompt IA | Rendu Miyazaki prérempli et modifiable |
+| Manga / IA | Prompt IA | Animation japonaise des années 1990, prompt prérempli et modifiable |
 | Impression / fichiers | Cadre PNG | Laisser vide pour le premier essai |
 | Impression / fichiers | Imprimante | PDF (test) |
 | Impression / fichiers | Impression automatique | Désactivée pour le premier essai |
@@ -367,3 +368,17 @@ Voir **VERIFICATION.md** pour les résultats réellement obtenus et les limites 
 
 Ce logiciel reste un prototype : valider ton matériel, la génération réelle et les
 impressions avant de l’utiliser pendant une prestation client.
+
+
+## Transformation locale Radeon RX 580
+
+Lancer **Installer_IA_locale.cmd**, puis choisir **Paramètres → Manga / IA → Fournisseur → Local — Radeon RX 580**.
+Python 3.10 64 bits avec le lanceur `py` est requis en plus du Python du logiciel.
+Le modèle est téléchargé une seule fois ; les portraits sont ensuite traités sur le PC, sans clé API.
+Le même moteur est utilisé par le test sur photo, le mode manga de la borne et l'impression.
+Le prompt unique reprend le texte fourni (animation japonaise des années 1990).
+Le résultat manga conserve les dimensions du portrait ; le calcul est fait à 512 px puis agrandi.
+Voir [installation et limites du moteur local](local_manga/README.md).
+
+Validation : raccordement et contrats couverts par des tests avec moteur simulé ;
+inférence réelle Windows/RX580 à vérifier sur la borne avant une prestation.

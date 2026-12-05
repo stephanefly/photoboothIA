@@ -100,13 +100,13 @@ def test_gemini_request_and_response_contract():
     assert result.size == (24, 36)
 
 
-def test_old_style_presets_become_one_miyazaki_prompt(tmp_path):
+def test_old_style_presets_become_one_animation_prompt(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text(json.dumps({"styles": {"Manga couleur": "old", "Anime doux": "other"},
                                 "countdown": 6, "orientation": "portrait", "crop_x": 35}), encoding="utf-8")
     value = Settings.load(tmp_path)
     assert value.prompt == DEFAULT_PROMPT
-    assert "Miyazaki" in value.prompt and "identity" in value.prompt
+    assert "années 1990" in value.prompt and "poses d'origine" in value.prompt
     assert value.countdown == 6 and value.orientation == "portrait" and value.crop_x == 35
     value.prompt = "My single modified prompt"
     value.save(tmp_path)
@@ -133,3 +133,4 @@ def test_gemini_text_response_is_not_fake_success():
         return BytesIO(b'{"candidates":[{"content":{"parts":[{"text":"No image"}]}}]}')
     with pytest.raises(RuntimeError, match="Aucune image"):
         GeminiProvider("test", "gemini-2.5-flash-image", opener).transform(demo_photo(), "Manga")
+

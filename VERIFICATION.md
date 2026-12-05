@@ -219,3 +219,15 @@ keyring 25.7.0, pytest 9.2.0. Les fourchettes de versions sont dans les fichiers
 Le prototype permet de tester immédiatement le parcours **sans matériel et sans API**.
 Les tests PDF n’attestent pas d’une sortie papier et les tests HTTP simulés
 n’attestent pas d’une génération manga réelle.
+
+## Raccordement IA locale AMD — 5 décembre 2026
+
+108 tests réussis, dont contrats du sous-processus local, prompt et dimensions
+transmis sans clé API, parcours tactile local jusqu'au PDF, erreurs et délais,
+nettoyage temporaire et original conservé. Le moteur de test ne génère pas d'IA.
+Les dépendances DirectML sont isolées dans Python 3.10, sans modifier les
+dépendances de l'application principale. Les versions torch et torchvision
+correspondent aux métadonnées de la roue torch-directml Windows choisie.
+
+Non vérifiés ici : exécution des scripts CMD sous Windows, téléchargement complet
+des poids, inférence réelle sur RX 580, ressemblance et débit en prestation.

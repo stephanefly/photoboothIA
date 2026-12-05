@@ -17,7 +17,7 @@ def current_openai_model(model):
     return model
 
 
-DEFAULT_PROMPT = (
+LEGACY_PROMPT = (
     "Transform this photo into a hand-drawn animated film still inspired by Hayao Miyazaki, "
     "with expressive clean linework, soft watercolor backgrounds, natural pastel colors, "
     "warm gentle light and a whimsical cinematic atmosphere. "
@@ -25,6 +25,14 @@ DEFAULT_PROMPT = (
     "clothing, pose and gestures of EVERY person. Keep the exact number of people and "
     "the original framing. Keep hands anatomically coherent. Avoid caricature or exaggerated "
     "facial changes. No text, captions, logos, borders or additional people."
+)
+
+
+DEFAULT_PROMPT = (
+    "Transforme cette photo en une illustration d'animation japonaise des années 1990, "
+    "style aquarelle douce, couleurs pastel, traits dessinés à la main, "
+    "lumière naturelle chaleureuse et atmosphère onirique. "
+    "Garde la composition et les poses d'origine."
 )
 
 
@@ -52,7 +60,7 @@ def ensure_yaml_config():
 
 
 def read_yaml_api_key(provider):
-    if provider == "simulation":
+    if provider in {"simulation", "local"}:
         return ""
     try:
         with config_yaml_path().open("r", encoding="utf-8-sig") as file:
@@ -116,7 +124,7 @@ class Settings:
     def validate(self):
         if self.camera not in {"simulation", "webcam", "canon"}:
             raise ValueError("Source caméra inconnue.")
-        if self.ai_provider not in {"simulation", "gemini", "openai"}:
+        if self.ai_provider not in {"simulation", "gemini", "openai", "local"}:
             raise ValueError("Fournisseur IA inconnu.")
         if self.openai_quality not in {"low", "medium", "high"}:
             raise ValueError("Qualité OpenAI incorrecte.")
@@ -160,6 +168,8 @@ class Settings:
         known = {f.name for f in fields(cls)}
         value = cls(**{k: v for k, v in raw.items() if k in known})
         value.openai_model = current_openai_model(value.openai_model)
+        if value.prompt == LEGACY_PROMPT:
+            value.prompt = DEFAULT_PROMPT
         value.validate()
         return value
 
@@ -169,7 +179,7 @@ class Settings:
 
 def get_api_key(provider="openai"):
     """Priorité : YAML local, environnement, puis coffre Windows."""
-    if provider == "simulation":
+    if provider in {"simulation", "local"}:
         return ""
     if provider not in {"openai", "gemini"}:
         raise ValueError("Fournisseur de clé inconnu.")
@@ -200,3 +210,4 @@ def save_api_key(value, provider="openai"):
     # Aucun repli vers un fichier en clair si le coffre système est indisponible.
     if value.strip():
         keyring.set_password("MySelfieAI", provider, value.strip())
+

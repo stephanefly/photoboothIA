@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QApplication, QHBoxLayout, QMainWindow,
 
 from .camera import CameraThread
 from .config import Settings, data_dir, get_api_key, ensure_yaml_config
+from .local_ai import local_ready
 from .instance import acquire_app_lock
 from .printing import PDF_PRINTER, print_image
 from .settings_ui import SettingsDialog
@@ -199,11 +200,13 @@ class BoothWindow(QMainWindow):
         self.home_button.setEnabled(not self.busy)
 
     def refresh_settings(self):
-        key_available = self.settings.ai_provider == "simulation" or bool(get_api_key(self.settings.ai_provider))
+        key_available = (local_ready() if self.settings.ai_provider == "local" else
+                         self.settings.ai_provider == "simulation" or bool(get_api_key(self.settings.ai_provider)))
         self.manga_button.setEnabled(key_available)
         self.choice_note.setText(
             "Démo · sans IA"
             if self.settings.ai_provider == "simulation" else
+            "Transformation sur ce PC" if self.settings.ai_provider == "local" and key_available else
             "Photo envoyée à l’IA" if key_available else
             "Manga indisponible · voir les paramètres"
         )
@@ -227,7 +230,10 @@ class BoothWindow(QMainWindow):
     def start_camera(self, manga):
         if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
             return
-        if manga and self.settings.ai_provider != "simulation" and not get_api_key(self.settings.ai_provider):
+        if manga and self.settings.ai_provider == "local" and not local_ready():
+            QMessageBox.warning(self, "Moteur local absent", "Lancer Installer_IA_locale.cmd avant de choisir le mode manga.")
+            return
+        if manga and self.settings.ai_provider in {"openai", "gemini"} and not get_api_key(self.settings.ai_provider):
             QMessageBox.warning(self, "Manga indisponible", "Ajouter une clé API dans les paramètres. Le mode classique reste disponible.")
             return
         self.manga = manga
@@ -301,7 +307,7 @@ class BoothWindow(QMainWindow):
             return
         self.start_processing()
         settings = copy.deepcopy(self.settings)
-        key = get_api_key(settings.ai_provider) if self.manga and settings.ai_provider != "simulation" else ""
+        key = get_api_key(settings.ai_provider) if self.manga and settings.ai_provider in {"openai", "gemini"} else ""
 
         def work():
             session = create_session(photo_bytes, settings)
@@ -314,8 +320,9 @@ class BoothWindow(QMainWindow):
         self.busy = True
         self.processing_title.setText("Transformation…" if self.manga else "Préparation…")
         simulated = self.manga and self.settings.ai_provider == "simulation"
-        self.processing_note.setText("Démo · sans IA" if simulated else "")
-        self.processing_note.setVisible(simulated)
+        local = self.manga and self.settings.ai_provider == "local"
+        self.processing_note.setText("Calcul local sur ce PC…" if local else "Démo · sans IA" if simulated else "")
+        self.processing_note.setVisible(simulated or local)
         self.show_page("processing")
 
     def process_existing(self, keep_original):
@@ -323,7 +330,7 @@ class BoothWindow(QMainWindow):
             return
         self.start_processing()
         settings = copy.deepcopy(self.settings)
-        key = get_api_key(settings.ai_provider) if settings.ai_provider != "simulation" else ""
+        key = get_api_key(settings.ai_provider) if settings.ai_provider in {"openai", "gemini"} else ""
         session = self.session
         self.run_job(lambda: finish_session(session, settings, manga=self.manga, key=key, keep_original=keep_original),
                      self.on_processed, self.processing_failed)
@@ -548,3 +555,4 @@ def main():
     result = app.exec()
     app_lock.unlock()
     sys.exit(result)
+

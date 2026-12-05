@@ -138,6 +138,9 @@ class GeminiProvider:
 
 
 def make_provider(settings, key=""):
+    if settings.ai_provider == "local":
+        from .local_ai import LocalMangaProvider
+        return LocalMangaProvider()
     if settings.ai_provider == "simulation":
         return SimulationProvider()
     if settings.ai_provider == "gemini":
@@ -145,3 +148,4 @@ def make_provider(settings, key=""):
     if settings.ai_provider == "openai":
         return OpenAIProvider(key, settings.openai_model, settings.openai_quality)
     raise ValueError("Connecteur IA inconnu.")
+

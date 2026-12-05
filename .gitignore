@@ -20,3 +20,9 @@ assets/
 exemples/sessions/
 tests_results.xml
 artifacts/
+
+
+# IA locale : environnements, poids et cache restent sur le PC
+.venv-local/
+local_manga/modele/
+local_manga/cache_telechargement/

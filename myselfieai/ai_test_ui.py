@@ -30,8 +30,10 @@ class AITestDialog(QDialog):
         layout.setSpacing(14)
         layout.addWidget(label("ATELIER DE TRANSFORMATION", "eyebrow"))
         layout.addWidget(label("Du portrait à votre univers manga", "title"))
-        provider = {"openai": "OpenAI", "gemini": "Gemini", "simulation": "Simulation"}[settings.ai_provider]
-        layout.addWidget(label(provider + " • Choisissez une photo, puis lancez une génération. L’import seul n’envoie rien au service IA.", "muted"))
+        provider = {"openai": "OpenAI", "gemini": "Gemini", "simulation": "Simulation", "local": "Local — Radeon RX 580"}[settings.ai_provider]
+        note = (" • La photo est traitée sur ce PC, sans envoi à un service IA." if settings.ai_provider == "local" else
+                " • Choisissez une photo, puis lancez une génération. L’import seul n’envoie rien au service IA.")
+        layout.addWidget(label(provider + note, "muted"))
         controls = QHBoxLayout()
         self.choose_button = button("Choisir une photo", self.choose_photo, True)
         controls.addWidget(self.choose_button, 1)
@@ -91,7 +93,7 @@ class AITestDialog(QDialog):
             restyle(self.status, "tone", "normal")
             self.generate_button.setEnabled(True)
             self.files_button.setEnabled(False)
-            self.status.setText("Photo prête. Cliquez sur Transformer en manga pour lancer l’API.")
+            self.status.setText("Photo prête. Cliquez sur Transformer en manga pour lancer la transformation.")
         except Exception:
             QMessageBox.warning(self, "Photo illisible", "Impossible d’ouvrir cette image. Choisir un JPG ou PNG valide.")
 
@@ -159,3 +161,4 @@ class AITestDialog(QDialog):
             event.ignore()
         else:
             super().closeEvent(event)
+

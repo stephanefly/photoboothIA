@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFil
 
 from .config import data_dir, get_api_key, save_api_key, config_yaml_path, ensure_yaml_config, read_yaml_api_key
 from .images import compose, demo_photo, open_photo
+from .local_ai import local_ready
 from .ai_test_ui import AITestDialog
 from .printing import print_image, printer_names
 from .widgets import ImageView, Job, button, label, pil_qimage
@@ -49,7 +50,7 @@ class SettingsDialog(QDialog):
         camera_form.addRow("Retour à l’accueil (s)", self.return_seconds)
 
         ai_form = self.tab("Manga / IA")
-        self.provider = self.combo([("Simulation — filtre local, sans IA", "simulation"), ("OpenAI — transformation de la photo en ligne", "openai"), ("Gemini — vraie génération en ligne", "gemini")], settings.ai_provider)
+        self.provider = self.combo([("Simulation — filtre local, sans IA", "simulation"), ("Local — Radeon RX 580, sans Internet", "local"), ("OpenAI — transformation de la photo en ligne", "openai"), ("Gemini — vraie génération en ligne", "gemini")], settings.ai_provider)
         ai_form.addRow("Fournisseur", self.provider)
         self.model = QLineEdit(settings.ai_model)
         ai_form.addRow("Modèle Gemini", self.model)
@@ -74,21 +75,35 @@ class SettingsDialog(QDialog):
         ai_form.addRow("Clé API (coffre Windows)", key_row)
         self.yaml_status = label("", "muted")
         ai_form.addRow(self.yaml_status)
-        ai_form.addRow(button("Ouvrir config.yaml", self.open_yaml, True))
-        ai_form.addRow(label("Une clé renseignée dans config.yaml est prioritaire sur le champ ci-dessus. Ce fichier local est ignoré par Git. Les générations utilisent Internet et la facturation API du fournisseur, distincte de l’abonnement ChatGPT.", "muted"))
+        self.yaml_button = button("Ouvrir config.yaml", self.open_yaml, True)
+        ai_form.addRow(self.yaml_button)
+        cloud_note = "Une clé renseignée dans config.yaml est prioritaire sur le champ ci-dessus. Ce fichier local est ignoré par Git. Les générations utilisent Internet et la facturation API du fournisseur, distincte de l’abonnement ChatGPT."
+        self.provider_note = label(cloud_note, "muted")
+        ai_form.addRow(self.provider_note)
         def update_provider():
             provider = self.provider.currentData()
             self.key.clear()
-            self.key.setEnabled(provider != "simulation")
-            self.key_paste.setEnabled(provider != "simulation")
-            self.key_reveal.setEnabled(provider != "simulation")
+            cloud = provider in {"openai", "gemini"}
+            key_row.setVisible(cloud)
+            ai_form.labelForField(key_row).setVisible(cloud)
+            self.yaml_button.setVisible(cloud)
+            self.provider_note.setText(
+                "Après installation, traitement sur ce PC sans clé API. Calcul à 512 px puis retour aux dimensions originales. Vitesse et ressemblance à tester sur la RX 580."
+                if provider == "local" else cloud_note if cloud else "Simulation locale : filtre de démonstration sans génération IA.")
+            self.key.setEnabled(provider in {"openai", "gemini"})
+            self.key_paste.setEnabled(provider in {"openai", "gemini"})
+            self.key_reveal.setEnabled(provider in {"openai", "gemini"})
             self.key.setEchoMode(QLineEdit.EchoMode.Password)
             self.key_reveal.setText("Afficher")
             available = bool(get_api_key(provider))
             self.key.setPlaceholderText("Clé déjà disponible — laisser vide pour la conserver" if available else "Saisir la clé API du fournisseur choisi")
+            if provider == "local":
+                self.yaml_status.setText("Moteur local installé — aucune clé API." if local_ready() else
+                                        "Lancer Installer_IA_locale.cmd avant le premier essai. Aucune clé API.")
             try:
                 loaded = bool(read_yaml_api_key(provider))
-                self.yaml_status.setText(("Clé YAML chargée. Modifier le fichier pour la changer.\n" if loaded else "Fichier YAML local :\n") + str(config_yaml_path()))
+                if provider != "local":
+                    self.yaml_status.setText(("Clé YAML chargée. Modifier le fichier pour la changer.\n" if loaded else "Fichier YAML local :\n") + str(config_yaml_path()))
             except ValueError as exc:
                 self.yaml_status.setText(str(exc))
             for control, visible in [(self.model, provider == "gemini"), (self.openai_model, provider == "openai"), (self.openai_quality, provider == "openai")]:
@@ -148,7 +163,7 @@ class SettingsDialog(QDialog):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         headings = {
             "Caméra": ("Caméra et déclenchement", "Choisissez une source, puis ajustez le rythme de la prise de vue."),
-            "Manga / IA": ("Transformation du portrait", "Un seul prompt · rendu inspiré de Miyazaki par défaut."),
+            "Manga / IA": ("Transformation du portrait", "Un seul prompt · animation japonaise et aquarelle douce."),
             "Impression / fichiers": ("Impression et sauvegarde", "Réglez la sortie et conservez les originaux ainsi que les résultats."),
         }
         heading, description = headings.get(title, (title, ""))
@@ -179,10 +194,16 @@ class SettingsDialog(QDialog):
         try:
             settings = self.collect()
             if settings.ai_provider == "simulation":
-                QMessageBox.information(self, "Choisir le fournisseur", "Sélectionner OpenAI dans Fournisseur pour tester une vraie transformation manga.")
+                QMessageBox.information(self, "Choisir le fournisseur", "Sélectionner Local, OpenAI ou Gemini dans Fournisseur pour tester une vraie transformation manga.")
                 return
-            key = read_yaml_api_key(settings.ai_provider) or self.key.text().strip() or get_api_key(settings.ai_provider)
-            if not key:
+            if settings.ai_provider == "local":
+                if not local_ready():
+                    QMessageBox.information(self, "Installer le moteur local", "Fermer le logiciel et lancer Installer_IA_locale.cmd dans son dossier.")
+                    return
+                key = ""
+            else:
+                key = read_yaml_api_key(settings.ai_provider) or self.key.text().strip() or get_api_key(settings.ai_provider)
+            if settings.ai_provider != "local" and not key:
                 QMessageBox.information(self, "Clé API nécessaire", "Renseigner la clé dans config.yaml ou dans le champ Clé API avant de lancer le test.")
                 return
             AITestDialog(settings, key, self).exec()
@@ -270,7 +291,7 @@ class SettingsDialog(QDialog):
                     target = folder / (uuid4().hex + Path(path).suffix.lower())
                     shutil.copy2(path, target)
                     setattr(value, name, str(target))
-            if self.key.text().strip():
+            if value.ai_provider in {"openai", "gemini"} and self.key.text().strip():
                 save_api_key(self.key.text(), value.ai_provider)
             value.save()
             self.value = value
@@ -317,3 +338,4 @@ class SettingsDialog(QDialog):
             event.ignore()
         else:
             super().closeEvent(event)
+

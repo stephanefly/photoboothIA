@@ -1,0 +1,3 @@
+\modele\
+\cache_telechargement\
+\__pycache__\

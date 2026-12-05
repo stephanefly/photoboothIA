@@ -27,9 +27,9 @@ echo "%MSB_APP_ROOT%"
 rem Pas de /MIR ni de /PURGE : aucune suppression dans la destination.
 robocopy "%MSB_SOURCE%." "%MSB_APP_ROOT%" main.py *.cmd requirements*.txt README.md VERIFICATION.md /R:1 /W:1 /COPY:DAT /NP /NFL /NDL /NJH /NJS
 if errorlevel 8 goto copy_error
-for %%D in (myselfieai tests tools exemples) do (
+for %%D in (myselfieai tests tools exemples local_manga) do (
     if exist "%MSB_SOURCE%%%D\" (
-        robocopy "%MSB_SOURCE%%%D" "%MSB_APP_ROOT%\%%D" /E /R:1 /W:1 /COPY:DAT /XJ /XD __pycache__ .pytest_cache .venv sessions photos /NP /NFL /NDL /NJH /NJS
+        robocopy "%MSB_SOURCE%%%D" "%MSB_APP_ROOT%\%%D" /E /R:1 /W:1 /COPY:DAT /XJ /XD __pycache__ .pytest_cache .venv .venv-local modele cache_telechargement sessions photos /NP /NFL /NDL /NJH /NJS
         if errorlevel 8 goto copy_error
     )
 )
@@ -59,3 +59,4 @@ exit /b 1
 :directory_error
 echo ERREUR : impossible d'ouvrir le dossier local. Installation arretee.
 exit /b 1
+
