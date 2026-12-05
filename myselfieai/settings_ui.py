@@ -5,9 +5,9 @@ from uuid import uuid4
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                               QHBoxLayout, QLabel, QLineEdit, QMessageBox, QScrollArea,
-                              QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
+                              QPushButton, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from .config import data_dir, get_api_key, save_api_key, config_yaml_path, ensure_yaml_config, read_yaml_api_key
 from .images import compose, demo_photo, open_photo
@@ -19,11 +19,18 @@ from .widgets import ImageView, Job, button, label, pil_qimage
 class SettingsDialog(QDialog):
     def __init__(self, settings, parent=None):
         super().__init__(parent)
+        self.setObjectName("operatorDialog")
         self.setWindowTitle("MySelfieAI — Paramètres opérateur")
+        self.setMinimumSize(820, 620)
         self.resize(1000, 770)
         self.value = copy.deepcopy(settings)
         self.jobs = []
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(16)
+        layout.addWidget(label("ESPACE OPÉRATEUR", "eyebrow"))
+        layout.addWidget(label("Configurez votre studio", "title"))
+        layout.addWidget(label("La prise de vue, les styles et l’impression, au même endroit.", "muted"))
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs)
         self.camera = self.combo([("Simulation", "simulation"), ("Webcam USB", "webcam"), ("Canon — non intégré", "canon")], settings.camera)
@@ -52,7 +59,19 @@ class SettingsDialog(QDialog):
         ai_form.addRow("Qualité OpenAI", self.openai_quality)
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.EchoMode.Password)
-        ai_form.addRow("Clé API (coffre Windows)", self.key)
+        self.key.setMinimumHeight(42)
+        key_row = QWidget()
+        key_layout = QHBoxLayout(key_row)
+        key_layout.setContentsMargins(0, 0, 0, 0)
+        key_layout.setSpacing(8)
+        key_layout.addWidget(self.key, 1)
+        self.key_paste = button("Coller", lambda: self.key.setText(QApplication.clipboard().text().strip()), True)
+        self.key_reveal = button("Afficher", self.toggle_key_visibility, True)
+        self.key_paste.setMaximumWidth(95)
+        self.key_reveal.setMaximumWidth(105)
+        key_layout.addWidget(self.key_paste)
+        key_layout.addWidget(self.key_reveal)
+        ai_form.addRow("Clé API (coffre Windows)", key_row)
         self.yaml_status = label("", "muted")
         ai_form.addRow(self.yaml_status)
         ai_form.addRow(button("Ouvrir config.yaml", self.open_yaml, True))
@@ -61,6 +80,10 @@ class SettingsDialog(QDialog):
             provider = self.provider.currentData()
             self.key.clear()
             self.key.setEnabled(provider != "simulation")
+            self.key_paste.setEnabled(provider != "simulation")
+            self.key_reveal.setEnabled(provider != "simulation")
+            self.key.setEchoMode(QLineEdit.EchoMode.Password)
+            self.key_reveal.setText("Afficher")
             available = bool(get_api_key(provider))
             self.key.setPlaceholderText("Clé déjà disponible — laisser vide pour la conserver" if available else "Saisir la clé API du fournisseur choisi")
             try:
@@ -79,7 +102,7 @@ class SettingsDialog(QDialog):
             editor.setFixedHeight(85)
             self.prompts[name] = editor
             ai_form.addRow(name, editor)
-        ai_form.addRow(button("Tester la transformation IA sur une photo", self.open_ai_test, True))
+        ai_form.addRow(button("Tester la transformation IA sur une photo", self.open_ai_test))
 
         frame_form = self.tab("Cadre / recadrage")
         self.template = QLineEdit(settings.template)
@@ -126,17 +149,36 @@ class SettingsDialog(QDialog):
         actions.addWidget(button("Annuler", self.reject, True))
         actions.addWidget(button("Enregistrer", self.save))
         layout.addLayout(actions)
+        for control in self.findChildren(QPushButton):
+            control.setMinimumHeight(44)
 
     def tab(self, title):
         content = QWidget()
         form = QFormLayout(content)
-        form.setSpacing(14)
+        form.setContentsMargins(22, 24, 22, 22)
+        form.setSpacing(16)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        headings = {
+            "Caméra": ("Caméra et déclenchement", "Choisissez une source, puis ajustez le rythme de la prise de vue."),
+            "Manga / IA": ("Transformation du portrait", "Configurez votre fournisseur et personnalisez les styles proposés aux invités."),
+            "Cadre / recadrage": ("Cadre et composition", "Importez votre création et vérifiez le rendu avant l’impression."),
+            "Impression / fichiers": ("Impression et sauvegarde", "Réglez la sortie et conservez les originaux ainsi que les résultats."),
+        }
+        heading, description = headings.get(title, (title, ""))
+        form.addRow(label(heading, "tileValue"))
+        form.addRow(label(description, "muted"))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(content)
         self.tabs.addTab(scroll, title)
         return form
+
+    def toggle_key_visibility(self):
+        visible = self.key.echoMode() == QLineEdit.EchoMode.Password
+        self.key.setEchoMode(QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password)
+        self.key_reveal.setText("Masquer" if visible else "Afficher")
 
     def open_yaml(self):
         try:
@@ -191,9 +233,9 @@ class SettingsDialog(QDialog):
             if path:
                 edit.setText(path)
 
-        pick = button("…", choose, True)
+        pick = button("Parcourir", choose, True)
         pick.setMinimumHeight(40)
-        pick.setMaximumWidth(70)
+        pick.setMaximumWidth(120)
         row.addWidget(pick)
         return container
 

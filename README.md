@@ -3,10 +3,26 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
+## Interface studio — version 0.2.0
+
+Interface native sombre, accents turquoise, grandes cartes Classique / Manga IA,
+étapes visibles et aperçu photo agrandi avec les actions d’impression à côté.
+L’accueil indique la source photo, le fournisseur IA et la sortie sélectionnés.
+Les indications de configuration ne remplacent pas un test de connexion matériel/API.
+Les paramètres sont répartis en quatre onglets ; le champ clé comporte les boutons
+**Coller** et **Afficher / Masquer**. Une clé YAML reste prioritaire sur ce champ.
+
+![Accueil de l’application Qt](exemples/apercu_accueil.png)
+
+Les aperçus du [choix du portrait](exemples/apercu_choix.png), du
+[résultat de simulation](exemples/apercu_resultat.png), des
+[paramètres](exemples/apercu_parametres.png) et de
+[l’essai IA](exemples/apercu_test_ia.png) proviennent des vraies fenêtres Qt.
+
 ## Mises à jour sans recompilation
 
-La version 0.1.4 prépare un fonctionnement depuis un dépôt GitHub privé.
-Une fois le dépôt créé et le code publié, utiliser **Installer_depuis_GitHub.cmd**
+Le code est disponible sur https://github.com/stephanefly/photoboothIA.
+Utiliser **Installer_depuis_GitHub.cmd**
 une seule fois, puis le raccourci **Mettre a jour MySelfieAI** pour chaque évolution.
 Le dépôt se trouve dans `%USERPROFILE%\PycharmProjects\photoboothIA`, avec son
 environnement `.venv` local. Dans PyCharm, ouvrir ce dossier et choisir l’interpréteur
@@ -18,7 +34,7 @@ Voir **GITHUB.md** pour l’installation, la connexion au dépôt privé et la c
 
 Après la mise à jour, un fichier **config.yaml** vide est créé au lancement à côté
 de `main.py` (ou à côté du `.exe` pour une application empaquetée).
-Le remplir localement dans PyCharm ou via **⚙ → Manga / IA → Ouvrir config.yaml** :
+Le remplir localement dans PyCharm ou via **Paramètres → Manga / IA → Ouvrir config.yaml** :
 
 ```yaml
 openai:
@@ -39,7 +55,7 @@ L’application ne remplace jamais un fichier `config.yaml` déjà présent.
 
 ## Tester directement la transformation IA — version 0.1.7
 
-1. Mettre à jour le logiciel, puis ouvrir **⚙ → Manga / IA**.
+1. Mettre à jour le logiciel, puis ouvrir **Paramètres → Manga / IA**.
 2. Choisir **OpenAI** et renseigner la clé API dans `config.yaml` (ou dans le champ).
 3. Cliquer sur **Tester la transformation IA sur une photo**.
 4. Choisir une photo JPG/PNG, sélectionner le style puis cliquer sur **Transformer en manga**.

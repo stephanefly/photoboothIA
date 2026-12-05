@@ -11,9 +11,11 @@ from PIL import Image, ImageDraw, ImageFont
 from PySide6.QtWidgets import QApplication
 
 from myselfieai.app import BoothWindow
+from myselfieai.ai_test_ui import AITestDialog
 from myselfieai.config import Settings
 from myselfieai.images import demo_photo, jpeg_bytes
 from myselfieai.printing import print_image
+from myselfieai.settings_ui import SettingsDialog
 from myselfieai.widgets import STYLESHEET
 from myselfieai.workflow import create_session, finish_session
 
@@ -51,8 +53,21 @@ def main():
     window.on_processed(session)
     app.processEvents()
     window.grab().save(str(examples / "apercu_resultat.png"))
-    print_image(session.final, settings, examples / "impression_test.pdf")
+    if not (examples / "impression_test.pdf").exists():
+        print_image(session.final, settings, examples / "impression_test.pdf")
     window.close()
+    operator = SettingsDialog(settings)
+    operator.show()
+    operator.tabs.setCurrentIndex(1)
+    app.processEvents()
+    operator.grab().save(str(examples / "apercu_parametres.png"))
+    operator.close()
+    ai_settings = Settings(ai_provider="openai")
+    ai_dialog = AITestDialog(ai_settings, "")
+    ai_dialog.show()
+    app.processEvents()
+    ai_dialog.grab().save(str(examples / "apercu_test_ia.png"))
+    ai_dialog.close()
     print("Aperçus Qt et PDF générés dans", examples)
 
 

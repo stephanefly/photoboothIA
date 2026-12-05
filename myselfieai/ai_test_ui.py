@@ -6,17 +6,19 @@ from PySide6.QtGui import QDesktopServices, QImage
 from PySide6.QtWidgets import QComboBox, QDialog, QFileDialog, QHBoxLayout, QMessageBox, QProgressBar, QVBoxLayout
 
 from .images import jpeg_bytes, open_photo
-from .widgets import ImageView, Job, button, label, pil_qimage
+from .widgets import ImageView, Job, button, label, pil_qimage, restyle
 from .workflow import create_session, finish_session
 
 
 class AITestDialog(QDialog):
     def __init__(self, settings, key, parent=None):
         super().__init__(parent)
+        self.setObjectName("aiTestDialog")
         self.setWindowTitle("MySelfieAI — Essai de transformation IA")
         self.setWindowFlag(Qt.WindowType.WindowMinimizeButtonHint, True)
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         self.resize(1100, 800)
+        self.setMinimumSize(900, 650)
         self.settings = copy.deepcopy(settings)
         self.settings.auto_print = False
         self.key = key
@@ -24,9 +26,12 @@ class AITestDialog(QDialog):
         self.session = None
         self.job = None
         layout = QVBoxLayout(self)
-        layout.addWidget(label("Votre photo, en version manga", "title", True))
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(14)
+        layout.addWidget(label("ATELIER DE TRANSFORMATION", "eyebrow"))
+        layout.addWidget(label("Du portrait à votre univers manga", "title"))
         provider = {"openai": "OpenAI", "gemini": "Gemini", "simulation": "Simulation"}[settings.ai_provider]
-        layout.addWidget(label(provider + " • Un clic sur Transformer lance une génération API. Aucun envoi ni aucune impression à l’import de la photo.", "muted", True))
+        layout.addWidget(label(provider + " • Choisissez une photo, puis lancez une génération. L’import seul n’envoie rien au service IA.", "muted"))
         controls = QHBoxLayout()
         self.choose_button = button("Choisir une photo", self.choose_photo, True)
         controls.addWidget(self.choose_button)
@@ -41,9 +46,10 @@ class AITestDialog(QDialog):
         previews = QHBoxLayout()
         self.before = ImageView("Choisissez une photo")
         self.after = ImageView("Le résultat apparaîtra ici")
-        for title, view in [("AVANT — photo originale", self.before), ("APRÈS — transformation et cadre", self.after)]:
+        for title, view in [("01  /  PHOTO ORIGINALE", self.before), ("02  /  PORTRAIT TRANSFORMÉ", self.after)]:
             column = QVBoxLayout()
-            column.addWidget(label(title, "muted", True))
+            column.setSpacing(10)
+            column.addWidget(label(title, "eyebrow"))
             column.addWidget(view, 1)
             previews.addLayout(column, 1)
         layout.addLayout(previews, 1)
@@ -62,6 +68,8 @@ class AITestDialog(QDialog):
         actions.addWidget(self.files_button)
         actions.addWidget(self.close_button)
         layout.addLayout(actions)
+        for control in (self.choose_button, self.generate_button, self.files_button, self.close_button):
+            control.setMinimumHeight(48)
 
     def choose_photo(self):
         if self.job:
@@ -94,6 +102,7 @@ class AITestDialog(QDialog):
         self.after.set_image(QImage())
         self.files_button.setEnabled(False)
         self.status.setText("Transformation en cours… La photo originale sera conservée.")
+        restyle(self.status, "tone", "normal")
         self.progress.show()
         for control in (self.choose_button, self.style, self.generate_button, self.close_button):
             control.setEnabled(False)
@@ -112,12 +121,14 @@ class AITestDialog(QDialog):
         self.session = session
         self.files_button.setEnabled(True)
         if session.ai_error:
+            restyle(self.status, "tone", "error")
             self.status.setText("Échec IA — original conservé. " + session.ai_error)
             return
         self.after.set_image(session.final)
         self.status.setText("Transformation enregistrée. Aucune impression lancée.\n" + str(session.directory))
 
     def on_failure(self, message):
+        restyle(self.status, "tone", "error")
         self.status.setText("Test interrompu : " + message)
 
     def finished_job(self):

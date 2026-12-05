@@ -1,4 +1,17 @@
-# Vérification du prototype 0.1.7
+# Vérification du prototype 0.2.0
+
+## Interface studio — 0.2.0
+
+Nouvelle présentation Qt : accueil, cartes de sélection, étapes du parcours,
+aperçus agrandis, panneau d’actions du résultat, paramètres et essai IA avant/après.
+Captures produites depuis les widgets réels et contrôlées visuellement ; commandes
+principales vérifiées à 900 × 650. L’accueil montre uniquement la configuration
+et une éventuelle photo de test importée, sans ouvrir de caméra ni appeler l’API.
+Les boutons Coller / Afficher utilisent une fausse clé et un faux presse-papiers
+dans les tests ; aucune clé n’est enregistrée lors de cette vérification.
+Le parcours classique et manga simulé avec impression PDF reste testé en entier.
+Le rendu tactile, la mise à l’échelle DPI et les polices Windows restent à confirmer
+sur le PC utilisateur. Le code se lance toujours en Python, sans compilation.
 
 ## Essai direct de transformation IA — 0.1.7
 
@@ -91,13 +104,14 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**76 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**79 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
 | Vérification | Résultat et portée |
 | --- | --- |
 | Application Qt réelle | Fenêtres créées et actions déclenchées dans les tests ; captures PNG produites depuis les widgets réels |
+| Présentation studio | Actions accessibles à 900 × 650, progression actualisée, import d’aperçu sans capture/API, collage et affichage de clé sans sauvegarde implicite |
 | Classique complet | Accueil → choix → aperçu simulé → compte à rebours → capture → composition → PDF |
 | Manga simulation complet | Même parcours avec filtre local, clairement étiqueté sans IA |
 | Cadres | Transparence, superposition au-dessus de la photo, rejet des PNG opaques ou du mauvais ratio |
