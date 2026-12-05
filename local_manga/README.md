@@ -1,11 +1,12 @@
 # Moteur local AMD pour MySelfieAI
 
 Dans le dossier du logiciel, `windows/Installer_IA_locale.cmd` installe le moteur.
-Les anciens profils avec `ai_provider="local"` continuent de fonctionner sans clé.
-Depuis la version 0.3.0, l’interface Paramètres IA configure uniquement OpenAI :
-le sélecteur Local a été retiré à la demande de l’opérateur. Enregistrer dans ce
-panneau passe à OpenAI ; Annuler conserve le profil local. Le connecteur local
-et l’essai sur photo restent disponibles dans le code et couverts par les tests.
+Choisir ensuite **Paramètres IA → Moteur → Local — sur ce PC**, puis Enregistrer.
+Ce sélecteur propose seulement OpenAI et Local. Le choix reste enregistré entre
+les lancements ; Annuler abandonne le changement. En Local, aucun champ de clé
+API ni de modèle OpenAI n’est affiché. Dans l’onglet Manga ou un autre style,
+**Tester ce style sur une photo** utilise le moteur actuellement choisi, même
+avant Enregistrer. Si le moteur manque, une indication invite à l’installer.
 La capture photobooth, la conservation de l’original et l’impression suivent
 le parcours habituel.
 

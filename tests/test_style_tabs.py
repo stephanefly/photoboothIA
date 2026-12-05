@@ -183,3 +183,36 @@ def test_explicit_saved_styles_are_authoritative(tmp_path):
     assert loaded.available_styles() == styles
     assert loaded.prompt == "Ancien champ compatible" and loaded.ai_provider == "local"
     assert loaded.webcam_index == 2 and loaded.copies == 4 and loaded.openai_quality == "high"
+
+
+def test_switching_engines_saves_selection_and_preserves_openai_fields(qt_app, tmp_path, monkeypatch):
+    stored = []
+    monkeypatch.setattr("myselfieai.config.data_dir", lambda: tmp_path)
+    monkeypatch.setattr("myselfieai.settings_ui.data_dir", lambda: tmp_path)
+    monkeypatch.setattr("myselfieai.settings_ui.get_api_key", lambda provider: "")
+    monkeypatch.setattr("myselfieai.settings_ui.save_api_key", lambda key, provider: stored.append((key, provider)))
+    monkeypatch.setattr("myselfieai.settings_ui.local_ready", lambda: False)
+    settings = Settings(ai_provider="openai")
+    dialog = SettingsDialog(settings)
+    dialog.openai_model.setText("modele-personnalise")
+    dialog.openai_quality.setCurrentIndex(dialog.openai_quality.findData("high"))
+    dialog.key.setText("fake-openai-key")
+    dialog.provider.setCurrentIndex(dialog.provider.findData("local"))
+    dialog.provider.setCurrentIndex(dialog.provider.findData("openai"))
+    assert dialog.key.text() == "fake-openai-key" and dialog.key.isEnabled()
+    dialog.provider.setCurrentIndex(dialog.provider.findData("local"))
+    dialog.save()
+    assert dialog.result() == dialog.DialogCode.Accepted
+    assert stored == [("fake-openai-key", "openai")]
+    loaded = Settings.load(tmp_path)
+    assert loaded.ai_provider == "local" and settings.ai_provider == "openai"
+    assert loaded.openai_model == "modele-personnalise" and loaded.openai_quality == "high"
+    reopened = SettingsDialog(loaded)
+    try:
+        assert reopened.provider.currentData() == "local"
+        before = (tmp_path / "settings.json").read_bytes()
+        reopened.provider.setCurrentIndex(reopened.provider.findData("openai"))
+        reopened.reject()
+        assert loaded.ai_provider == "local" and (tmp_path / "settings.json").read_bytes() == before
+    finally:
+        reopened.close()

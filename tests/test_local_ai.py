@@ -7,6 +7,7 @@ import time
 
 from PIL import Image
 import pytest
+from PySide6.QtWidgets import QMessageBox
 
 from myselfieai.ai import make_provider
 from myselfieai.ai_test_ui import AITestDialog
@@ -14,6 +15,7 @@ from myselfieai.app import BoothWindow
 from myselfieai.config import DEFAULT_PROMPT, LEGACY_PROMPT, Settings, get_api_key, read_yaml_api_key
 from myselfieai.images import demo_photo, jpeg_bytes
 from myselfieai.local_ai import LocalMangaProvider
+from myselfieai.settings_ui import SettingsDialog
 from myselfieai.workflow import create_session, finish_session
 
 
@@ -118,8 +120,10 @@ def test_local_operator_backend_works_without_key(qt_app, fake_worker, tmp_path)
     # Le panneau courant est réservé à OpenAI ; le moteur local reste compatible.
     photo = tmp_path / 'portrait.jpg'
     demo_photo().save(photo)
-    dialog = AITestDialog(Settings(ai_provider='local', output_dir=str(tmp_path / 'output'),
-                                  prompt='Portrait aquarelle, même pose.'), '')
+    operator = SettingsDialog(Settings(ai_provider='openai', output_dir=str(tmp_path / 'output')))
+    operator.provider.setCurrentIndex(operator.provider.findData('local'))
+    operator.prompt.setPlainText('Portrait aquarelle, même pose.')
+    dialog = AITestDialog(operator.collect(test_prompt=operator.prompt.toPlainText()), '')
     try:
         dialog.set_photo(photo)
         dialog.generate_button.click()
@@ -130,6 +134,46 @@ def test_local_operator_backend_works_without_key(qt_app, fake_worker, tmp_path)
         assert not dialog.session.final.with_suffix('.pdf').exists()
     finally:
         dialog.close()
+        operator.close()
+
+
+@pytest.mark.parametrize('installed', [False, True])
+def test_local_style_test_checks_installation_without_reading_any_key(qt_app, monkeypatch, installed):
+    opened, messages = [], []
+
+    class FakeTest:
+        def __init__(self, settings, key, parent):
+            opened.append((settings, key))
+
+        def exec(self):
+            pass
+
+    def forbidden(*args):
+        raise AssertionError('Le mode local ne doit pas lire de clé API')
+
+    monkeypatch.setattr('myselfieai.settings_ui.get_api_key', forbidden)
+    monkeypatch.setattr('myselfieai.settings_ui.local_ready', lambda: installed)
+    monkeypatch.setattr('myselfieai.settings_ui.AITestDialog', FakeTest)
+    monkeypatch.setattr(QMessageBox, 'information', lambda *args: messages.append(args[2]))
+    operator = SettingsDialog(Settings(ai_provider='local'))
+    try:
+        operator.show()
+        operator.tabs.setCurrentIndex(2)
+        qt_app.processEvents()
+        assert operator.provider.currentData() == 'local'
+        assert not operator.key.isVisible() and not operator.key.isEnabled()
+        assert not operator.openai_model.isVisible() and not operator.openai_quality.isVisible()
+        assert operator.local_status.isVisible()
+        operator.prompt.setPlainText('Mon prompt local non enregistré')
+        operator.open_ai_test()
+        if installed:
+            tested, key = opened[0]
+            assert tested.ai_provider == 'local' and key == ''
+            assert tested.prompt == 'Mon prompt local non enregistré' and not messages
+        else:
+            assert not opened and 'Installer_IA_locale.cmd' in messages[0]
+    finally:
+        operator.close()
 
 
 def test_local_touch_flow_and_pdf_without_api_key(qt_app, fake_worker, tmp_path, monkeypatch):

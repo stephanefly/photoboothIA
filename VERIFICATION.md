@@ -1,4 +1,19 @@
-# Vérification du prototype 0.3.0
+# Vérification du prototype 0.3.1
+
+## Choix OpenAI ou Local — 0.3.1
+
+Paramètres IA propose exactement OpenAI et Local. Les champs OpenAI sont masqués
+en Local et leurs valeurs sont conservées lors des bascules. La clé reste dans
+le coffre, sans YAML à renseigner. Un brouillon de clé explicitement saisi est
+enregistré sous OpenAI, même si Local est sélectionné à la fin ; un profil local
+sans clé ne consulte pas le coffre et ne demande aucune clé.
+
+Les tests vérifient le choix enregistré au redémarrage, l’annulation sans modifier
+le profil, la conservation modèle/qualité/clé et les deux états du moteur local.
+Le test de style local utilise les paramètres en cours, refuse un moteur absent
+et ne lit aucune clé API. La transformation depuis le choix Local de l’opérateur
+est exécutée par un sous-processus de test. L’inférence GPU réelle et les scripts
+Windows restent à vérifier sur la borne ; aucun nouvel appel API réel effectué.
 
 ## Assemblage de la PR #1 et simplification OpenAI
 
@@ -8,11 +23,12 @@ Windows). Les conflits de README et de version ont été combinés ; version 0.3
 conservée. Aucun module moteur local ni correctif de composition remplacé par
 une ancienne version.
 
-Selon la dernière demande opérateur, les onglets fixes sont **Caméra**,
+Lors de l’assemblage initial 0.3.0, les onglets fixes étaient **Caméra**,
 **Impression**, **Paramètres IA** (OpenAI uniquement), suivis des styles dont
 **Manga**. Aucun sélecteur Gemini/Local/Simulation ni bloc YAML dans le panneau.
 Les connecteurs et profils historiques restent compatibles dans le moteur ;
-Annuler conserve le profil, Enregistrer configure OpenAI.
+Annuler conservait le profil, Enregistrer configurait OpenAI. La version 0.3.1
+rétablit le choix Local selon la précision de l’opérateur, décrite ci-dessus.
 
 Les tests vérifient ajout, renommage, suppression, refus du dernier style,
 validation des noms/prompts, persistance et annulation. Le prompt personnalisé
@@ -233,7 +249,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**138 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**141 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -252,7 +268,7 @@ Le fichier `tests_results.xml` contient le rapport machine.
 | OpenAI | Multipart photo + prompt vérifié, réponse base64 décodée, erreurs 400/401/403/404/429/503 gérées sans fuite de clé ; aucun nouvel appel automatique après timeout |
 | Diagnostic OpenAI | Causes courantes reconnues, métadonnées filtrées, message brut exclu, fichier de diagnostic et accès Détails testés sans appel supplémentaire |
 | Migration du modèle | Ancien modèle remplacé dans la requête et les réglages chargés, modèle personnalisé et autres préférences conservés, input_fidelity absent |
-| Paramètres IA | Modèle, qualité et clé OpenAI uniquement ; champs non enregistrés utilisés par le test du style ; anciens connecteurs conservés |
+| Paramètres IA | Deux moteurs seulement : OpenAI et Local ; champs adaptés, sélection persistée et annulation ; test du style avec moteur et réglages non enregistrés |
 | Clé API | Champ prioritaire, coffre simulé et clé conservée au redémarrage, secret absent du JSON ; YAML historique en dernier recours, exclu de Git/ZIP, aucun bloc YAML dans l’interface |
 | Moteur local | Sous-processus de test hors ligne, style sélectionné jusqu’au PDF, dimensions préservées, erreurs/délais et nettoyage ; aucune clé ni API de repli |
 | Échec IA | Original conservé ; nouvelle tentative et recours à l’original testés dans l’interface |

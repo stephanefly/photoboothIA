@@ -3,15 +3,21 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
-## Onglets et styles personnalisés — version 0.3.0
+## Onglets et styles personnalisés — version 0.3.1
 
 Les paramètres séparent **Caméra**, **Impression** (imprimante, copies,
-format, cadre et dossier de sauvegarde) et **Paramètres IA** (modèle OpenAI,
-qualité, clé API). L’interface de configuration utilise uniquement **OpenAI**,
-sans choix de fournisseur. Ces réglages sont communs à tous les styles.
-Les moteurs Local, Gemini et Simulation sont conservés pour les anciens profils
-et les tests ; ils ne sont plus proposés dans ce panneau. Enregistrer les
-paramètres sélectionne OpenAI ; Annuler conserve le profil existant.
+format, cadre et dossier de sauvegarde) et **Paramètres IA**. Ce dernier propose
+exactement deux moteurs, communs à tous les styles :
+
+| Moteur | Paramètres et fonctionnement |
+| --- | --- |
+| **OpenAI — API** | Modèle, qualité et clé dans le coffre Windows ; Internet et facturation API |
+| **Local — sur ce PC** | État du moteur RX580 et indication d’installation ; sans clé API, hors ligne après installation |
+
+Les champs OpenAI sont masqués en Local. Changer de moteur conserve les réglages
+OpenAI et le prompt Manga. **Enregistrer** conserve le moteur choisi ; **Annuler**
+abandonne le changement. Gemini et Simulation restent compatibles dans les anciens
+profils et les tests, sans apparaître dans ce sélecteur.
 
 Chaque style a son propre onglet avec un nom, un prompt et un bouton de test.
 **+ Ajouter un style** permet de créer par exemple « Années 80 ». Le nom est
@@ -119,6 +125,7 @@ comporte **Coller** et **Afficher / Masquer**. La clé saisie ici est prioritair
 Les aperçus du [choix du portrait](exemples/apercu_choix.png), du
 [résultat de simulation](exemples/apercu_resultat.png), des
 [paramètres IA](exemples/apercu_parametres.png), du
+[mode local](exemples/apercu_ia_locale.png), du
 [prompt Manga](exemples/apercu_style_manga.png) et de
 [l’essai IA](exemples/apercu_test_ia.png) proviennent des vraies fenêtres Qt.
 
@@ -222,6 +229,7 @@ le Bureau Windows puis de lancer `windows/Installer_et_lancer.cmd` depuis cette 
 | Caméra | Source | Simulation, puis importer une vraie photo JPG/PNG ; ou Webcam USB, index 0 |
 | Caméra | Mode | L’invité choisit |
 | Caméra | Compte à rebours | 3 secondes |
+| Paramètres IA | Moteur | OpenAI — API |
 | Paramètres IA | Modèle OpenAI | gpt-image-2.6-sunburst |
 | Paramètres IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
 | Paramètres IA | Qualité | Standard |
@@ -305,10 +313,10 @@ https://developers.openai.com/api/reference/resources/images/methods/edit
 
 ### Compatibilité des anciens profils
 
-Les connecteurs Gemini, Simulation et Local restent présents, avec leurs réglages
+Les connecteurs Gemini et Simulation restent présents, avec leurs réglages
 et leurs tests. Les clés des fournisseurs restent isolées ; le mode classique
-fonctionne sans clé. Le panneau **Paramètres IA** configure désormais uniquement
-OpenAI. Enregistrer choisit OpenAI ; Annuler conserve le profil chargé.
+fonctionne sans clé. Le panneau **Paramètres IA** propose OpenAI et Local.
+Enregistrer conserve le moteur sélectionné ; Annuler conserve le profil chargé.
 Si le coffre Windows échoue, l’application signale l’erreur sans écrire la clé
 dans un fichier en clair.
 
@@ -395,10 +403,11 @@ impressions avant de l’utiliser pendant une prestation client.
 
 ## Transformation locale Radeon RX 580
 
-Le moteur et **windows/Installer_IA_locale.cmd** sont conservés pour les profils
-existants avec `ai_provider="local"`. Le panneau courant configure seulement
-OpenAI ; il ne propose plus de sélecteur Local. Les tests utilisent directement
-le même connecteur local pour l’essai sur photo et le parcours invité.
+Lancer **windows/Installer_IA_locale.cmd**, puis choisir **Paramètres IA →
+Moteur → Local — sur ce PC** et **Enregistrer**. Le profil utilise
+`ai_provider="local"`. Aucun contrôle de clé API en Local. Le test d’un style
+utilise le moteur choisi, même avant enregistrement ; une installation absente
+est signalée sans appel API ni téléchargement implicite.
 L’installateur réutilise en priorité le Python compatible de `.venv`, sinon
 détecte Python 3.12, 3.11 ou 3.10 en 64 bits via `py`.
 Le modèle est téléchargé une seule fois ; les portraits sont ensuite traités sur le PC, sans clé API.

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFil
 from .config import data_dir, get_api_key, save_api_key
 from .images import compose, demo_photo, open_photo
 from .ai_test_ui import AITestDialog
+from .local_ai import local_ready
 from .printing import print_image, printer_names
 from .widgets import ImageView, Job, button, label, pil_qimage
 
@@ -50,6 +51,8 @@ class SettingsDialog(QDialog):
         camera_form.addRow("Retour à l’accueil (s)", self.return_seconds)
 
         ai_form = self.tab("Paramètres IA")
+        self.provider = self.combo([("OpenAI — API", "openai"), ("Local — sur ce PC", "local")], settings.ai_provider)
+        ai_form.addRow("Moteur", self.provider)
         self.openai_model = QLineEdit(settings.openai_model)
         ai_form.addRow("Modèle OpenAI", self.openai_model)
         self.openai_quality = self.combo([("Basse qualité", "low"), ("Standard", "medium"), ("Haute qualité", "high")], settings.openai_quality)
@@ -69,11 +72,16 @@ class SettingsDialog(QDialog):
         key_layout.addWidget(self.key_paste)
         key_layout.addWidget(self.key_reveal)
         ai_form.addRow("Clé API (coffre Windows)", key_row)
-        available = bool(get_api_key("openai"))
-        self.key.setPlaceholderText("Clé déjà disponible — laisser vide pour la conserver" if available else "Coller la clé API OpenAI")
-        self.key_status = label("Clé disponible" if available else "Aucune clé enregistrée", "muted")
+        self.key_status = label("", "muted")
         ai_form.addRow(self.key_status)
-        ai_form.addRow(label("Clé conservée dans le coffre Windows. Appels OpenAI facturés séparément de ChatGPT.", "muted"))
+        self.openai_note = label("Clé conservée dans le coffre Windows. Appels OpenAI facturés séparément de ChatGPT.", "muted")
+        ai_form.addRow(self.openai_note)
+        self.openai_fields = [(control, ai_form.labelForField(control)) for control in
+                              (self.openai_model, self.openai_quality, key_row, self.key_status, self.openai_note)]
+        self.local_status = label("", "muted")
+        ai_form.addRow(self.local_status)
+        self.provider.currentIndexChanged.connect(self.update_ai_provider)
+        self.update_ai_provider()
         output_form = self.tab("Impression")
         self.template = QLineEdit(settings.template)
         output_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
@@ -125,7 +133,7 @@ class SettingsDialog(QDialog):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         headings = {
             "Caméra": ("Caméra et déclenchement", "Choisissez une source, puis ajustez le rythme de la prise de vue."),
-            "Paramètres IA": ("OpenAI", "Modèle, qualité et clé API communs à tous les styles."),
+            "Paramètres IA": ("Moteur IA", "OpenAI ou Local · commun à tous les styles."),
             "Impression": ("Impression et sauvegarde", "Réglez la sortie et conservez les originaux ainsi que les résultats."),
         }
         heading, description = headings.get(title, (title, ""))
@@ -188,16 +196,42 @@ class SettingsDialog(QDialog):
         self.key.setEchoMode(QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password)
         self.key_reveal.setText("Masquer" if visible else "Afficher")
 
+    def update_ai_provider(self):
+        online = self.provider.currentData() == "openai"
+        for control, field_label in self.openai_fields:
+            control.setVisible(online)
+            control.setEnabled(online)
+            if field_label is not None:
+                field_label.setVisible(online)
+        self.key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.key_reveal.setText("Afficher")
+        self.local_status.setVisible(not online)
+        if online:
+            available = bool(get_api_key("openai"))
+            self.key.setPlaceholderText("Clé déjà disponible — laisser vide pour la conserver" if available else "Coller la clé API OpenAI")
+            self.key_status.setText("Clé disponible" if available else "Aucune clé enregistrée")
+        else:
+            installed = local_ready()
+            self.local_status.setText(
+                ("Moteur local installé." if installed else "À installer : windows/Installer_IA_locale.cmd")
+                + "\nTraitement sur ce PC, sans clé API. Qualité et vitesse à tester sur la RX580.")
+
     def open_ai_test(self, prompt_edit=None):
         if self.jobs:
             return
         try:
             editor = prompt_edit if prompt_edit is not None else self.prompt
             settings = self.collect(test_prompt=editor.toPlainText().strip())
-            key = self.key.text().strip() or get_api_key("openai")
-            if not key:
-                QMessageBox.information(self, "Clé API nécessaire", "Coller la clé OpenAI dans Paramètres IA avant de lancer le test.")
-                return
+            key = ""
+            if settings.ai_provider == "local":
+                if not local_ready():
+                    QMessageBox.information(self, "Moteur local absent", "Lancer windows/Installer_IA_locale.cmd avant de tester ce style.")
+                    return
+            else:
+                key = self.key.text().strip() or get_api_key("openai")
+                if not key:
+                    QMessageBox.information(self, "Clé API nécessaire", "Coller la clé OpenAI dans Paramètres IA avant de lancer le test.")
+                    return
             AITestDialog(settings, key, self).exec()
         except ValueError as exc:
             QMessageBox.warning(self, "Test IA", str(exc))
@@ -245,7 +279,7 @@ class SettingsDialog(QDialog):
         value.mode = self.mode.currentData()
         value.countdown = self.countdown.value()
         value.return_seconds = self.return_seconds.value()
-        value.ai_provider = "openai"
+        value.ai_provider = self.provider.currentData()
         value.openai_model = self.openai_model.text().strip()
         value.openai_quality = self.openai_quality.currentData()
         value.style_prompts = {}
@@ -293,8 +327,8 @@ class SettingsDialog(QDialog):
                     target = folder / (uuid4().hex + Path(path).suffix.lower())
                     shutil.copy2(path, target)
                     setattr(value, name, str(target))
-            if value.ai_provider in {"openai", "gemini"} and self.key.text().strip():
-                save_api_key(self.key.text(), value.ai_provider)
+            if self.key.text().strip():
+                save_api_key(self.key.text(), "openai")
             value.save()
             self.value = value
             self.accept()
