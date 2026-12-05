@@ -10,6 +10,10 @@ if not exist ".venv\Scripts\python.exe" (
 if errorlevel 1 goto failed
 ".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed --onedir --name MySelfieAI --collect-submodules keyring.backends --hidden-import keyring.backends.Windows main.py
 if errorlevel 1 goto failed
+xcopy /E /I /Y "local_manga" "dist\MySelfieAI\local_manga" /EXCLUDE:local_manga\build_exclude.txt >nul
+if errorlevel 1 goto failed
+copy /Y "Installer_IA_locale.cmd" "dist\MySelfieAI\Installer_IA_locale.cmd" >nul
+if errorlevel 1 goto failed
 echo.
 echo Application construite : dist\MySelfieAI\MySelfieAI.exe
 echo Conserver tout le dossier dist\MySelfieAI, pas uniquement le fichier exe.
@@ -22,3 +26,4 @@ exit /b 0
 echo Construction interrompue. Consulter l'erreur ci-dessus.
 pause
 exit /b 1
+

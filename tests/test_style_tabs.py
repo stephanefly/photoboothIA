@@ -6,7 +6,6 @@ from PySide6.QtWidgets import QInputDialog, QMessageBox, QPushButton
 
 from myselfieai.app import BoothWindow
 from myselfieai.config import Settings
-from myselfieai.images import demo_photo, jpeg_bytes
 from myselfieai.settings_ui import SettingsDialog
 from test_app import wait_until
 

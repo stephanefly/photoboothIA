@@ -99,7 +99,7 @@ def test_settings_blocks_simulation_and_missing_key(qt_app, monkeypatch):
     monkeypatch.setattr("myselfieai.settings_ui.read_yaml_api_key", lambda provider: "")
     dialog = SettingsDialog(Settings())
     dialog.open_ai_test()
-    assert "Sélectionner OpenAI" in messages[-1]
+    assert "Sélectionner Local" in messages[-1]
     dialog.provider.setCurrentIndex(dialog.provider.findData("openai"))
     dialog.open_ai_test()
     assert "Renseigner la clé" in messages[-1]
@@ -124,3 +124,4 @@ def test_settings_test_uses_yaml_key_and_current_prompt(qt_app, monkeypatch):
     assert opened[0][1] == "yaml-example"
     assert opened[0][0].prompt == "My custom manga style"
     dialog.close()
+

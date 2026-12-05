@@ -7,8 +7,8 @@ classique ou manga, cadre PNG importé et impression. Pas de gestion d’événe
 
 Les paramètres séparent **Caméra**, **Impression** (imprimante, copies,
 format, cadre et dossier de sauvegarde) et **OpenAI** (modèle, qualité, clé API).
-Ces réglages IA sont communs à tous les styles ; le fournisseur Gemini ou la
-simulation restent également disponibles dans l’onglet OpenAI.
+Ces réglages IA sont communs à tous les styles ; le moteur local RX 580, Gemini
+et la simulation restent également disponibles dans l’onglet OpenAI.
 
 Chaque style a son propre onglet avec un nom, un prompt et un bouton de test.
 **+ Ajouter un style** permet de créer par exemple « Années 80 ». Le nom est
@@ -185,7 +185,7 @@ le Bureau Windows puis de lancer `Installer_et_lancer.cmd` depuis cette copie lo
 | Manga / IA | Modèle | gpt-image-2.6-sunburst |
 | Manga / IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
 | Manga / IA | Qualité | Standard |
-| Manga / IA | Prompt IA | Rendu Miyazaki prérempli et modifiable |
+| Manga / IA | Prompt IA | Animation japonaise des années 1990, prompt prérempli et modifiable |
 | Impression / fichiers | Cadre PNG | Laisser vide pour le premier essai |
 | Impression / fichiers | Imprimante | PDF (test) |
 | Impression / fichiers | Impression automatique | Désactivée pour le premier essai |
@@ -372,3 +372,18 @@ Voir **VERIFICATION.md** pour les résultats réellement obtenus et les limites 
 
 Ce logiciel reste un prototype : valider ton matériel, la génération réelle et les
 impressions avant de l’utiliser pendant une prestation client.
+
+
+## Transformation locale Radeon RX 580
+
+Lancer **Installer_IA_locale.cmd**, puis choisir **Paramètres → OpenAI → Fournisseur → Local — Radeon RX 580**.
+Python 3.10 64 bits avec le lanceur `py` est requis en plus du Python du logiciel.
+Le modèle est téléchargé une seule fois ; les portraits sont ensuite traités sur le PC, sans clé API.
+Le même moteur est utilisé par le test sur photo, le mode manga de la borne et l'impression.
+Le prompt Manga initial reprend le texte fourni (animation japonaise des années 1990).
+Chaque onglet de style transmet son propre prompt au moteur local.
+Le résultat manga conserve les dimensions du portrait ; le calcul est fait à 512 px puis agrandi.
+Voir [installation et limites du moteur local](local_manga/README.md).
+
+Validation : raccordement et contrats couverts par des tests avec moteur simulé ;
+inférence réelle Windows/RX580 à vérifier sur la borne avant une prestation.
