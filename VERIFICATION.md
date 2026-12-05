@@ -1,4 +1,14 @@
-# Vérification du prototype 0.1.4
+# Vérification du prototype 0.1.5
+
+## Clé API YAML — 0.1.5
+
+Lecture de `config.yaml` à côté du programme avec `yaml.safe_load`, clés séparées
+par fournisseur, création d’un modèle vide sans écrasement, priorité sur les autres
+sources de clé, et mise à jour de la disponibilité du mode manga après une édition
+externe. Les erreurs ne montrent ni n’enregistrent d’extrait du fichier secret.
+Le fichier réel est ignoré par Git et par le générateur d’archive ; seul le modèle
+`config.yaml.example` sans clé est publié. Les tests emploient des clés fictives.
+L’ouverture dans l’éditeur Windows associé reste à vérifier sur le poste utilisateur.
 
 ## Préparation GitHub — 0.1.4
 
@@ -61,7 +71,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**56 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**70 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -77,6 +87,7 @@ Le fichier `tests_results.xml` contient le rapport machine.
 | Gemini | Requête REST et réponse image testées avec réponses HTTP simulées ; 400/403/404/429/503 et absence d’image gérées |
 | OpenAI | Multipart photo + prompt vérifié, réponse base64 décodée, erreurs 400/401/403/404/429/503 gérées sans fuite de clé ; aucun nouvel appel automatique après timeout |
 | Sélection du fournisseur | Clé et modèle du bon fournisseur, pas de réutilisation d’une clé Gemini pour OpenAI ; anciens réglages compatibles |
+| Clé YAML | Création sans écrasement, UTF-8 avec BOM Windows, priorité et séparation des clés, erreurs sans fuite, relecture après édition, exclusion Git/ZIP et conservation pendant une mise à jour Git |
 | Échec IA | Original conservé ; nouvelle tentative et recours à l’original testés dans l’interface |
 | Impression | PDF produit réellement, deux pages/copies et format portrait 100 × 150 mm vérifiés avec QtPdf |
 | Doubles appuis | Un seul travail par session, bouton bloqué après envoi |

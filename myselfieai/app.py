@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QMainWindow
                               QMessageBox, QProgressBar, QStackedWidget, QVBoxLayout, QWidget)
 
 from .camera import CameraThread
-from .config import Settings, data_dir, get_api_key
+from .config import Settings, data_dir, get_api_key, ensure_yaml_config
 from .images import demo_photo
 from .instance import acquire_app_lock
 from .printing import PDF_PRINTER, print_image
@@ -76,7 +76,7 @@ class BoothWindow(QMainWindow):
         self.mode_label.setWordWrap(False)
         footer.addWidget(self.mode_label)
         footer.addStretch()
-        version = label("MySelfieAI  /  Prototype 0.1.4", "muted")
+        version = label("MySelfieAI  /  Prototype 0.1.5", "muted")
         version.setWordWrap(False)
         footer.addWidget(version)
         layout.addLayout(footer)
@@ -195,6 +195,7 @@ class BoothWindow(QMainWindow):
     def begin(self):
         if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
             return
+        self.refresh_settings()  # Relire aussi une clé modifiée dans le YAML externe.
         self.session = None
         self.print_state = "idle"
         if self.settings.mode == "classique":
@@ -407,9 +408,11 @@ class BoothWindow(QMainWindow):
             return
         self.return_timer.stop()
         dialog = SettingsDialog(self.settings, self)
-        if dialog.exec():
+        accepted = dialog.exec()
+        if accepted:
             self.settings = dialog.value
-            self.refresh_settings()
+        self.refresh_settings()
+        if accepted:
             self.go_home()
         elif self.page_name == "result" and self.print_state != "failed":
             self.arm_return()
@@ -486,6 +489,10 @@ def main():
     data_dir().mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(data_dir() / "myselfieai.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, handlers=[handler], format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        ensure_yaml_config()
+    except ValueError as exc:
+        logging.warning("%s", exc)
     try:
         settings = Settings.load()
     except Exception:

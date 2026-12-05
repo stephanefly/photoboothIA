@@ -40,7 +40,9 @@ automatique et aucune suppression forcée des changements locaux.
 
 Les réglages, cadres importés, photos et journaux restent dans les données locales
 `%LOCALAPPDATA%\MySelfieAI` ou le dossier photos choisi. Les clés API restent dans
-le coffre Windows. Ces données ne sont pas envoyées sur GitHub.
+le coffre Windows ou le fichier local `config.yaml`, ignoré par Git.
+Ces données ne sont pas envoyées sur GitHub. Seul `config.yaml.example`, sans clé,
+est versionné. `config.yaml` ne bloque pas la mise à jour et n’est pas écrasé par elle.
 L’ancienne copie ZIP dans `application` reste en place ; le raccourci pointe désormais
 vers le projet `PycharmProjects\photoboothIA`. Ne pas recopier une ancienne archive sur le clone Git.
 

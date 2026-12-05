@@ -14,6 +14,29 @@ environnement `.venv` local. Dans PyCharm, ouvrir ce dossier et choisir l’inte
 Le raccourci MySelfieAI lance directement le code Python ; aucun `.exe` à reconstruire.
 Voir **GITHUB.md** pour l’installation, la connexion au dépôt privé et la conservation des données.
 
+## Clé API dans un fichier YAML — version 0.1.5
+
+Après la mise à jour, un fichier **config.yaml** vide est créé au lancement à côté
+de `main.py` (ou à côté du `.exe` pour une application empaquetée).
+Le remplir localement dans PyCharm ou via **⚙ → Manga / IA → Ouvrir config.yaml** :
+
+```yaml
+openai:
+  api_key: "TA_CLE_API_OPENAI"
+```
+
+Le chemin du clone Windows est `%USERPROFILE%\PycharmProjects\photoboothIA\config.yaml`.
+Le fichier `config.yaml.example` fournit un modèle public sans secret. La vraie clé
+reste uniquement dans `config.yaml`, ignoré par Git et exclu des archives produites
+par `tools/package.py`. Ce fichier est en clair sur ton PC ; ne pas le partager.
+
+Sélectionner **OpenAI** comme fournisseur dans l’application. La clé est relue au
+début d’une session et à la fermeture des paramètres, sans recopier la clé dans
+`settings.json`. Priorité : **YAML → variables d’environnement → coffre Windows**.
+Une section vide conserve les autres méthodes. Un YAML invalide désactive la clé
+et affiche une indication dans les paramètres ; aucun extrait du secret n’est journalisé.
+L’application ne remplace jamais un fichier `config.yaml` déjà présent.
+
 ## Tester sur ton PC Windows
 
 1. Installer **Python 3.12 64 bits** depuis https://www.python.org/downloads/windows/
@@ -139,9 +162,10 @@ des traits ; la ressemblance doit néanmoins être évaluée sur tes photos.
 L’original est enregistré avant l’appel et le cadre est ajouté après la génération.
 Il n’y a aucun nouvel appel automatique après une erreur ou un délai dépassé.
 
-La clé est conservée dans le coffre Windows sous le fournisseur `openai`, séparément
+La clé saisie dans l’interface est conservée dans le coffre Windows sous le fournisseur `openai`, séparément
 de la clé Gemini. Pour le développement, `MYSELFIEAI_OPENAI_KEY`, puis `OPENAI_API_KEY`
-sont lus en priorité sur le coffre. Aucune clé n’est incluse dans l’archive.
+sont lus en priorité sur le coffre, mais après une clé renseignée dans `config.yaml`.
+Aucune clé réelle n’est incluse dans le dépôt ou l’archive.
 
 Documentation de l’API vérifiée :
 https://developers.openai.com/api/reference/resources/images/methods/edit

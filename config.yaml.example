@@ -1,0 +1,6 @@
+# Copier ce fichier en config.yaml et renseigner la cle sur le PC uniquement.
+# config.yaml est ignore par Git. Ne jamais mettre une vraie cle dans ce modele.
+openai:
+  api_key: ""
+gemini:
+  api_key: ""

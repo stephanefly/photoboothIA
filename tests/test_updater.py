@@ -99,3 +99,18 @@ def test_application_and_updater_cannot_run_together(qt_app, tmp_path, monkeypat
         first.unlock()
     second = acquire_app_lock()
     second.unlock()
+
+
+def test_update_preserves_ignored_yaml_key(repositories):
+    remote, author, installation = repositories
+    (author / ".gitignore").write_text("config.yaml\n")
+    command("-C", author, "add", ".gitignore")
+    command("-C", author, "commit", "-m", "Keep API settings local")
+    command("-C", author, "push", "origin", "main")
+    update_checkout(installation, str(remote))
+    secret = installation / "config.yaml"
+    secret.write_text('openai:\n  api_key: "private-example"\n')
+    before = secret.read_bytes()
+    publish(author, "new version\n")
+    update_checkout(installation, str(remote))
+    assert secret.read_bytes() == before

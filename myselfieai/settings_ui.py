@@ -3,12 +3,13 @@ import shutil
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                               QHBoxLayout, QLabel, QLineEdit, QMessageBox, QScrollArea,
                               QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
-from .config import data_dir, get_api_key, save_api_key
+from .config import data_dir, get_api_key, save_api_key, config_yaml_path, ensure_yaml_config, read_yaml_api_key
 from .images import compose, demo_photo, open_photo
 from .printing import print_image, printer_names
 from .widgets import ImageView, Job, button, label, pil_qimage
@@ -50,14 +51,22 @@ class SettingsDialog(QDialog):
         ai_form.addRow("Qualité OpenAI", self.openai_quality)
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.EchoMode.Password)
-        ai_form.addRow("Clé API", self.key)
-        ai_form.addRow(label("Clés séparées par fournisseur, conservées dans le coffre Windows. Les générations utilisent Internet et la facturation API du fournisseur, distincte de l’abonnement ChatGPT. Sans clé, le mode classique reste disponible.", "muted"))
+        ai_form.addRow("Clé API (coffre Windows)", self.key)
+        self.yaml_status = label("", "muted")
+        ai_form.addRow(self.yaml_status)
+        ai_form.addRow(button("Ouvrir config.yaml", self.open_yaml, True))
+        ai_form.addRow(label("Une clé renseignée dans config.yaml est prioritaire sur le champ ci-dessus. Ce fichier local est ignoré par Git. Les générations utilisent Internet et la facturation API du fournisseur, distincte de l’abonnement ChatGPT.", "muted"))
         def update_provider():
             provider = self.provider.currentData()
             self.key.clear()
             self.key.setEnabled(provider != "simulation")
             available = bool(get_api_key(provider))
             self.key.setPlaceholderText("Clé déjà disponible — laisser vide pour la conserver" if available else "Saisir la clé API du fournisseur choisi")
+            try:
+                loaded = bool(read_yaml_api_key(provider))
+                self.yaml_status.setText(("Clé YAML chargée. Modifier le fichier pour la changer.\n" if loaded else "Fichier YAML local :\n") + str(config_yaml_path()))
+            except ValueError as exc:
+                self.yaml_status.setText(str(exc))
             for control, visible in [(self.model, provider == "gemini"), (self.openai_model, provider == "openai"), (self.openai_quality, provider == "openai")]:
                 control.setVisible(visible)
                 ai_form.labelForField(control).setVisible(visible)
@@ -126,6 +135,14 @@ class SettingsDialog(QDialog):
         scroll.setWidget(content)
         self.tabs.addTab(scroll, title)
         return form
+
+    def open_yaml(self):
+        try:
+            path = ensure_yaml_config()
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+                QMessageBox.information(self, "Fichier YAML", "Ouvrir ce fichier dans un éditeur :\n" + str(path))
+        except ValueError as exc:
+            QMessageBox.warning(self, "Configuration YAML", str(exc))
 
     @staticmethod
     def combo(items, current):

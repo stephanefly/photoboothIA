@@ -13,6 +13,8 @@ dist/
 *.pfx
 *.lock
 settings.json
+config.yaml
+config.yml
 photos/
 assets/
 exemples/sessions/

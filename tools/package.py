@@ -17,7 +17,7 @@ def main():
             relative = path.relative_to(root)
             if not path.is_file() or any(p in {".git", "__pycache__", ".pytest_cache", ".venv", "sessions", "dist", "build"} for p in relative.parts):
                 continue
-            if path.name in {".env", "settings.json"} or path.suffix in {".key", ".pyc", ".log"}:
+            if path.name.lower() in {".env", "settings.json", "config.yaml", "config.yml"} or path.name.startswith(".env.") or path.suffix in {".key", ".pyc", ".log"}:
                 continue
             name = "MySelfieAI/" + relative.as_posix()
             if path.suffix == ".cmd":

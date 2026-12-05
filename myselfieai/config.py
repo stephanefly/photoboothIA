@@ -1,6 +1,8 @@
 """Réglages locaux. Les secrets ne font jamais partie du JSON."""
 import json
+import logging
 import os
+import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
@@ -19,6 +21,62 @@ IDENTITY_PROMPT = (
 def data_dir():
     root = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share"))
     return root / "MySelfieAI"
+
+
+def config_yaml_path():
+    root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
+    return root / "config.yaml"
+
+
+def ensure_yaml_config():
+    """Créer uniquement un modèle vide ; ne jamais remplacer une clé existante."""
+    path = config_yaml_path()
+    try:
+        with path.open("x", encoding="utf-8") as file:
+            file.write('# Cle locale uniquement : ne pas publier ce fichier.\nopenai:\n  api_key: ""\ngemini:\n  api_key: ""\n')
+    except FileExistsError:
+        pass
+    except OSError:
+        raise ValueError("Impossible de créer config.yaml dans le dossier du logiciel.") from None
+    return path
+
+
+def read_yaml_api_key(provider):
+    if provider == "simulation":
+        return ""
+    try:
+        with config_yaml_path().open("r", encoding="utf-8-sig") as file:
+            content = file.read(65537)
+    except FileNotFoundError:
+        return ""
+    except (OSError, UnicodeError):
+        raise ValueError("Impossible de lire config.yaml. Vérifier les droits et l’encodage UTF-8.") from None
+    if len(content) > 65536:
+        raise ValueError("config.yaml est trop volumineux.")
+    try:
+        import yaml
+    except ImportError:
+        raise ValueError("Le lecteur YAML manque. Relancer la mise à jour pour installer les dépendances.") from None
+    try:
+        values = yaml.safe_load(content)
+    except yaml.YAMLError:
+        # Le message original du parseur peut contenir la clé : ne pas le révéler.
+        raise ValueError("config.yaml est invalide. Vérifier les guillemets et l’indentation.") from None
+    if values is None:
+        return ""
+    if not isinstance(values, dict):
+        raise ValueError("config.yaml doit contenir les sections openai et/ou gemini.")
+    section = values.get(provider)
+    if section is None:
+        return ""
+    if not isinstance(section, dict):
+        raise ValueError("Dans config.yaml, chaque fournisseur doit contenir api_key.")
+    key = section.get("api_key")
+    if key is None:
+        return ""
+    if not isinstance(key, str):
+        raise ValueError("Dans config.yaml, api_key doit être une chaîne entre guillemets.")
+    return key.strip()
 
 
 @dataclass
@@ -98,11 +156,18 @@ class Settings:
 
 
 def get_api_key(provider="openai"):
-    """Windows Credential Manager, ou variable d'environnement en développement."""
+    """Priorité : YAML local, environnement, puis coffre Windows."""
     if provider == "simulation":
         return ""
     if provider not in {"openai", "gemini"}:
         raise ValueError("Fournisseur de clé inconnu.")
+    try:
+        yaml_key = read_yaml_api_key(provider)
+    except ValueError as exc:
+        logging.warning("%s", exc)  # Message contrôlé, sans extrait du fichier.
+        return ""
+    if yaml_key:
+        return yaml_key
     variable = "MYSELFIEAI_OPENAI_KEY" if provider == "openai" else "MYSELFIEAI_GEMINI_KEY"
     env = os.environ.get(variable, "").strip()
     if not env and provider == "openai":
