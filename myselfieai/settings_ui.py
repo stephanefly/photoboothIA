@@ -140,6 +140,7 @@ class SettingsDialog(QDialog):
                              (self.local_resolution, self.local_steps)]
         self.local_status = label("", "muted")
         ai_form.addRow(self.local_status)
+        ai_form.addRow(button('Tester le moteur IA', lambda: self.open_ai_test(), True))
         self.provider.currentIndexChanged.connect(self.update_ai_provider)
         self.update_ai_provider()
         output_form = self.tab("Impression")

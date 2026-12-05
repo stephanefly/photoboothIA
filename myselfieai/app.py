@@ -611,11 +611,18 @@ def main():
     if args.diagnostic:
         import json
         import platform
+        from . import __version__
         from .hardware_setup import discover
         from .printing import printer_names
-        settings = Settings.load()
+        settings_warning = ''
+        try:
+            settings = Settings.load()
+        except (OSError, ValueError, TypeError):
+            settings = Settings()
+            settings_warning = 'Réglages illisibles. Diagnostic effectué avec les valeurs par défaut.'
         report = discover(settings)
-        report.update(system=platform.platform(), python=platform.python_version(),
+        report.update(application=__version__, settings_warning=settings_warning,
+                      system=platform.platform(), python=platform.python_version(),
                       architecture=platform.machine(), queues=printer_names())
         args.diagnostic.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
         return
