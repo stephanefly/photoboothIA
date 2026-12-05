@@ -3,13 +3,56 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
-## Un seul prompt — animation japonaise et aquarelle douce
+## Lanceurs Windows
+
+Tous les fichiers `.cmd` sont regroupés dans **`windows/`** :
+
+| Fichier | Utilisation |
+| --- | --- |
+| `windows/Installer_depuis_GitHub.cmd` | Première installation GitHub |
+| `windows/Installer_et_lancer.cmd` | Installer les dépendances et créer les raccourcis |
+| `windows/Lancer.cmd` | Lancer le code Python |
+| `windows/Mettre_a_jour.cmd` | Mettre à jour sans compilation |
+| `windows/Construire_exe.cmd` | Compiler plus tard, sur Windows |
+| `windows/Installer_IA_locale.cmd` | Installer le moteur local optionnel RX 580 |
+| `windows/Preparer_local.cmd` | Préparation interne du dossier local |
+
+La racine du projet reste le dossier de travail. Après cette mise à jour, lancer
+MySelfieAI une fois : l’ancien raccourci de mise à jour est adapté en arrière-plan
+s’il vise encore le `.cmd` à la racine. Un raccourci personnalisé n’est pas modifié.
+En cas de souci, lancer `windows/Installer_et_lancer.cmd` pour recréer les raccourcis.
+
+## Prompt français et dimensions conservées — version 0.2.5
+
+Le prompt par défaut reprend exactement le texte fourni :
+
+> Transforme cette photo en une illustration d'animation japonaise des années 1990, style aquarelle douce, couleurs pastel, traits dessinés à la main, lumière naturelle chaleureuse et atmosphère onirique. Garde la composition et les poses d'origine.
+
+Le précédent prompt par défaut est remplacé au chargement ; les textes
+personnalisés restent conservés. Le champ reste unique, modifiable et envoyé tel
+quel. Ce changement ne garantit pas l’acceptation d’une demande par la modération.
+
+**Aucun recadrage logiciel :** `manga.png` garde la largeur et la hauteur de
+`original.jpg` après correction de l’orientation EXIF. La résolution native de
+génération dépend du modèle ; son résultat est ajusté sans étirement ni découpe,
+avec des marges blanches si les proportions diffèrent. La taille demandée à
+OpenAI suit au plus près le ratio d’origine dans les limites documentées.
+
+Sans cadre, `impression.jpg` garde aussi ces dimensions. Avec un cadre importé,
+seule la composition d’impression utilise le format papier choisi ; la photo
+entière est placée dans la zone prévue, avec des marges si nécessaire. Les anciens
+points de recadrage sont ignorés. Le pilote adapte la photo au papier 10 × 15 cm
+sans découpe logicielle ; les marges matérielles restent à vérifier sur la DNP.
+
+Le diagnostic de modération indique l’étape (entrée ou résultat) et les catégories
+publiques quand OpenAI les fournit. La cause exacte peut rester inconnue. Aucun
+appel automatique ni changement de filtre n’est effectué après un refus.
+
+## Un seul prompt et trois onglets
 
 **Manga / IA → Prompt IA** contient un seul texte modifiable, commun au parcours
-invité et au test opérateur. Par défaut : illustration d’animation japonaise des
-années 1990, aquarelle douce, couleurs pastel, traits dessinés à la main, lumière
-naturelle chaleureuse et atmosphère onirique. Le prompt demande de garder la
-composition et les poses d’origine. Le texte de ce champ
+invité et au test opérateur. Par défaut : animation japonaise des années 1990,
+aquarelle douce, couleurs pastel, composition et poses d’origine. Le texte de ce champ
 est transmis tel quel au fournisseur, sans ajouter un deuxième prompt caché.
 Les anciens presets sont remplacés par ce défaut au chargement ; les modifications
 du nouveau champ restent enregistrées entre deux lancements.
@@ -17,8 +60,7 @@ du nouveau champ restent enregistrées entre deux lancements.
 Le choix des styles est supprimé. Les paramètres ont trois onglets : **Caméra**,
 **Manga / IA**, **Impression / fichiers**. L’import du cadre PNG, le format et
 l’aperçu se trouvent dans Impression / fichiers. L’onglet de recadrage et ses
-commandes sont retirés ; le moteur conserve les anciennes valeurs de composition
-et utilise un recadrage centré par défaut pour les nouvelles installations.
+commandes sont retirés. La photo reste entière, sans recadrage automatique.
 
 ## Modèle OpenAI actualisé — version 0.2.3
 
@@ -70,7 +112,7 @@ Les aperçus du [choix du portrait](exemples/apercu_choix.png), du
 ## Mises à jour sans recompilation
 
 Le code est disponible sur https://github.com/stephanefly/photoboothIA.
-Utiliser **Installer_depuis_GitHub.cmd**
+Utiliser **windows/Installer_depuis_GitHub.cmd**
 une seule fois, puis le raccourci **Mettre a jour MySelfieAI** pour chaque évolution.
 Le dépôt se trouve dans `%USERPROFILE%\PycharmProjects\photoboothIA`, avec son
 environnement `.venv` local. Dans PyCharm, ouvrir ce dossier et choisir l’interpréteur
@@ -127,7 +169,7 @@ ni configuration de capture pour cette première génération.
    en conservant le lanceur Python (`py`).
 2. Décompresser entièrement l’archive sur le PC ou le NAS.
    Ne pas lancer depuis l’intérieur du ZIP.
-3. Double-cliquer sur **Installer_et_lancer.cmd**. Internet est nécessaire pour
+3. Double-cliquer sur **windows/Installer_et_lancer.cmd**. Internet est nécessaire pour
    télécharger les dépendances lors de cette première installation.
 4. L’application s’ouvre et un raccourci **MySelfieAI** est créé sur le bureau.
    Avec l’installation ZIP, le logiciel et son environnement Python sont copiés/installés
@@ -149,13 +191,13 @@ ferme l’application après confirmation. Si un traitement ou un envoi à l’i
 est en cours, il se termine avant la fermeture ; aucune nouvelle impression automatique
 n’est lancée ensuite. Un compte à rebours peut être annulé pour quitter.
 **Alt+F4** fonctionne aussi lorsque aucune opération n’est en cours.
-`Lancer.cmd` permet également de relancer l’application.
+`windows/Lancer.cmd` permet également de relancer l’application.
 En cas d’erreur au démarrage, lancer depuis un terminal dans le dossier local :
 `.venv\Scripts\python.exe main.py --windowed` pour afficher l’erreur.
 
 ### Lancement depuis un NAS : correctif 0.1.1
 
-Les trois lanceurs utilisent `Preparer_local.cmd` pour préparer la copie locale
+Les lanceurs utilisent `windows/Preparer_local.cmd` pour préparer la copie locale
 avant de créer `.venv`. Ils s’arrêtent si la copie ou le changement de dossier échoue.
 Ils ne créent rien dans `C:\Windows` et ne demandent pas de droits administrateur.
 Un avertissement UNC peut encore s’afficher à l’ouverture initiale de CMD depuis
@@ -166,7 +208,7 @@ La copie est additive, sans suppression de fichiers à destination. Lors d’une
 jour, fermer l’application avant de relancer l’installation.
 
 Avec l’ancienne archive, la solution immédiate est de copier le dossier complet sur
-le Bureau Windows puis de lancer `Installer_et_lancer.cmd` depuis cette copie locale.
+le Bureau Windows puis de lancer `windows/Installer_et_lancer.cmd` depuis cette copie locale.
 
 ## Parcours et paramètres
 
@@ -181,7 +223,7 @@ le Bureau Windows puis de lancer `Installer_et_lancer.cmd` depuis cette copie lo
 | Manga / IA | Modèle | gpt-image-2.6-sunburst |
 | Manga / IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
 | Manga / IA | Qualité | Standard |
-| Manga / IA | Prompt IA | Animation japonaise des années 1990, prompt prérempli et modifiable |
+| Manga / IA | Prompt IA | Animation japonaise / aquarelle, prérempli et modifiable |
 | Impression / fichiers | Cadre PNG | Laisser vide pour le premier essai |
 | Impression / fichiers | Imprimante | PDF (test) |
 | Impression / fichiers | Impression automatique | Désactivée pour le premier essai |
@@ -219,8 +261,8 @@ paramètres. Un incident d’impression reste affiché pour intervention opérat
 - Un cadre non transparent ou de mauvaises proportions est refusé pour éviter
   de masquer la photo ou de déformer les textes.
 - Importer le PNG et choisir le format dans **Impression / fichiers**.
-- Cliquer sur **Aperçu**, puis enregistrer. La photo est centrée par défaut ;
-  les anciens réglages de composition restent conservés pour les cadres existants.
+- Cliquer sur **Aperçu**, puis enregistrer. La photo entière est centrée dans
+  la zone du cadre ; des marges peuvent apparaître si les proportions diffèrent.
 - Les cadres importés sont copiés dans les données locales de l’application.
 - Effacer le chemin du cadre pour imprimer sans cadre. Aucun éditeur n’est intégré.
 
@@ -230,7 +272,7 @@ Le cadre est ajouté **après** l’IA ; ses textes et logos ne sont jamais envo
 ### Activer le manga avec OpenAI
 
 1. Fermer l’application, extraire la nouvelle archive, puis relancer
-   `Installer_et_lancer.cmd` pour mettre à jour la copie locale.
+   `windows/Installer_et_lancer.cmd` pour mettre à jour la copie locale.
 2. Ouvrir **⚙ → Manga / IA → Fournisseur → OpenAI**.
 3. Saisir ta **clé API OpenAI** et enregistrer. Si tu disposes déjà d’une clé API
    avec les accès et le crédit nécessaires, tu peux la réutiliser. Ne pas la partager
@@ -337,7 +379,7 @@ Les journaux ne contiennent ni clé, ni requête API, ni contenu des photos.
 
 ## Construire une version .exe
 
-Sur **Windows 11 avec Python 3.12 64 bits**, double-cliquer sur **Construire_exe.cmd**.
+Sur **Windows 11 avec Python 3.12 64 bits**, double-cliquer sur **windows/Construire_exe.cmd**.
 Le script prépare la copie locale, installe les dépendances de développement puis lance PyInstaller.
 Il crée `dist\MySelfieAI\MySelfieAI.exe` dans la copie locale sous
 `%LOCALAPPDATA%\MySelfieAI\application` et remplace le raccourci du bureau pour le lancer.
@@ -361,7 +403,7 @@ Voir **VERIFICATION.md** pour les résultats réellement obtenus et les limites 
 | `settings_ui.py` | Paramètres opérateur |
 | `camera.py` | Sources caméra et thread d’acquisition |
 | `ai.py` | Connecteurs OpenAI, Gemini et simulation |
-| `images.py` | Recadrage, simulation et superposition du cadre |
+| `images.py` | Conservation des dimensions, simulation et superposition du cadre |
 | `printing.py` | Pilote Windows/Qt et PDF |
 | `workflow.py` | Sauvegarde des sessions et traitement |
 | `config.py` | Réglages persistants et coffre à secrets |
@@ -372,7 +414,7 @@ impressions avant de l’utiliser pendant une prestation client.
 
 ## Transformation locale Radeon RX 580
 
-Lancer **Installer_IA_locale.cmd**, puis choisir **Paramètres → Manga / IA → Fournisseur → Local — Radeon RX 580**.
+Lancer **windows/Installer_IA_locale.cmd**, puis choisir **Paramètres → Manga / IA → Fournisseur → Local — Radeon RX 580**.
 L’installateur réutilise le Python 3.12 du logiciel ou détecte Python 3.12, 3.11 ou 3.10 en 64 bits via `py`.
 Le modèle est téléchargé une seule fois ; les portraits sont ensuite traités sur le PC, sans clé API.
 Le même moteur est utilisé par le test sur photo, le mode manga de la borne et l'impression.

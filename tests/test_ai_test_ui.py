@@ -124,4 +124,3 @@ def test_settings_test_uses_yaml_key_and_current_prompt(qt_app, monkeypatch):
     assert opened[0][1] == "yaml-example"
     assert opened[0][0].prompt == "My custom manga style"
     dialog.close()
-

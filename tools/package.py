@@ -29,7 +29,7 @@ def main():
     with ZipFile(target) as archive:
         if archive.testzip() is not None:
             raise RuntimeError("Archive corrompue.")
-        required = {"MySelfieAI/main.py", "MySelfieAI/README.md", "MySelfieAI/Installer_et_lancer.cmd", "MySelfieAI/Preparer_local.cmd", "MySelfieAI/VERIFICATION.md"}
+        required = {"MySelfieAI/main.py", "MySelfieAI/README.md", "MySelfieAI/windows/Installer_et_lancer.cmd", "MySelfieAI/windows/Installer_IA_locale.cmd", "MySelfieAI/windows/Preparer_local.cmd", "MySelfieAI/VERIFICATION.md"}
         if not required.issubset(archive.namelist()):
             raise RuntimeError("Archive incomplète.")
     print(f"Archive validée : {target} ({target.stat().st_size} octets, {count} fichiers)")
@@ -37,4 +37,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

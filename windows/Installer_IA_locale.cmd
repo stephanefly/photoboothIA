@@ -1,10 +1,12 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-if exist "%~dp0main.py" (
+for %%I in ("%~dp0..") do set "MSB_LOCAL_ROOT=%%~fI"
+if exist "%MSB_LOCAL_ROOT%\main.py" (
     call "%~dp0Preparer_local.cmd"
     if errorlevel 1 goto failed
 ) else (
-    cd /d "%~dp0"
+    cd /d "%MSB_LOCAL_ROOT%"
+    if errorlevel 1 goto failed
 )
 echo Installation optionnelle du moteur local AMD - Python 3.10 a 3.12 64 bits.
 echo L environnement principal MySelfieAI reste separe.
@@ -49,7 +51,7 @@ pause
 exit /b 0
 :python_missing
 echo Aucun Python compatible trouve : installer Python 3.12 64 bits avec le lanceur py.
-echo Ou lancer Installer_et_lancer.cmd pour preparer le Python du logiciel.
+echo Ou lancer windows\Installer_et_lancer.cmd pour preparer le Python du logiciel.
 pause
 exit /b 1
 :incompatible_environment

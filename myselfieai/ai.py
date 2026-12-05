@@ -11,6 +11,17 @@ from .ai_errors import openai_http_error
 from .images import jpeg_bytes, open_photo, simulation_effect
 
 
+def openai_output_size(photo, model):
+    """Format proche de l’original, dans les limites documentées de GPT Image 2."""
+    if model.startswith("gpt-image-2"):
+        # Multiples de 16, ratio 1:3 à 3:1 ; environ 1,5 Mpx, bord maximal 1536.
+        ratio = min(3, max(1 / 3, photo.width / photo.height))
+        height = min(1536, 1536 / ratio, (1536 * 1024 / ratio) ** 0.5)
+        width = height * ratio
+        return f"{round(width / 16) * 16}x{round(height / 16) * 16}"
+    return "1536x1024" if photo.width >= photo.height else "1024x1536"
+
+
 class SimulationProvider:
     def transform(self, photo, prompt):
         return simulation_effect(photo)
@@ -42,7 +53,7 @@ class OpenAIProvider:
         fields = {
             "model": self.model, "prompt": prompt,
             "quality": self.quality, "n": "1", "output_format": "png",
-            "size": "1536x1024" if photo.width >= photo.height else "1024x1536",
+            "size": openai_output_size(photo, self.model),
         }
         boundary = "MySelfieAI_" + uuid4().hex
         parts = []
@@ -148,4 +159,3 @@ def make_provider(settings, key=""):
     if settings.ai_provider == "openai":
         return OpenAIProvider(key, settings.openai_model, settings.openai_quality)
     raise ValueError("Connecteur IA inconnu.")
-

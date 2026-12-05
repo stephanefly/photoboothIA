@@ -99,7 +99,7 @@ class SettingsDialog(QDialog):
             self.key.setPlaceholderText("Clé déjà disponible — laisser vide pour la conserver" if available else "Saisir la clé API du fournisseur choisi")
             if provider == "local":
                 self.yaml_status.setText("Moteur local installé — aucune clé API." if local_ready() else
-                                        "Lancer Installer_IA_locale.cmd avant le premier essai. Aucune clé API.")
+                                        "Lancer windows/Installer_IA_locale.cmd avant le premier essai. Aucune clé API.")
             try:
                 loaded = bool(read_yaml_api_key(provider))
                 if provider != "local":
@@ -121,7 +121,7 @@ class SettingsDialog(QDialog):
         output_form = self.tab("Impression / fichiers")
         self.template = QLineEdit(settings.template)
         output_form.addRow("Cadre PNG", self.file_picker(self.template, "PNG transparent (*.png)"))
-        output_form.addRow(label("Facultatif · PNG transparent ajouté après l’IA.", "muted"))
+        output_form.addRow(label("Facultatif · PNG transparent ajouté après l’IA. Photo entière, sans recadrage.", "muted"))
         self.orientation = self.combo([("Paysage — 15 × 10 cm", "paysage"), ("Portrait — 10 × 15 cm", "portrait")], settings.orientation)
         output_form.addRow("Format", self.orientation)
         self.preview = ImageView()
@@ -198,7 +198,7 @@ class SettingsDialog(QDialog):
                 return
             if settings.ai_provider == "local":
                 if not local_ready():
-                    QMessageBox.information(self, "Installer le moteur local", "Fermer le logiciel et lancer Installer_IA_locale.cmd dans son dossier.")
+                    QMessageBox.information(self, "Installer le moteur local", "Fermer le logiciel et lancer windows/Installer_IA_locale.cmd dans son dossier.")
                     return
                 key = ""
             else:
@@ -338,4 +338,3 @@ class SettingsDialog(QDialog):
             event.ignore()
         else:
             super().closeEvent(event)
-

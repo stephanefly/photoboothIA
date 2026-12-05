@@ -33,6 +33,14 @@ def openai_http_error(exc, model, key):
                       "input_fidelity", "output_format", "n", "mask", "background", "moderation"}
     param = param if isinstance(param, str) and param in allowed_params and param != key else ""
     request_id = token((exc.headers or {}).get("x-request-id"), r"req_[a-zA-Z0-9_-]{1,120}")
+    moderation = value.get("moderation_details")
+    moderation = moderation if isinstance(moderation, dict) else {}
+    stages = {"input": "photo ou prompt", "output": "image générée", "unknown": "non précisée"}
+    stage = moderation.get("moderation_stage")
+    stage = stages.get(stage, "non précisée") if isinstance(stage, str) else "non précisée"
+    categories = moderation.get("categories")
+    public_categories = {"harassment", "self-harm", "sexual", "violence"}
+    categories = [c for c in categories[:8] if isinstance(c, str) and c in public_categories and c != key] if isinstance(categories, list) else []
     # Utilisé seulement pour reconnaître quelques causes ; jamais affiché ni enregistré.
     message = value.get("message", "")
     message = message.lower() if isinstance(message, str) else ""
@@ -51,7 +59,7 @@ def openai_http_error(exc, model, key):
         action = "Vérifier l’organisation dans la plateforme OpenAI et les accès du projet au modèle configuré."
     elif code in {"content_policy_violation", "moderation_blocked", "safety_violations"} or any(text in message for text in ("safety system", "content policy", "moderation blocked")):
         title = "Transformation refusée par le service IA."
-        action = "Vérifier la photo et le prompt. Aucun nouvel essai automatique ; la photo originale reste disponible."
+        action = "Le blocage peut concerner la photo, le prompt ou l’image générée. Le code seul ne précise pas le motif exact. Conserver l’original ; pour un refus inattendu, transmettre la référence au support OpenAI."
     elif code == "model_not_found" or exc.code == 404:
         title = "Modèle OpenAI indisponible."
         action = "Vérifier l’identifiant du modèle dans les paramètres et son accès pour le projet de cette clé."
@@ -77,4 +85,6 @@ def openai_http_error(exc, model, key):
         f"\nRéférence OpenAI : {request_id or 'non communiquée'}\nModèle : {safe_model}"
         f"\n\n{action}\n\nAucun réessai automatique. Original conservé."
     )
+    if code == "moderation_blocked":
+        details += f"\nÉtape de modération : {stage}\nCatégories publiques : {', '.join(categories) or 'non précisées'}"
     return OpenAIRequestError(title, details)

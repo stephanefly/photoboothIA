@@ -8,7 +8,7 @@ from urllib import error
 from PIL import Image
 import pytest
 
-from myselfieai.ai import OpenAIProvider
+from myselfieai.ai import OpenAIProvider, openai_output_size
 from myselfieai.config import Settings, get_api_key, save_api_key
 from myselfieai.images import demo_photo, jpeg_bytes
 from myselfieai.workflow import create_session, finish_session
@@ -94,6 +94,34 @@ def test_openai_workflow_from_original_to_template(tmp_path, monkeypatch):
     assert len(calls) == 1
     assert session.original.exists() and session.transformed.exists() and session.final.exists()
     assert not session.simulated and not session.ai_error
+    assert Image.open(session.transformed).size == Image.open(session.original).size
+    assert Image.open(session.final).size == Image.open(session.original).size
+
+
+@pytest.mark.parametrize("size", [(800, 600), (600, 800), (1000, 1000), (12000, 100), (100, 12000)])
+def test_output_dimensions_follow_input_ratio_within_api_limits(size):
+    photo = Image.new("RGB", size)
+    width, height = map(int, openai_output_size(photo, "gpt-image-2.6-sunburst").split("x"))
+    assert width % 16 == 0 and height % 16 == 0
+    assert 655360 <= width * height <= 8294400
+    assert 1 / 3 <= width / height <= 3
+    expected_ratio = min(3, max(1 / 3, size[0] / size[1]))
+    assert abs(width / height - expected_ratio) < 0.03
+
+
+@pytest.mark.parametrize("stage", ["input", "output", "unknown"])
+def test_moderation_metadata_is_optional_filtered_and_does_not_retry(stage):
+    calls = []
+    def opener(req, timeout):
+        calls.append(True)
+        body = {"error": {"code": "moderation_blocked", "moderation_details": {
+            "moderation_stage": stage, "categories": ["violence", "private-prompt", "secret-test"]}}}
+        raise error.HTTPError(req.full_url, 400, "secret-test", None, BytesIO(json.dumps(body).encode()))
+    with pytest.raises(RuntimeError) as caught:
+        OpenAIProvider("secret-test", opener=opener).transform(demo_photo(), "private-prompt")
+    assert "Catégories publiques : violence" in caught.value.details
+    assert "private-prompt" not in caught.value.details and "secret-test" not in caught.value.details
+    assert len(calls) == 1
 
 
 def test_openai_missing_key_fallback(tmp_path):

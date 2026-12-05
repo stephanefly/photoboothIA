@@ -95,8 +95,10 @@ def test_generated_archive_excludes_secret_yaml(tmp_path, monkeypatch):
     from tools import package
     root = tmp_path / "project"
     (root / "tools").mkdir(parents=True)
-    for name in ("main.py", "README.md", "Installer_et_lancer.cmd", "Preparer_local.cmd", "VERIFICATION.md"):
-        (root / name).write_text("test\n")
+    for name in ("main.py", "README.md", "windows/Installer_et_lancer.cmd", "windows/Installer_IA_locale.cmd", "windows/Preparer_local.cmd", "VERIFICATION.md"):
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("test\n")
     (root / "config.yaml").write_text('openai:\n  api_key: "private-example"\n')
     (root / "config.yaml.example").write_text('openai:\n  api_key: ""\n')
     (root / "tests_results.xml").write_text('<testsuites><testsuite tests="1" failures="0" errors="0"/></testsuites>')
@@ -105,3 +107,6 @@ def test_generated_archive_excludes_secret_yaml(tmp_path, monkeypatch):
     with ZipFile(tmp_path / "MySelfieAI_prototype_Windows11.zip") as archive:
         assert "MySelfieAI/config.yaml" not in archive.namelist()
         assert "MySelfieAI/config.yaml.example" in archive.namelist()
+        scripts = [name for name in archive.namelist() if name.endswith(".cmd")]
+        assert scripts and all(name.startswith("MySelfieAI/windows/") for name in scripts)
+        assert all(archive.read(name) == b"test\r\n" for name in scripts)

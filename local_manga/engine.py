@@ -69,7 +69,7 @@ class MangaEngine:
         if self.pipe is not None:
             return
         if not (MODEL_PATH / 'installation_complete.txt').exists():
-            raise RuntimeError('Modele absent. Lance Installer_IA_locale.cmd.')
+            raise RuntimeError('Modele absent. Lance windows/Installer_IA_locale.cmd.')
         import torch
         from diffusers import StableDiffusionImg2ImgPipeline, DDIMScheduler
         if self.cpu:

@@ -30,10 +30,13 @@ LEGACY_PROMPT = (
 
 DEFAULT_PROMPT = (
     "Transforme cette photo en une illustration d'animation japonaise des années 1990, "
-    "style aquarelle douce, couleurs pastel, traits dessinés à la main, "
-    "lumière naturelle chaleureuse et atmosphère onirique. "
-    "Garde la composition et les poses d'origine."
+    "style aquarelle douce, couleurs pastel, traits dessinés à la main, lumière naturelle "
+    "chaleureuse et atmosphère onirique. Garde la composition et les poses d'origine."
 )
+
+
+def current_ai_prompt(prompt):
+    return DEFAULT_PROMPT if prompt == LEGACY_PROMPT else prompt
 
 
 def data_dir():
@@ -112,8 +115,6 @@ class Settings:
     orientation: str = "paysage"
     # Zone photo en pourcentage de la page : x, y, largeur, hauteur.
     photo_zone: list = field(default_factory=lambda: [0, 0, 100, 100])
-    crop_x: int = 50
-    crop_y: int = 50
     countdown: int = 3
     return_seconds: int = 45
     printer: str = "PDF (test)"
@@ -143,13 +144,12 @@ class Settings:
         x, y, w, h = self.photo_zone
         if min(x, y) < 0 or min(w, h) <= 0 or x + w > 100 or y + h > 100:
             raise ValueError("La zone photo doit rester dans la page (0 à 100 %).")
-        if not 0 <= self.crop_x <= 100 or not 0 <= self.crop_y <= 100:
-            raise ValueError("Recadrage : 0 à 100 %.")
         if not isinstance(self.prompt, str) or not self.prompt.strip():
             raise ValueError("Le prompt IA ne doit pas être vide.")
 
     def save(self, root=None):
         self.openai_model = current_openai_model(self.openai_model)
+        self.prompt = current_ai_prompt(self.prompt)
         self.validate()
         root = Path(root or data_dir())
         root.mkdir(parents=True, exist_ok=True)
@@ -168,8 +168,7 @@ class Settings:
         known = {f.name for f in fields(cls)}
         value = cls(**{k: v for k, v in raw.items() if k in known})
         value.openai_model = current_openai_model(value.openai_model)
-        if value.prompt == LEGACY_PROMPT:
-            value.prompt = DEFAULT_PROMPT
+        value.prompt = current_ai_prompt(value.prompt)
         value.validate()
         return value
 
@@ -210,4 +209,3 @@ def save_api_key(value, provider="openai"):
     # Aucun repli vers un fichier en clair si le coffre système est indisponible.
     if value.strip():
         keyring.set_password("MySelfieAI", provider, value.strip())
-

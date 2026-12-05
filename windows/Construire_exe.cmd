@@ -1,4 +1,5 @@
 @echo off
+rem Lanceur Windows range dans windows/ ; Preparer_local place le travail a la racine.
 setlocal EnableExtensions DisableDelayedExpansion
 call "%~dp0Preparer_local.cmd"
 if errorlevel 1 goto failed
@@ -12,7 +13,9 @@ if errorlevel 1 goto failed
 if errorlevel 1 goto failed
 xcopy /E /I /Y "local_manga" "dist\MySelfieAI\local_manga" /EXCLUDE:local_manga\build_exclude.txt >nul
 if errorlevel 1 goto failed
-copy /Y "Installer_IA_locale.cmd" "dist\MySelfieAI\Installer_IA_locale.cmd" >nul
+if not exist "dist\MySelfieAI\windows" mkdir "dist\MySelfieAI\windows"
+if errorlevel 1 goto failed
+copy /Y "windows\Installer_IA_locale.cmd" "dist\MySelfieAI\windows\Installer_IA_locale.cmd" >nul
 if errorlevel 1 goto failed
 echo.
 echo Application construite : dist\MySelfieAI\MySelfieAI.exe
@@ -26,4 +29,3 @@ exit /b 0
 echo Construction interrompue. Consulter l'erreur ci-dessus.
 pause
 exit /b 1
-

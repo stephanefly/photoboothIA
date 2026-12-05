@@ -9,7 +9,7 @@ Les scripts ne créent pas un dépôt distant ni de compte GitHub automatiquemen
 1. Fermer l’ancienne application.
 2. Garder Python 3.12 64 bits, déjà utilisé pour le prototype.
 3. Installer Git pour Windows depuis https://git-scm.com/downloads/win si nécessaire.
-4. Lancer **Installer_depuis_GitHub.cmd** depuis l’archive ou le code téléchargé.
+4. Lancer **windows/Installer_depuis_GitHub.cmd** depuis l’archive ou le code téléchargé.
    Pour un dépôt privé, Git peut demander une connexion à ton compte GitHub via
    son mécanisme normal d’authentification. Aucun token n’est à coller dans le code.
 5. Le programme clone le dépôt dans `%USERPROFILE%\PycharmProjects\photoboothIA`, prépare
@@ -30,6 +30,11 @@ peut rester à examiner avant une nouvelle tentative. Il ne le supprime pas auto
 Il n’y a aucune compilation : le raccourci lance directement le code Python avec
 `pythonw.exe`, sans navigateur ni console visible. Les dépendances sont vérifiées
 par pip. La construction `.exe` reste une autre possibilité pour une distribution future.
+
+Tous les `.cmd` se trouvent dans `windows/`. Le raccourci MySelfieAI continue de
+lancer Python à la racine. Au premier lancement après ce déplacement, l’application
+adapte l’ancien raccourci de mise à jour s’il vise encore le fichier à la racine.
+En cas d’erreur de migration du raccourci, exécuter `windows/Installer_et_lancer.cmd`.
 
 La mise à jour refuse de démarrer si l’application est ouverte, si des fichiers de
 code ont été modifiés localement, si la branche n’est pas `main` ou si le dépôt

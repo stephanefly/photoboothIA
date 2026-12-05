@@ -1,4 +1,38 @@
-# Vérification du prototype 0.2.4
+# Vérification du prototype 0.2.5
+
+## Rangement des lanceurs Windows
+
+Les sept .cmd sont déplacés dans windows/, y compris l’installateur IA locale
+ajouté simultanément sur main. Le helper calcule la racine depuis son
+dossier sans changer vers un chemin UNC, la copie locale inclut windows/, et les
+installateurs visent le nouveau chemin du lanceur de mise à jour. L’application
+adapte l’ancien raccourci au premier redémarrage, en arrière-plan, uniquement si
+sa cible correspond à l’ancien fichier attendu. Tests avec processus PowerShell
+simulé : chemin transmis comme donnée d’environnement, désactivation hors Windows
+et timeout sans blocage du démarrage. L’archive est contrôlée avec les nouveaux
+chemins et les fins de ligne CMD Windows. L’exécution native de CMD/Robocopy et
+la modification réelle d’un .lnk sur Windows restent à confirmer sur le PC.
+
+## Prompt fourni, suppression du recadrage et dimensions — 0.2.5
+
+Prompt français fourni par l’utilisateur repris exactement, sans suffixe. Migration
+du seul ancien défaut, sans écrasement des textes personnalisés. Les anciens points
+crop_x/crop_y sont ignorés et disparaissent au prochain enregistrement.
+Le moteur remplace ImageOps.fit par une adaptation entière sans découpe ni étirement.
+Sans cadre, la composition garde les dimensions d’entrée. L’image transformée est
+normalisée aux dimensions de l’original ; avec un cadre, la composition papier est
+une sortie distincte, avec la photo entière et des marges si nécessaire.
+Les dimensions demandées à OpenAI respectent le ratio source dans les limites
+documentées (multiples de 16, ratio 1:3 à 3:1 et bornes de pixels). Tests sur formats
+portrait, paysage, carré et extrêmes ; les limites du service et les dimensions des
+fichiers sauvegardés sont vérifiées avec des réponses HTTP simulées. Les bords de
+référence restent visibles, le modèle n’est pas réputé conserver la composition
+parfaitement pour autant. Aucun résultat IA réel n’a été généré ici.
+Le diagnostic lit aussi moderation_stage et quatre catégories publiques connues,
+sans réponse brute et sans réessai. Un refus ne prouve pas que le nom de l’artiste
+en était la cause ; la nouvelle formulation n’est pas une garantie d’acceptation.
+
+Documentation : https://developers.openai.com/api/docs/guides/image-generation
 
 ## Prompt unique et retrait de l’onglet recadrage — 0.2.4
 
@@ -165,7 +199,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**98 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**124 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -173,11 +207,11 @@ Le fichier `tests_results.xml` contient le rapport machine.
 | --- | --- |
 | Application Qt réelle | Fenêtres créées et actions déclenchées dans les tests ; captures PNG produites depuis les widgets réels |
 | Présentation tactile | Accueil épuré, boutons centrés et agrandis à 900 × 650, libellés de résultat non tronqués après succès/échec IA, collage et affichage de clé sans sauvegarde implicite |
-| Prompt unique | Défaut Miyazaki, anciennes listes remplacées, édition conservée et texte transmis sans suffixe, aucun sélecteur invité/opérateur, trois onglets |
+| Prompt unique | Texte français fourni, ancien défaut remplacé, édition personnalisée conservée et transmission sans suffixe, trois onglets |
 | Classique complet | Accueil → choix → aperçu simulé → compte à rebours → capture → composition → PDF |
 | Manga simulation complet | Même parcours avec filtre local, clairement étiqueté sans IA |
 | Cadres | Transparence, superposition au-dessus de la photo, rejet des PNG opaques ou du mauvais ratio |
-| Recadrage | Positions gauche/droite testées sur une image de référence |
+| Aucun recadrage | Dimensions originales conservées sans cadre, bords visibles dans un cadre et marges sans déformation ; dimensions IA restaurées |
 | Réglages | Enregistrement/relecture, zone hors page refusée, import local du cadre et prompts conservés |
 | Sauvegarde | Dossiers uniques, original et résultat séparés, JPEG final à 300 dpi |
 | Gemini | Requête REST et réponse image testées avec réponses HTTP simulées ; 400/403/404/429/503 et absence d’image gérées |
@@ -207,8 +241,8 @@ keyring 25.7.0, pytest 9.2.0. Les fourchettes de versions sont dans les fichiers
 
 | Élément | Validation restante sur le PC Windows |
 | --- | --- |
-| Installation Windows | Exécuter `Installer_et_lancer.cmd`, vérifier les dépendances et le raccourci bureau |
-| Exécutable Windows | Lancer `Construire_exe.cmd`, puis tester le dossier distribué sur une machine sans Python ; aucun .exe Windows n’est livré ici |
+| Installation Windows | Exécuter `windows/Installer_et_lancer.cmd`, vérifier les dépendances et les raccourcis bureau, dont la migration de l’ancienne cible |
+| Exécutable Windows | Lancer `windows/Construire_exe.cmd`, puis tester le dossier distribué sur une machine sans Python ; aucun .exe Windows n’est livré ici |
 | Webcam réelle | Vérifier autorisations, index, résolution, qualité et vitesse de capture |
 | Canon EDSDK | **Non implémenté** ; nécessite le SDK officiel, le modèle exact et des essais matériels |
 | IA manga réelle | Connecteur fourni, mais aucun appel réel effectué ; vérifier clé, facturation, modèle, ressemblance, temps et qualité |

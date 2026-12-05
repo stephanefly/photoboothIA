@@ -1,6 +1,6 @@
 # Moteur local AMD pour MySelfieAI
 
-Dans le dossier du logiciel, lancer `Installer_IA_locale.cmd`, puis sélectionner
+Dans le dossier du logiciel, lancer `windows/Installer_IA_locale.cmd`, puis sélectionner
 **Paramètres → Manga / IA → Fournisseur → Local — Radeon RX 580**.
 Le bouton **Tester la transformation IA sur une photo** utilise ce même moteur,
 sans clé API. La capture photobooth, la conservation de l'original et l'impression
@@ -39,7 +39,7 @@ Aucun test réel RX 580/Windows n'a pu être exécuté dans l'environnement de d
 ## Version exécutable
 
 `Construire_exe.cmd` copie ce dossier et l'installateur à côté de l'exécutable.
-Lancer **Installer_IA_locale.cmd depuis le dossier contenant MySelfieAI.exe**,
+Lancer **windows/Installer_IA_locale.cmd dans le dossier contenant MySelfieAI.exe**,
 même si le moteur a déjà été installé dans le dossier du dépôt.
 Les poids et environnements Python ne sont jamais inclus dans Git ni dans l'archive
 source. L'application exécutable utilise également ce Python local externe.

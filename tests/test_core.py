@@ -7,8 +7,8 @@ from PIL import Image
 import pytest
 
 from myselfieai.ai import GeminiProvider
-from myselfieai.config import DEFAULT_PROMPT, Settings
-from myselfieai.images import compose, demo_photo, jpeg_bytes, validate_template
+from myselfieai.config import DEFAULT_PROMPT, LEGACY_PROMPT, Settings
+from myselfieai.images import compose, demo_photo, fit_without_crop, jpeg_bytes, validate_template
 from myselfieai.workflow import create_session, finish_session
 
 
@@ -47,15 +47,13 @@ def test_opaque_template_rejected(tmp_path):
         validate_template(path)
 
 
-def test_crop_position_changes_visible_area():
+def test_without_frame_keeps_original_size_and_entire_image():
     photo = Image.new("RGB", (300, 100), "blue")
     photo.paste("red", (0, 0, 100, 100))
-    settings = Settings(orientation="portrait", crop_x=0)
-    left = compose(photo, settings)
-    settings.crop_x = 100
-    right = compose(photo, settings)
-    assert left.getpixel((100, 100)) == (255, 0, 0)
-    assert right.getpixel((100, 100)) == (0, 0, 255)
+    settings = Settings(orientation="portrait")
+    final = compose(photo, settings)
+    assert final.size == photo.size
+    assert final.tobytes() == photo.tobytes()
 
 
 def test_simulation_and_classic_sessions(tmp_path):
@@ -106,12 +104,49 @@ def test_old_style_presets_become_one_animation_prompt(tmp_path):
                                 "countdown": 6, "orientation": "portrait", "crop_x": 35}), encoding="utf-8")
     value = Settings.load(tmp_path)
     assert value.prompt == DEFAULT_PROMPT
-    assert "années 1990" in value.prompt and "poses d'origine" in value.prompt
-    assert value.countdown == 6 and value.orientation == "portrait" and value.crop_x == 35
+    assert "années 1990" in value.prompt and "composition et les poses d'origine" in value.prompt
+    assert value.countdown == 6 and value.orientation == "portrait"
     value.prompt = "My single modified prompt"
     value.save(tmp_path)
     assert Settings.load(tmp_path).prompt == "My single modified prompt"
     assert "styles" not in json.loads(path.read_text(encoding="utf-8"))
+    assert "crop_x" not in json.loads(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("prompt,expected", [
+    (LEGACY_PROMPT, DEFAULT_PROMPT),
+    (DEFAULT_PROMPT, DEFAULT_PROMPT),
+    ("A custom operator prompt", "A custom operator prompt"),
+])
+def test_prompt_update_preserves_custom_text(tmp_path, prompt, expected):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"prompt": prompt, "crop_x": 0, "crop_y": 100, "copies": 2}), encoding="utf-8")
+    loaded = Settings.load(tmp_path)
+    assert loaded.prompt == expected and loaded.copies == 2
+    loaded.save(tmp_path)
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    assert raw["prompt"] == expected and "crop_y" not in raw
+
+
+def test_frame_fits_whole_photo_without_cropping_edges(tmp_path):
+    photo = Image.new("RGB", (300, 100), "blue")
+    photo.paste("red", (0, 0, 50, 100))
+    photo.paste("green", (250, 0, 300, 100))
+    frame = tmp_path / "transparent.png"
+    Image.new("RGBA", (1200, 1800), (0, 0, 0, 0)).save(frame)
+    result = compose(photo, Settings(template=str(frame), orientation="portrait"))
+    assert result.getpixel((10, result.height // 2)) == (255, 0, 0)
+    assert result.getpixel((result.width - 10, result.height // 2)) == (0, 128, 0)
+    assert result.getpixel((result.width // 2, 10)) == (255, 255, 255)
+
+
+def test_restore_size_uses_margins_without_stretching_or_cutting():
+    photo = Image.new("RGB", (200, 100), "red")
+    restored = fit_without_crop(photo, (120, 180))
+    assert restored.size == (120, 180)
+    assert restored.getpixel((60, 10)) == (255, 255, 255)
+    assert restored.getpixel((0, 90)) == (255, 0, 0)
+    assert restored.getpixel((119, 90)) == (255, 0, 0)
 
 
 def test_empty_ai_prompt_rejected():
@@ -133,4 +168,3 @@ def test_gemini_text_response_is_not_fake_success():
         return BytesIO(b'{"candidates":[{"content":{"parts":[{"text":"No image"}]}}]}')
     with pytest.raises(RuntimeError, match="Aucune image"):
         GeminiProvider("test", "gemini-2.5-flash-image", opener).transform(demo_photo(), "Manga")
-

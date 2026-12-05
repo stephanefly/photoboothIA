@@ -70,7 +70,7 @@ def test_operator_can_paste_and_reveal_key_without_saving(studio_app, monkeypatc
         assert dialog.tabs.count() == 3
         assert [dialog.tabs.tabText(i) for i in range(3)] == ["Caméra", "Manga / IA", "Impression / fichiers"]
         assert dialog.findChildren(QTextEdit) == [dialog.prompt]
-        assert "années 1990" in dialog.prompt.toPlainText()
+        assert "animation japonaise des années 1990" in dialog.prompt.toPlainText()
         dialog.key_paste.click()
         assert dialog.key.text() == "fake-openai-test-key"
         assert dialog.key.echoMode() == QLineEdit.EchoMode.Password
@@ -124,4 +124,3 @@ def test_result_buttons_fit_on_compact_touch_screen(studio_app, tmp_path, failed
         assert window.result_image.height() >= 160
     finally:
         window.close()
-
