@@ -5,7 +5,7 @@ from time import monotonic
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtGui import QImage
 
-from .images import demo_photo, jpeg_bytes, open_photo
+from .images import demo_photo, jpeg_bytes, open_photo, rotate_photo
 from .canon import CanonCamera, CanonDisconnected
 
 
@@ -117,6 +117,7 @@ class CameraThread(QThread):
                     self.ready.emit()
                 if image is not None:
                     image.thumbnail((1280, 800))
+                    image = rotate_photo(image, self.settings.capture_rotation())
                     rgb = image.convert("RGB")
                     self.preview.emit(QImage(rgb.tobytes(), rgb.width, rgb.height, rgb.width * 3, QImage.Format.Format_RGB888).copy())
                 self.stop_event.wait(0.06)

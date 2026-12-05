@@ -3,7 +3,7 @@ import logging
 from time import perf_counter
 
 from PySide6.QtCore import QRectF, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPainterPath, QPen, QTransform
 from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabel,
                               QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -56,13 +56,15 @@ class ImageView(QWidget):
         self.setMinimumSize(220, 160)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
-    def set_image(self, image):
+    def set_image(self, image, rotation=0):
         if isinstance(image, QImage):
             self.image = image
         else:
             reader = QImageReader(str(image))
             reader.setAutoTransform(True)
             self.image = reader.read()
+        if rotation and not self.image.isNull():
+            self.image = self.image.transformed(QTransform().rotate(rotation))
         self.update()
 
     def paintEvent(self, event):

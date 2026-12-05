@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .ai import make_provider
-from .images import compose, fit_without_crop, open_photo
+from .images import compose, fit_without_crop, open_photo, rotate_photo
 
 
 @dataclass
@@ -37,7 +37,7 @@ def create_session(photo_bytes, settings):
 
 
 def finish_session(session, settings, manga=False, key="", keep_original=False):
-    photo = open_photo(session.original)
+    photo = rotate_photo(open_photo(session.original), settings.capture_rotation())
     original_size = photo.size
     session.ai_error = ""
     session.ai_details = ""

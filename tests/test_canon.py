@@ -380,3 +380,27 @@ def test_original_jpeg_keeps_exif_and_result_view_displays_its_orientation(qt_ap
     view = ImageView()
     view.set_image(session.original)
     assert (view.image.width(), view.image.height()) == (60, 90)
+
+
+def test_manual_canon_rotation_is_used_in_composition_and_original_preview(qt_app, tmp_path):
+    from myselfieai.widgets import ImageView
+    from myselfieai.workflow import create_session, finish_session
+
+    settings = Settings(camera='canon', canon_rotation=-90, output_dir=str(tmp_path))
+    settings.save(tmp_path)
+    settings = Settings.load(tmp_path)
+    photo = Image.new('RGB', (120, 80), 'blue')
+    photo.paste('red', (0, 0, 60, 80))
+    output = BytesIO()
+    photo.save(output, 'JPEG')
+    original = output.getvalue()
+    session = finish_session(create_session(original, settings), settings)
+    assert session.original.read_bytes() == original
+    with Image.open(session.final) as result:
+        assert result.size == (80, 120)
+        assert result.getpixel((40, 100))[0] > 240
+        assert result.getpixel((40, 20))[2] > 240
+    view = ImageView()
+    view.set_image(session.original, settings.capture_rotation())
+    assert (view.image.width(), view.image.height()) == (80, 120)
+    assert view.image.pixelColor(40, 100).red() > 240

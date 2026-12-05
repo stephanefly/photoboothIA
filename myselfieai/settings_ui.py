@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFil
                               QPushButton, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from .config import RETRO_PROMPT, data_dir, get_api_key, save_api_key
-from .images import compose, demo_photo, open_photo
+from .images import compose, demo_photo, open_photo, rotate_photo
 from .ai_test_ui import AITestDialog
 from .local_ai import local_ready
 from .printing import DNP_DRIVER_URL, print_image, printer_diagnostic, printer_names
@@ -66,6 +66,9 @@ class SettingsDialog(QDialog):
         self.canon_autofocus = QCheckBox('Demander l’autofocus au déclenchement si l’objectif est en AF')
         self.canon_autofocus.setChecked(settings.canon_autofocus)
         camera_form.addRow(self.canon_autofocus)
+        self.canon_rotation = self.combo([('Orientation du boîtier', 0), ('90° vers la gauche', -90),
+                                         ('90° vers la droite', 90), ('180°', 180)], settings.canon_rotation)
+        camera_form.addRow('Rotation du Canon', self.canon_rotation)
         self.canon_exposure = {}
         for name, title in (('iso', 'Sensibilité ISO'), ('aperture', 'Ouverture'), ('speed', 'Vitesse')):
             control = self.canon_exposure[name] = self.combo([('Réglage du boîtier', None)], None)
@@ -86,7 +89,7 @@ class SettingsDialog(QDialog):
             ('simulation', (self.simulation_row, self.simulation_note)),
             ('webcam', (self.webcam,)),
             ('canon', (self.canon_sdk_row, self.canon_link, self.canon_note, self.canon_test_button,
-                       self.canon_live_view, self.canon_autofocus, *self.canon_exposure.values(),
+                       self.canon_live_view, self.canon_autofocus, self.canon_rotation, *self.canon_exposure.values(),
                        self.canon_capture_button, self.canon_status)))
             for control in controls]
         self.camera.currentIndexChanged.connect(self.update_camera_source)
@@ -518,6 +521,7 @@ class SettingsDialog(QDialog):
         value.canon_sdk_dir = self.canon_sdk.text().strip()
         value.canon_live_view = self.canon_live_view.isChecked()
         value.canon_autofocus = self.canon_autofocus.isChecked()
+        value.canon_rotation = self.canon_rotation.currentData()
         value.canon_exposure = {name: control.currentData() for name, control in self.canon_exposure.items()
                                 if control.currentData() is not None}
 
@@ -544,6 +548,7 @@ class SettingsDialog(QDialog):
                     photo = camera.capture()
                     session = create_session(camera.jpeg, value)
                     photo.thumbnail((800, 600))
+                    photo = rotate_photo(photo, value.canon_rotation)
                     return camera.model_name, pil_qimage(photo), None, str(session.original)
                 options = {name: camera.exposure_codes(name) for name in EXPOSURE}
                 if not value.canon_live_view:
@@ -554,6 +559,7 @@ class SettingsDialog(QDialog):
                     photo = camera.read()
                     if photo is not None:
                         photo.thumbnail((800, 600))
+                        photo = rotate_photo(photo, value.canon_rotation)
                         return camera.model_name, pil_qimage(photo), options, 'aperçu reçu.'
                     time.sleep(0.06)
             finally:

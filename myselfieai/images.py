@@ -10,17 +10,36 @@ def open_photo(source):
         return ImageOps.exif_transpose(image).convert("RGB")
 
 
+def rotate_photo(photo, clockwise):
+    return photo.rotate(-clockwise, expand=True) if clockwise else photo
+
+
 def validate_template(path):
     with Image.open(path) as image:
         if image.format != "PNG" or "A" not in image.getbands():
             raise ValueError("Importer un PNG avec un canal de transparence.")
         if image.getchannel("A").getextrema()[0] == 255:
             raise ValueError("Ce PNG est opaque : la photo serait entièrement cachée.")
+        return image.convert("RGBA")
 
 
 def fit_without_crop(photo, size):
     """Même canevas demandé, proportions conservées, marges blanches si nécessaire."""
     return ImageOps.pad(photo.convert("RGB"), size, method=Image.Resampling.LANCZOS, color="white")
+
+
+def frame_photo_zone(frame):
+    """Repère l’ouverture quand la transparence forme un seul rectangle."""
+    transparent = frame.getchannel("A").point(lambda value: 255 if value <= 16 else 0)
+    box = transparent.getbbox()
+    if box is None:
+        return (0, 0, 100, 100)
+    left, top, right, bottom = box
+    width, height = right - left, bottom - top
+    if transparent.crop(box).histogram()[255] < 0.98 * width * height:
+        return (0, 0, 100, 100)
+    return (100 * left / frame.width, 100 * top / frame.height,
+            100 * width / frame.width, 100 * height / frame.height)
 
 
 def compose(photo, settings, preview=False):
@@ -36,19 +55,20 @@ def compose(photo, settings, preview=False):
     size = (1772, short) if settings.orientation == "paysage" else (short, 1772)
     if preview:
         size = tuple(round(n / 2) for n in size)
-    page = Image.new("RGBA", size, "white")
-    x, y, w, h = settings.photo_zone
+    frame = validate_template(settings.template)
+    if abs(frame.width / frame.height / (size[0] / size[1]) - 1) > 0.03:
+        raise ValueError("Le cadre PNG doit avoir le même format et la même orientation que la page.")
+    zone = tuple(settings.photo_zone)
+    if zone == (0, 0, 100, 100):
+        zone = frame_photo_zone(frame)
+    x, y, w, h = zone
     left, top = round(x * size[0] / 100), round(y * size[1] / 100)
-    width, height = max(1, round(w * size[0] / 100)), max(1, round(h * size[1] / 100))
+    right, bottom = round((x + w) * size[0] / 100), round((y + h) * size[1] / 100)
+    width, height = max(1, right - left), max(1, bottom - top)
+    page = Image.new("RGBA", size, "white")
     fitted = fit_without_crop(photo, (width, height))
     page.paste(fitted, (left, top))
-    if settings.template:
-        validate_template(settings.template)
-        with Image.open(settings.template) as frame:
-            # Ne jamais déformer un cadre dont les proportions sont incorrectes.
-            if abs(frame.width / frame.height / (size[0] / size[1]) - 1) > 0.03:
-                raise ValueError("Le cadre PNG doit avoir le même format et la même orientation que la page.")
-            page.alpha_composite(frame.convert("RGBA").resize(size, Image.Resampling.LANCZOS))
+    page.alpha_composite(frame.resize(size, Image.Resampling.LANCZOS))
     return page.convert("RGB")
 
 

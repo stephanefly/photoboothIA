@@ -360,6 +360,11 @@ paramètres. Un incident d’impression reste affiché pour intervention opérat
 
 ### Importer un cadre
 
+Si le PNG possède une seule ouverture rectangulaire transparente, la photo est centrée
+dans cette ouverture. Si la scène est couchée dès l’aperçu Canon, sélectionner
+**Paramètres → Caméra → Rotation du Canon**. La rotation s’applique à l’aperçu et au
+résultat. Le JPEG original reste disponible dans le dossier de session.
+
 - Créer le cadre dans Canva, Photoshop ou un autre outil et l’exporter en **PNG transparent**.
 - Format paysage **3:2**, idéalement 1772 × 1181 pixels ; portrait **2:3**,
   idéalement 1181 × 1772 pixels (100 × 150 mm à 300 dpi).

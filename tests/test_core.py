@@ -140,6 +140,27 @@ def test_frame_fits_whole_photo_without_cropping_edges(tmp_path):
     assert result.getpixel((result.width // 2, 10)) == (255, 255, 255)
 
 
+def test_portrait_photo_centers_in_transparent_opening(tmp_path):
+    frame = tmp_path / "portrait.png"
+    overlay = Image.new("RGBA", (300, 450), "gold")
+    overlay.paste((0, 0, 0, 0), (60, 15, 240, 285))
+    overlay.save(frame)
+    photo = Image.new("RGB", (200, 300), "blue")
+    photo.paste("red", (0, 0, 200, 20))
+    photo.paste("green", (0, 280, 200, 300))
+    settings = Settings(template=str(frame), orientation="portrait")
+
+    for preview in (False, True):
+        rendered = compose(photo, settings, preview=preview)
+        center = rendered.width // 2
+        assert rendered.getpixel((center, round(rendered.height * 25 / 450))) == (255, 0, 0)
+        assert rendered.getpixel((center, round(rendered.height * 275 / 450))) == (0, 128, 0)
+        assert rendered.getpixel((center, round(rendered.height * 300 / 450))) == (255, 215, 0)
+    settings.photo_zone = [20, 20, 60, 60]
+    rendered = compose(photo, settings)
+    assert rendered.getpixel((rendered.width // 2, 100)) == (255, 255, 255)
+
+
 def test_restore_size_uses_margins_without_stretching_or_cutting():
     photo = Image.new("RGB", (200, 100), "red")
     restored = fit_without_crop(photo, (120, 180))

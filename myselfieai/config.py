@@ -114,6 +114,7 @@ class Settings:
     canon_sdk_dir: str = ""
     canon_live_view: bool = True
     canon_autofocus: bool = True
+    canon_rotation: int = 0
     canon_exposure: dict = field(default_factory=dict)
     setup_completed: bool = False
     simulation_image: str = ""
@@ -149,6 +150,8 @@ class Settings:
             raise ValueError("Profil imprimante inconnu.")
         if self.camera not in {"simulation", "webcam", "canon"}:
             raise ValueError("Source caméra inconnue.")
+        if type(self.canon_rotation) is not int or self.canon_rotation not in {-90, 0, 90, 180}:
+            raise ValueError("Rotation Canon incorrecte.")
         if self.ai_provider not in {"simulation", "gemini", "openai", "local"}:
             raise ValueError("Fournisseur IA inconnu.")
         if self.openai_quality not in {"low", "medium", "high"}:
@@ -222,6 +225,9 @@ class Settings:
 
     def output_path(self):
         return Path(self.output_dir) if self.output_dir else data_dir() / "photos"
+
+    def capture_rotation(self):
+        return self.canon_rotation if self.camera == "canon" else 0
 
 
 def get_api_key(provider="openai"):

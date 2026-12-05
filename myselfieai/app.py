@@ -430,7 +430,10 @@ class BoothWindow(QMainWindow):
             self.result_actions.addWidget(self.restart_button, 0, 1)
         self.print_button.setEnabled(not failed)
         self.print_button.setText("PDF de test" if self.settings.printer == PDF_PRINTER else "Imprimer")
-        self.result_image.set_image(session.original if failed else session.final)
+        if failed:
+            self.result_image.set_image(session.original, self.settings.capture_rotation())
+        else:
+            self.result_image.set_image(session.final)
         self.result_status.setText(session.ai_error if failed else (
             "Démo · sans IA" if session.simulated else ""))
         self.result_status.setVisible(bool(self.result_status.text()))
