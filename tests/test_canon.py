@@ -363,3 +363,20 @@ def test_reconnect_after_interrupted_capture_does_not_trigger_automatically(qt_a
     finally:
         thread.stop()
         assert thread.wait(2000)
+
+
+def test_original_jpeg_keeps_exif_and_result_view_displays_its_orientation(qt_app, tmp_path):
+    from myselfieai.widgets import ImageView
+    from myselfieai.workflow import create_session
+
+    image = Image.new('RGB', (90, 60), 'green')
+    exif = image.getexif()
+    exif[274] = 6
+    output = BytesIO()
+    image.save(output, 'JPEG', exif=exif)
+    original = output.getvalue()
+    session = create_session(original, Settings(output_dir=str(tmp_path)))
+    assert session.original.read_bytes() == original
+    view = ImageView()
+    view.set_image(session.original)
+    assert (view.image.width(), view.image.height()) == (60, 90)
