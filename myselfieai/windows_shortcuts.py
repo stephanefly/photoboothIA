@@ -1,4 +1,4 @@
-"""Adapter l’ancien raccourci de mise à jour après le déplacement des .cmd."""
+"""Adapter les anciens raccourcis détenus par l'application."""
 import logging
 import os
 from pathlib import Path
@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-REPAIR_SCRIPT = r"""+$ErrorActionPreference = 'Stop'
+REPAIR_SCRIPT = r"""$ErrorActionPreference = 'Stop'
 $project = $env:MYSELFIEAI_SHORTCUT_PROJECT
 $link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Mettre a jour MySelfieAI.lnk'
 if (Test-Path -LiteralPath $link) {
@@ -16,6 +16,21 @@ if (Test-Path -LiteralPath $link) {
     if ($shortcut.TargetPath -ieq $old) {
         $shortcut.TargetPath = Join-Path $project 'windows\Mettre_a_jour.cmd'
         $shortcut.WorkingDirectory = $project
+        $shortcut.Save()
+    }
+}
+$launcher = Join-Path $project 'windows\Demarrer.ps1'
+$appLink = Join-Path ([Environment]::GetFolderPath('Desktop')) 'MySelfieAI.lnk'
+if ((Test-Path -LiteralPath $launcher) -and (Test-Path -LiteralPath $appLink)) {
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($appLink)
+    $oldPython = Join-Path $project '.venv\Scripts\pythonw.exe'
+    $oldArguments = ([string][char]34) + (Join-Path $project 'main.py') + ([string][char]34)
+    if (($shortcut.TargetPath -ieq $oldPython) -and ($shortcut.Arguments -ceq $oldArguments)) {
+        $shortcut.TargetPath = Join-Path $PSHOME 'powershell.exe'
+        $shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + ([string][char]34) + $launcher + ([string][char]34)
+        $shortcut.WorkingDirectory = $project
+        $shortcut.WindowStyle = 7
         $shortcut.Save()
     }
 }

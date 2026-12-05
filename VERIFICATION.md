@@ -1,4 +1,41 @@
-# Vérification du prototype 0.4.0
+# Vérification du prototype 0.5.0
+
+## Préparation et lancement assistés — 0.5.0
+
+Assistant réel au premier lancement, réouverture depuis les paramètres ou
+`windows/Configurer.cmd`, recherche bornée des DLL, détection USB Windows en
+lecture seule, files DS620 avec papier déclaré compatible, import de ZIP/dossier
+Canon avec contrôle d'architecture. Détection sans capture, impression ou appel IA.
+Les propositions ne sont appliquées qu'au clic ; styles, clés, copies, impression
+automatique et dossiers existants restent conservés. L'annulation des paramètres
+ne sauvegarde pas les nouvelles préférences ; une installation système explicitement
+demandée reste une action distincte.
+
+Tests ajoutés : 19 tests de préparation matériel et 7 tests Qt de l'assistant.
+ZIP Canon x86/x64, dépendances, ambiguïtés, chemins invalides, installations
+précédentes conservées ; détection sans exécution du SDK ; DNP changé/refusé,
+annulation UAC, délai, indicateurs DPInst et absence de reprise automatique ;
+détection avant application, import réussi/échoué, sauvegarde initiale et annulation.
+L'interface réelle est capturée à 900 × 650 dans `exemples/apercu_installation.png`.
+
+Le paquet DNP a été **réellement téléchargé depuis son lien officiel**, son SHA-256
+contrôlé et son contenu extrait avec le code livré. Le Readme et le lanceur du
+fabricant ont été inspectés ; aucun exécutable du paquet n'a été lancé. Le hash
+exact et le nom du paquet figurent dans MATERIEL.md. L'assistant appelle le DPInst
+du constructeur, attend sa fin et conserve la confirmation administrateur Windows.
+Il ne redémarre pas Windows et ne confond pas fin de l'installateur et sortie papier.
+
+Le lancement vérifie les imports, ouvre la réparation si nécessaire et tente
+Python 3.12 x64 via winget en l'absence de Python compatible. Aucun environnement
+existant n'est supprimé. Sept corps de scripts PowerShell (fichier et commandes
+embarquées) ont été analysés sans erreur par le parseur **PowerShell 7.4.6 Linux**
+officiel. Ce contrôle syntaxique ne valide pas leur exécution Windows PowerShell
+5.1, CMD, winget, COM, UAC, raccourcis ou installateur pilote. Ces actions restent
+à tester sur le PC, ainsi que le Canon 550D et l'impression physique DS620.
+
+Les anciennes fonctions Canon, styles, Local/OpenAI, absence de recadrage,
+compteur, conservation de l'original et arrêt de l'impression après échec
+restent couvertes par la suite complète. Aucun EXE compilé pour cette mise à jour.
 
 ## Canon EOS 550D et DNP DS620 — 0.4.0
 
@@ -328,7 +365,7 @@ Commande exécutée :
 QT_QPA_PLATFORM=offscreen python -m pytest -q --junitxml=tests_results.xml
 ```
 
-**174 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
+**200 tests réussis, aucun échec.** Un avertissement de dépréciation provient du
 plugin `anyio` installé dans l’environnement de test, pas du photobooth.
 Le fichier `tests_results.xml` contient le rapport machine.
 
@@ -374,7 +411,7 @@ keyring 25.7.0, pytest 9.2.0. Les fourchettes de versions sont dans les fichiers
 
 | Élément | Validation restante sur le PC Windows |
 | --- | --- |
-| Installation Windows | Exécuter `windows/Installer_et_lancer.cmd`, vérifier les dépendances et les raccourcis bureau, dont la migration de l’ancienne cible |
+| Installation Windows | Exécuter `windows/Installer_et_lancer.cmd`, vérifier winget/Python, réparation des imports, assistant, installation DNP/UAC, dépendances et raccourcis bureau |
 | Exécutable Windows | Lancer `windows/Construire_exe.cmd`, puis tester le dossier distribué sur une machine sans Python ; aucun .exe Windows n’est livré ici |
 | Webcam réelle | Vérifier autorisations, index, résolution, qualité et vitesse de capture |
 | Canon EDSDK | Connecteur implémenté ; charger les DLL x64 officielles sur Windows 11 puis vérifier le 550D, autofocus, flash, firmware, USB, veille et reconnexions |

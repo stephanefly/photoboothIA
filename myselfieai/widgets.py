@@ -89,6 +89,7 @@ class ImageView(QWidget):
 
 
 class Job(QThread):
+    progress = Signal(str)
     succeeded = Signal(object)
     failed = Signal(str)
 

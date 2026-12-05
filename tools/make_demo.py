@@ -4,6 +4,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pathlib import Path
 import sys
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -16,6 +17,7 @@ from myselfieai.config import Settings
 from myselfieai.images import demo_photo, jpeg_bytes
 from myselfieai.printing import print_image
 from myselfieai.settings_ui import SettingsDialog
+from myselfieai.setup_ui import QuickSetupDialog
 from myselfieai.widgets import STYLESHEET
 from myselfieai.workflow import create_session, finish_session
 
@@ -85,6 +87,18 @@ def main():
     app.processEvents()
     ai_dialog.grab().save(str(examples / "apercu_test_ia.png"))
     ai_dialog.close()
+    setup = QuickSetupDialog(Settings())
+    setup.resize(900, 650)
+    setup.show()
+    deadline = time.monotonic() + 30
+    while setup.report is None or setup.job is not None:
+        app.processEvents()
+        if time.monotonic() > deadline:
+            raise RuntimeError("La recherche matérielle n'a pas terminé pour l'aperçu.")
+        time.sleep(0.01)
+    app.processEvents()
+    setup.grab().save(str(examples / "apercu_installation.png"))
+    setup.close()
     print("Aperçus Qt et PDF générés dans", examples)
 
 

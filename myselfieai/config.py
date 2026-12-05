@@ -105,6 +105,7 @@ class Settings:
     camera: str = "simulation"
     webcam_index: int = 0
     canon_sdk_dir: str = ""
+    setup_completed: bool = False
     simulation_image: str = ""
     ai_provider: str = "simulation"
     ai_model: str = "gemini-2.5-flash-image"

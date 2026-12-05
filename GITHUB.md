@@ -7,7 +7,9 @@ Les scripts ne créent pas un dépôt distant ni de compte GitHub automatiquemen
 ## Sur le PC du photobooth — une seule fois
 
 1. Fermer l’ancienne application.
-2. Garder Python 3.12 64 bits, déjà utilisé pour le prototype.
+2. Garder Python 3.12 64 bits s'il est déjà installé. Le lanceur le recherche,
+   puis tente l'installation par `winget` si nécessaire et disponible ; sinon
+   installer Python manuellement depuis python.org puis relancer.
 3. Installer Git pour Windows depuis https://git-scm.com/downloads/win si nécessaire.
 4. Lancer **windows/Installer_depuis_GitHub.cmd** depuis l’archive ou le code téléchargé.
    Pour un dépôt privé, Git peut demander une connexion à ton compte GitHub via
@@ -27,13 +29,16 @@ peut rester à examiner avant une nouvelle tentative. Il ne le supprime pas auto
 3. Double-cliquer sur **Mettre a jour MySelfieAI**.
 4. Quand la mise à jour est terminée, ouvrir **MySelfieAI**.
 
-Il n’y a aucune compilation : le raccourci lance directement le code Python avec
-`pythonw.exe`, sans navigateur ni console visible. Les dépendances sont vérifiées
-par pip. La construction `.exe` reste une autre possibilité pour une distribution future.
+Il n’y a aucune compilation : le raccourci appelle `windows/Demarrer.ps1`,
+vérifie les imports requis puis lance le code avec `pythonw.exe`, sans navigateur
+ni console visible quand l'environnement est prêt. Si l'environnement ou des
+dépendances manquent, il ouvre la préparation en console pour montrer sa progression
+ou l'erreur. La construction `.exe` reste une possibilité de distribution future.
 
-Tous les `.cmd` se trouvent dans `windows/`. Le raccourci MySelfieAI continue de
-lancer Python à la racine. Au premier lancement après ce déplacement, l’application
-adapte l’ancien raccourci de mise à jour s’il vise encore le fichier à la racine.
+Tous les `.cmd` se trouvent dans `windows/`. Le travail reste à la racine du projet.
+Au premier lancement, l'application adapte l'ancien raccourci de mise à jour
+s'il vise encore le fichier à la racine, et son ancien raccourci Python direct
+vers le lanceur qui vérifie les dépendances. Les raccourcis personnalisés restent intacts.
 En cas d’erreur de migration du raccourci, exécuter `windows/Installer_et_lancer.cmd`.
 
 La mise à jour refuse de démarrer si l’application est ouverte, si des fichiers de
@@ -46,6 +51,7 @@ automatique et aucune suppression forcée des changements locaux.
 Les réglages, cadres importés, photos et journaux restent dans les données locales
 `%LOCALAPPDATA%\MySelfieAI` ou le dossier photos choisi. Les clés API restent dans
 le coffre Windows ou le fichier local `config.yaml`, ignoré par Git.
+Saisir une nouvelle clé dans **Paramètres IA** suffit ; aucun YAML n'est nécessaire.
 Ces données ne sont pas envoyées sur GitHub. Seul `config.yaml.example`, sans clé,
 est versionné. `config.yaml` ne bloque pas la mise à jour et n’est pas écrasé par elle.
 L’ancienne copie ZIP dans `application` reste en place ; le raccourci pointe désormais

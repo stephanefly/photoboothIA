@@ -33,6 +33,8 @@ class SettingsDialog(QDialog):
         layout.addWidget(label("ESPACE OPÉRATEUR", "eyebrow"))
         layout.addWidget(label("Configurez votre studio", "title"))
         layout.addWidget(label("Caméra, transformation et impression.", "muted"))
+        self.quick_setup_button = button('Installation rapide · rechercher et configurer le matériel', self.quick_setup, True)
+        layout.addWidget(self.quick_setup_button)
         self.tabs = QTabWidget()
         self.tabs.setUsesScrollButtons(True)
         layout.addWidget(self.tabs)
@@ -408,6 +410,30 @@ class SettingsDialog(QDialog):
     def open_support(self, url):
         if not QDesktopServices.openUrl(QUrl(url)):
             QMessageBox.information(self, 'Page du fabricant', 'Ouvrir cette adresse :\n' + url)
+
+    def quick_setup(self):
+        if self.jobs:
+            return
+        from .setup_ui import QuickSetupDialog
+        value = copy.deepcopy(self.value)
+        value.camera = self.camera.currentData()
+        value.canon_sdk_dir = self.canon_sdk.text().strip()
+        value.printer = self.printer.currentData()
+        value.printer_profile = self.printer_profile.currentData()
+        value.ai_provider = self.provider.currentData()
+        dialog = QuickSetupDialog(value, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            result = dialog.value
+            self.camera.setCurrentIndex(self.camera.findData(result.camera))
+            self.canon_sdk.setText(result.canon_sdk_dir)
+            self.refresh_printers()
+            if self.printer.findData(result.printer) < 0:
+                self.printer.addItem(result.printer, result.printer)
+            self.printer.setCurrentIndex(self.printer.findData(result.printer))
+            self.printer_profile.setCurrentIndex(self.printer_profile.findData(result.printer_profile))
+            self.value.setup_completed = result.setup_completed
+            self.canon_status.setText('Réglages détectés. Enregistrer pour les conserver.')
+            self.printer_status.setText('Réglages détectés. Tester l’impression sur la borne.')
 
     def refresh_printers(self):
         current = self.printer.currentData()

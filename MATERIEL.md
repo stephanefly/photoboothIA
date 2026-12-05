@@ -8,6 +8,44 @@ DLL Canon n'a été testé dans l'environnement de développement Linux.
 `windows/Aide_materiel.cmd` ouvre les deux sites officiels et le dossier local
 proposé pour le SDK ; ce lanceur n'installe aucun pilote et n'accepte aucune licence.
 
+## Commencer par l'assistant
+
+Ouvrir **Paramètres → Installation rapide**, ou double-cliquer sur
+**windows/Configurer.cmd**. L'assistant apparaît aussi au premier lancement.
+
+1. Brancher et allumer le Canon et la DS620 ; fermer EOS Utility/dslrBooth.
+2. **Importer le ZIP Canon** obtenu depuis le portail Canon (ou le déposer dans
+   la fenêtre). Le logiciel choisit les DLL de la bonne architecture et conserve
+   leurs dépendances voisines dans `%LOCALAPPDATA%\MySelfieAI\canon_sdk`.
+   Un dossier déjà extrait peut aussi être importé. Aucun SDK n'est fourni ici.
+3. Si nécessaire, **Installer le pilote DS620** : téléchargement depuis le lien
+   officiel DNP, contrôle SHA-256 du paquet, ouverture de l'installateur constructeur.
+   Confirmer la demande administrateur Windows et terminer cet installateur.
+   Aucun redémarrage n'est effectué automatiquement.
+4. **Rechercher le matériel**, puis **Tester l'aperçu Canon**. L'aperçu ne prend
+   pas de photo. Une seule caméra et une seule file DS620 compatibles sont
+   proposées automatiquement ; en cas d'ambiguïté, choisir dans les paramètres.
+5. **Utiliser le matériel trouvé**. Depuis les paramètres, cliquer ensuite
+   **Enregistrer** ; **Annuler** abandonne les changements de réglages. L'installation
+   d'un pilote ou la copie explicite de DLL reste effectuée même si on annule.
+6. Vérifier une capture vers PDF, puis une impression papier volontaire.
+
+Le SDK déjà configuré, le dossier `canon_sdk` local et certains dossiers Canon
+extraits dans Téléchargements sont recherchés sans parcourir le disque entier.
+Les DLL sont vérifiées sans les charger pendant la recherche. Les versions
+différentes ne sont pas choisies arbitrairement. **Garder mes réglages** conserve
+les réglages précédents, sans appliquer les propositions matérielles.
+
+Le paquet DNP Windows 11 actuellement vérifié est `Win_11_DP-DS620_Driver-1-3.zip`
+(pilote 2.0.1.2 dans son fichier Readme), empreinte SHA-256 :
+`414f663aede353928e14c898aaacf4157aae7cfd02bdda42639d3a2480779c06`.
+**Pilote déjà téléchargé** accepte ce même paquet hors ligne. Un autre paquet
+reste installable manuellement depuis le site DNP, sans être exécuté par cet
+assistant. Le téléchargement est déclenché uniquement par l'opérateur.
+
+La présence d'une file d'impression n'atteste pas du papier, du ruban ou de
+la liaison USB. Les étapes manuelles ci-dessous restent disponibles si nécessaire.
+
 ## Canon EOS 550D / Rebel T2i / Kiss X4
 
 1. Obtenir **Canon EDSDK Windows x64** via https://developers.canon-europe.com/.
@@ -69,7 +107,8 @@ Sources Canon consultées le 5 décembre 2026 :
 
 ## DNP DS620 (DP-DS620), USB
 
-1. Ouvrir https://dnpphoto.eu/fr/telechargements/ ou le bouton **Pilote DNP DS620 —
+1. Utiliser **Installation rapide → Installer le pilote DS620**, ou installer
+   manuellement depuis https://dnpphoto.eu/fr/telechargements/ et le bouton **Pilote DNP DS620 —
    Windows 11** dans Impression. Choisir le **pilote DS620 Windows 11**, respecter
    les instructions du fabricant et les éventuelles demandes administrateur.
    Aucun changement de firmware n'est nécessaire pour installer ce code.
@@ -107,7 +146,10 @@ Les chemins SDK/profil imprimante sont conservés dans les réglages locaux.
 Pour un EXE, conserver le SDK dans le dossier utilisateur local choisi ou dans
 un dossier externe dont le chemin est renseigné dans Caméra. Les DLL ne sont
 pas incorporées automatiquement par PyInstaller. Le lanceur d'aide et ce guide
-sont copiés à côté de l'application par le script de construction.
+sont copiés à côté de l'application par le script de construction, ainsi que
+`windows/Configurer.cmd` qui ouvre l'EXE avec `--setup`. Le moteur local et son
+installateur restent externes dans le dossier distribué. Aucun EXE construit
+pour cette version n'a été testé ici.
 
 Les DLL, installateurs, dossiers `canon_sdk/` et `drivers/`, poids et environnements
 Python sont exclus des archives source. Aucun pilote/DLL propriétaire n'est

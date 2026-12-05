@@ -126,7 +126,7 @@ def test_generated_archive_excludes_secret_yaml(tmp_path, monkeypatch):
     from tools import package
     root = tmp_path / "project"
     (root / "tools").mkdir(parents=True)
-    for name in ("main.py", "README.md", "MATERIEL.md", "windows/Aide_materiel.cmd", "windows/Installer_et_lancer.cmd", "windows/Installer_IA_locale.cmd", "windows/Preparer_local.cmd", "VERIFICATION.md"):
+    for name in ("main.py", "README.md", "MATERIEL.md", "windows/Aide_materiel.cmd", "windows/Configurer.cmd", "windows/Demarrer.ps1", "windows/Preparer_Python.cmd", "windows/Installer_et_lancer.cmd", "windows/Installer_IA_locale.cmd", "windows/Preparer_local.cmd", "VERIFICATION.md"):
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("test\n")

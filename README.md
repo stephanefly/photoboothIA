@@ -3,22 +3,49 @@
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
-## Canon 550D et DNP DS620 — version 0.4.0
+## Installation rapide — version 0.5.0
+
+Au premier lancement, l'assistant **Préparons votre photobooth** recherche le
+Canon USB, les DLL Canon déjà présentes et les files DS620 avec un format 4 × 6.
+**Utiliser le matériel trouvé** applique les propositions ; **Garder mes réglages**
+continue sans les appliquer. Les styles, clés, copies et options d'impression
+existants sont conservés. Une file Windows détectée ne prouve pas une connexion
+USB ni une sortie papier.
+
+| Action | Automatisation |
+| --- | --- |
+| Lancer le logiciel | Vérification des dépendances ; préparation visible si l'environnement manque ou est incomplet |
+| Installer Python | Tentative Python 3.12 x64 par `winget` si disponible ; lien python.org en cas d'échec |
+| Préparer le Canon | Importer ou déposer le ZIP officiel : sélection des DLL compatibles et copie dans un dossier local durable |
+| Préparer la DS620 | **Installer le pilote DS620** télécharge le paquet officiel vérifié puis ouvre son installateur avec la confirmation administrateur Windows |
+| Vérifier le Canon | **Tester l'aperçu Canon** ouvre le live view sans prendre de photo |
+| Refaire la préparation | **Paramètres → Installation rapide** ou `windows/Configurer.cmd` |
+
+Le téléchargement du SDK nécessite toujours l'accès développeur Canon. Aucun
+pilote, prise de photo, impression ou appel IA n'est lancé à la simple détection.
+Le pilote DNP n'est installé qu'au clic explicite ; terminer son assistant Windows,
+puis rechercher à nouveau le matériel. L'import hors ligne accepte le même ZIP
+DNP vérifié. Si le fabricant change son paquet, utiliser son site ou mettre l'app
+à jour. Les confirmations Windows ne sont pas contournées.
+
+![Assistant de préparation Qt](exemples/apercu_installation.png)
+
+## Canon 550D et DNP DS620
 
 | Matériel | Ajout dans le logiciel | Préparation sur le PC |
 | --- | --- | --- |
 | Canon EOS 550D | Session EDSDK, live view, déclenchement AF selon le boîtier et téléchargement du JPEG ; test opérateur sans déclencher | SDK Canon Windows x64 officiel, DLL et dépendances du même paquet, USB, mode photo/JPEG ; fermer EOS Utility/dslrBooth |
 | DNP DS620 | Profil 4 × 6, vérification du papier déclaré par le pilote, diagnostic sans imprimer, copies gérées une fois | Pilote DS620 Windows 11 officiel, papier/ruban, choix de la file et du profil dans Impression |
 
-Dans **Caméra**, choisir **Canon EOS 550D — EDSDK**, sélectionner le dossier
+Utiliser d'abord **Installation rapide**. Les réglages manuels restent disponibles :
+dans **Caméra**, choisir **Canon EOS 550D — EDSDK**, sélectionner le dossier
 contenant `EDSDK.dll`, puis tester l’aperçu et Enregistrer. Dans **Impression**,
-le bouton du pilote ouvre le site DNP ; installer le pilote sur Windows,
 **Actualiser les imprimantes**, sélectionner la DS620 et vérifier le papier.
 Le test d’impression réel consomme une feuille.
 
 Le code est fourni et testé avec des interfaces SDK/pilote simulées. Les DLL
-Canon et les pilotes propriétaires ne sont pas inclus ni installés par cette
-mise à jour. Aucun essai physique n’a été réalisé ici. Procédure complète,
+Canon et les pilotes propriétaires ne sont pas inclus dans les sources. Leur
+installation sur Windows reste une action opérateur. Aucun essai physique n’a été réalisé ici. Procédure complète,
 sources officielles, limites et version EXE : [MATERIEL.md](MATERIEL.md).
 Le lanceur `windows/Aide_materiel.cmd` ouvre les sites fabricants.
 Les aperçus [Caméra](exemples/apercu_camera.png) et
@@ -97,15 +124,19 @@ Tous les fichiers `.cmd` sont regroupés dans **`windows/`** :
 | `windows/Installer_depuis_GitHub.cmd` | Première installation GitHub |
 | `windows/Installer_et_lancer.cmd` | Installer les dépendances et créer les raccourcis |
 | `windows/Lancer.cmd` | Lancer le code Python |
+| `windows/Configurer.cmd` | Ouvrir directement l'assistant de préparation |
+| `windows/Demarrer.ps1` | Démarrage discret et réparation des dépendances via le raccourci bureau |
 | `windows/Mettre_a_jour.cmd` | Mettre à jour sans compilation |
 | `windows/Construire_exe.cmd` | Compiler plus tard, sur Windows |
 | `windows/Installer_IA_locale.cmd` | Installer le moteur local optionnel RX 580 |
 | `windows/Preparer_local.cmd` | Préparation interne du dossier local |
+| `windows/Preparer_Python.cmd` | Détection interne de Python et installation par winget si nécessaire |
 | `windows/Aide_materiel.cmd` | Ouvrir les sites SDK Canon et pilote DNP DS620 |
 
 La racine du projet reste le dossier de travail. Après cette mise à jour, lancer
-MySelfieAI une fois : l’ancien raccourci de mise à jour est adapté en arrière-plan
-s’il vise encore le `.cmd` à la racine. Un raccourci personnalisé n’est pas modifié.
+MySelfieAI une fois : les anciens raccourcis détenus par l'application sont adaptés
+en arrière-plan (mise à jour à la racine et lancement direct par pythonw).
+Un raccourci personnalisé n’est pas modifié.
 En cas de souci, lancer `windows/Installer_et_lancer.cmd` pour recréer les raccourcis.
 
 ## Prompt français et dimensions conservées — version 0.2.5
@@ -231,20 +262,22 @@ ni configuration de capture pour cette première génération.
 
 ## Tester sur ton PC Windows
 
-1. Installer **Python 3.12 64 bits** depuis https://www.python.org/downloads/windows/
-   en conservant le lanceur Python (`py`).
-2. Décompresser entièrement l’archive sur le PC ou le NAS.
+1. Décompresser entièrement l’archive sur le PC ou le NAS.
    Ne pas lancer depuis l’intérieur du ZIP.
-3. Double-cliquer sur **windows/Installer_et_lancer.cmd**. Internet est nécessaire pour
-   télécharger les dépendances lors de cette première installation.
-4. L’application s’ouvre et un raccourci **MySelfieAI** est créé sur le bureau.
+2. Double-cliquer sur **windows/Installer_et_lancer.cmd**. Il réutilise Python
+   3.12 64 bits ou tente de l'installer avec le gestionnaire Windows `winget`.
+   Si cette étape échoue, installer Python depuis https://www.python.org/downloads/windows/
+   avec le lanceur `py`, puis relancer le script. Internet est nécessaire pour
+   Python et les dépendances lors de cette première installation.
+3. L’application s’ouvre et un raccourci **MySelfieAI** est créé sur le bureau.
    Avec l’installation ZIP, le logiciel et son environnement Python sont copiés/installés
    dans `%LOCALAPPDATA%\MySelfieAI\application`. Avec Git, ils restent dans le dépôt
    `%USERPROFILE%\PycharmProjects\photoboothIA`. Le raccourci pointe vers la copie active,
    et fonctionne même si le NAS est ensuite déconnecté (hors fichiers photos que tu
    choisis explicitement d’enregistrer sur le NAS).
-5. Cliquer sur **Commencer**, choisir classique ou manga, puis prendre une photo.
-   Le premier lancement utilise une illustration locale et le mode **PDF (test)**.
+4. L'assistant propose le matériel détecté. Pour tester sans matériel, cliquer
+   **Garder mes réglages**, puis **Commencer**, classique ou manga et prendre une photo.
+   Les réglages initiaux utilisent une illustration locale et le mode **PDF (test)**.
    Aucun crédit API ni papier n’est consommé.
 
 Le raccourci lance une application de bureau Python/Qt, sans navigateur.

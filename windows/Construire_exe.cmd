@@ -3,8 +3,10 @@ rem Lanceur Windows range dans windows/ ; Preparer_local place le travail a la r
 setlocal EnableExtensions DisableDelayedExpansion
 call "%~dp0Preparer_local.cmd"
 if errorlevel 1 goto failed
+call "%~dp0Preparer_Python.cmd"
+if errorlevel 1 goto failed
 if not exist ".venv\Scripts\python.exe" (
-    py -3.12 -m venv .venv
+    "%MSB_PYTHON%" -m venv .venv
     if errorlevel 1 goto failed
 )
 ".venv\Scripts\python.exe" -m pip install -r requirements-dev.txt
@@ -18,6 +20,8 @@ if errorlevel 1 goto failed
 copy /Y "windows\Installer_IA_locale.cmd" "dist\MySelfieAI\windows\Installer_IA_locale.cmd" >nul
 if errorlevel 1 goto failed
 copy /Y "windows\Aide_materiel.cmd" "dist\MySelfieAI\windows\Aide_materiel.cmd" >nul
+if errorlevel 1 goto failed
+copy /Y "windows\Configurer.cmd" "dist\MySelfieAI\windows\Configurer.cmd" >nul
 if errorlevel 1 goto failed
 copy /Y "MATERIEL.md" "dist\MySelfieAI\MATERIEL.md" >nul
 if errorlevel 1 goto failed

@@ -570,6 +570,7 @@ class BoothWindow(QMainWindow):
 def main():
     parser = argparse.ArgumentParser(description="MySelfieAI — photobooth Windows")
     parser.add_argument("--windowed", action="store_true", help="Démarrer en fenêtre (F11 bascule le plein écran)")
+    parser.add_argument('--setup', action='store_true', help='Ouvrir la préparation du matériel')
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
     app.setApplicationName("MySelfieAI")
@@ -582,11 +583,16 @@ def main():
     data_dir().mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(data_dir() / "myselfieai.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, handlers=[handler], format="%(asctime)s %(levelname)s %(message)s")
+    load_failed = False
     try:
         settings = Settings.load()
     except Exception:
+        load_failed = True
         QMessageBox.warning(None, "Réglages illisibles", "Les réglages enregistrés sont invalides. Le prototype démarre en simulation. Le fichier existant est conservé jusqu’au prochain enregistrement.")
         settings = Settings()
+    if not load_failed and (args.setup or not settings.setup_completed):
+        from .setup_ui import configure_on_start
+        settings = configure_on_start(settings, force=args.setup)
     window = BoothWindow(settings)
     window.show() if args.windowed else window.showFullScreen()
     # L’ancien .cmd peut avoir été déplacé par Git pendant sa propre exécution.
