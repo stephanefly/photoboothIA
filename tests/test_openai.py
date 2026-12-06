@@ -136,7 +136,11 @@ def test_openai_missing_key_fallback(tmp_path):
 
 
 def test_secrets_are_isolated_by_provider(monkeypatch):
-    import keyring
+    from myselfieai import platforms
+    if platforms.is_linux():
+        from myselfieai.platforms.linux import secrets as keyring
+    else:
+        import keyring
     for name in ("OPENAI_API_KEY", "MYSELFIEAI_OPENAI_KEY", "MYSELFIEAI_GEMINI_KEY"):
         monkeypatch.delenv(name, raising=False)
     saved = {}
