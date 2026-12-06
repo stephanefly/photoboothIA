@@ -742,12 +742,18 @@ def main():
     parser.add_argument("--windowed", action="store_true", help="Démarrer en fenêtre (F11 bascule le plein écran)")
     parser.add_argument('--setup', action='store_true', help='Ouvrir la préparation du matériel')
     parser.add_argument('--diagnostic', type=Path, help='Écrire un diagnostic matériel JSON et quitter')
+    parser.add_argument('--verify-installed-version', help=argparse.SUPPRESS)
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
     app.setApplicationName("MySelfieAI")
     app.setWindowIcon(QIcon(str(Path(__file__).with_name("assets") / "MySelfieAI.ico")))
     load_brand_fonts()
     app.setStyleSheet(STYLESHEET)
+    if args.verify_installed_version:
+        from . import __version__
+        if args.verify_installed_version != __version__:
+            sys.exit(1)
+        return
     if args.diagnostic:
         import json
         import platform

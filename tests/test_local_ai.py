@@ -51,7 +51,7 @@ with Image.open(payload['source']) as image:
     assert max(image.size) <= payload['resolution']
     Image.new('RGB', image.size, 'green').save(payload['output'])
 Path(payload['response']).write_text(json.dumps({'ok': True}), encoding='utf-8')
-''')
+''', encoding='utf-8')
     monkeypatch.setattr('myselfieai.local_ai.local_paths', lambda: (root, Path(sys.executable), worker))
     monkeypatch.setattr('myselfieai.local_ai.local_ready', lambda: True)
     def no_network(*args, **kwargs):

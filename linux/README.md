@@ -25,7 +25,7 @@ Sélectionner **Paramètres IA → OpenAI** et enregistrer la clé dans le trous
 
 ## Mises à jour et restauration
 
-L’application installée vérifie les versions au démarrage et depuis **Paramètres → À propos → Mettre à jour**. Elle sélectionne l’asset `MySelfieAI-Linux-amd64.deb`, vérifie son SHA-256 et demande une autorisation Ubuntu pour installer le paquet. Elle sauvegarde le paquet installé avec `dpkg-repack` avant la transaction, vérifie la version et le lanceur après APT, puis restaure le paquet précédent si ces contrôles échouent. En cas d’échec de la restauration APT, le paquet de secours est conservé dans `/var/lib/myselfieai-recovery` et le détail figure dans `mise-a-jour.log`. Les données de la session sont hors du paquet Debian.
+L’application installée vérifie les versions au démarrage et depuis **Paramètres → À propos → Mettre à jour**. Elle sélectionne l’asset `MySelfieAI-Linux-amd64.deb`, vérifie son SHA-256 et demande une autorisation Ubuntu pour installer le paquet. Elle sauvegarde le paquet installé avec `dpkg-repack` avant la transaction, vérifie la version et le démarrage de Qt sous le compte de l’opérateur après APT, puis restaure le paquet précédent si ces contrôles échouent. En cas d’échec de la restauration APT, le paquet de secours est conservé dans `/var/lib/myselfieai-recovery` et le détail figure dans `mise-a-jour.log`. Les données de la session sont hors du paquet Debian.
 
 ## Développement
 

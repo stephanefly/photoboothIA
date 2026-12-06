@@ -70,6 +70,7 @@ jobs:
         with:
           name: windows-x64
           path: artifacts/
+          compression-level: 0
           if-no-files-found: error
   publish:
     needs: build

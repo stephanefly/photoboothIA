@@ -4,6 +4,7 @@
 import hashlib
 import os
 from pathlib import Path
+import pwd
 import re
 import shutil
 import stat
@@ -38,6 +39,15 @@ def field(archive, name):
 def install(archive, restoring=False):
     options = ['--allow-downgrades'] if restoring else []
     command('/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30', '-y', *options, 'install', str(archive))
+
+
+def verify_install(debian_version, display_version, caller):
+    if installed_version() != debian_version or not os.access('/usr/bin/myselfieai', os.X_OK):
+        raise RuntimeError('Vérification de la nouvelle installation échouée.')
+    user = pwd.getpwuid(caller).pw_name
+    subprocess.run(['/usr/sbin/runuser', '-u', user, '--', '/usr/bin/env', '-i',
+                    'PATH=/usr/bin:/bin', 'QT_QPA_PLATFORM=offscreen', '/usr/bin/myselfieai',
+                    '--verify-installed-version', display_version], check=True, timeout=30)
 
 
 def run(filename, digest, old_version, new_version, caller):
@@ -75,8 +85,7 @@ def run(filename, digest, old_version, new_version, caller):
             raise RuntimeError('La sauvegarde du paquet installé est invalide.')
         try:
             install(incoming)
-            if installed_version() != wanted or not os.access('/usr/bin/myselfieai', os.X_OK):
-                raise RuntimeError('Vérification de la nouvelle installation échouée.')
+            verify_install(wanted, new_version, caller)
         except (OSError, RuntimeError, subprocess.SubprocessError):
             try:
                 install(backup, restoring=True)

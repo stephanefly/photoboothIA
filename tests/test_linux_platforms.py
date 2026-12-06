@@ -174,7 +174,8 @@ def test_linux_uses_only_deb_assets_with_valid_digest(monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='L’ouverture sécurisée du fichier utilise les drapeaux POSIX Linux')
-def test_ubuntu_update_backs_up_before_apt_and_rolls_back_on_failure(monkeypatch, tmp_path):
+@pytest.mark.parametrize('failed_at', ['apt', 'startup'])
+def test_ubuntu_update_backs_up_before_apt_and_rolls_back_on_failure(monkeypatch, tmp_path, failed_at):
     helper = Path(__file__).resolve().parents[1] / 'linux' / 'apply-update'
     run = runpy.run_path(str(helper))['run']
     namespace = run.__globals__
@@ -194,13 +195,19 @@ def test_ubuntu_update_backs_up_before_apt_and_rolls_back_on_failure(monkeypatch
 
     def install(archive, restoring=False):
         actions.append('restore' if restoring else 'install')
-        if not restoring:
+        if not restoring and failed_at == 'apt':
             raise subprocess.CalledProcessError(1, 'apt-get')
+
+    def verify_install(debian, display, caller):
+        assert (debian, display, caller) == ('0.6.0~rc32', '0.6.0rc32', os.getuid())
+        actions.append('verify')
+        raise subprocess.CalledProcessError(1, 'myselfieai')
 
     monkeypatch.setitem(namespace, 'installed_version', lambda: '0.6.0~rc31')
     monkeypatch.setitem(namespace, 'command', command)
     monkeypatch.setitem(namespace, 'field', field)
     monkeypatch.setitem(namespace, 'install', install)
+    monkeypatch.setitem(namespace, 'verify_install', verify_install)
     with pytest.raises(subprocess.CalledProcessError):
         run(str(package), sha256(package.read_bytes()).hexdigest(), '0.6.0rc31', '0.6.0rc32', os.getuid())
-    assert actions == ['backup', 'install', 'restore']
+    assert actions == (['backup', 'install', 'verify', 'restore'] if failed_at == 'startup' else ['backup', 'install', 'restore'])
