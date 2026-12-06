@@ -82,7 +82,11 @@ def find_sdk(settings):
         roots.append(Path(settings.canon_sdk_dir))
     if os.environ.get('MYSELFIEAI_CANON_SDK'):
         roots.append(Path(os.environ['MYSELFIEAI_CANON_SDK']))
-    roots.extend([data_dir() / 'canon_sdk', project_root() / 'canon_sdk'])
+    # Standard distribution folder, including the folder beside a frozen EXE.
+    if getattr(sys, 'frozen', False):
+        roots.append(Path(sys.executable).resolve().parent / 'sdk' / 'canon')
+    roots.extend([project_root() / 'sdk' / 'canon', data_dir() / 'canon_sdk',
+                  project_root() / 'canon_sdk'])
     downloads = Path.home() / 'Downloads'
     try:
         roots.extend(path for path in islice(downloads.iterdir(), 200)

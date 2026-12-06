@@ -43,6 +43,8 @@ DNP vérifié. Si le fabricant change son paquet, utiliser son site ou mettre l'
 | Canon EOS 550D | Session EDSDK, live view, déclenchement AF selon le boîtier et téléchargement du JPEG ; test opérateur sans déclencher | SDK Canon Windows x64 officiel, DLL et dépendances du même paquet, USB, mode photo/JPEG ; fermer EOS Utility/dslrBooth |
 | DNP DS620 | Profil 4 × 6, vérification du papier déclaré par le pilote, diagnostic sans imprimer, copies gérées une fois | Pilote DS620 Windows 11 officiel, papier/ruban, choix de la file et du profil dans Impression |
 
+Le SDK officiel peut aussi être déposé dans `sdk/canon/` à la racine du projet ou à côté de `MySelfieAI.exe` (`sdk/canon/EDSDK.dll` et les DLL dépendantes du même paquet). La détection vérifie l'architecture et conserve les anciens chemins compatibles. Aucun binaire Canon n'est fourni ; utiliser les DLL officielles autorisées.
+
 Utiliser d'abord **Installation rapide**. Les réglages manuels restent disponibles :
 dans **Caméra**, choisir **Canon EOS 550D — EDSDK**, sélectionner le dossier
 contenant `EDSDK.dll`, puis tester l’aperçu et Enregistrer. Dans **Impression**,
