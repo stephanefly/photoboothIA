@@ -41,11 +41,13 @@ class Capacity(C.Structure):
 
 def sdk_folder(settings):
     value = settings.canon_sdk_dir or os.environ.get('MYSELFIEAI_CANON_SDK', '')
-    if value:
-        return Path(value).expanduser()
     from .hardware_setup import find_sdk
     found = find_sdk(settings)
-    return Path(found) if found else data_dir() / 'canon_sdk'
+    if found:
+        return Path(found)
+    if value:
+        return Path(value).expanduser()
+    return data_dir() / 'canon_sdk'
 
 
 def check_dll_architecture(path):
