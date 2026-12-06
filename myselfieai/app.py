@@ -25,6 +25,7 @@ class BoothWindow(QMainWindow):
     def __init__(self, settings=None):
         super().__init__()
         self.settings = settings or Settings.load()
+        self.canon_session = False
         self.setWindowTitle("MySelfieAI · MySelfieBooth")
         self.setMinimumSize(900, 650)
         self.resize(1200, 800)
@@ -140,6 +141,10 @@ class BoothWindow(QMainWindow):
         page = self.page("capture")
         self.live = ImageView()
         page.addWidget(self.live, 1)
+        self.canon_status = label('', 'muted', True)
+        self.canon_status.setWordWrap(True)
+        self.canon_status.hide()
+        page.addWidget(self.canon_status)
         overlay = QVBoxLayout(self.live)
         self.count_label = label("", "countdown", True)
         self.count_label.hide()
@@ -278,6 +283,8 @@ class BoothWindow(QMainWindow):
         self.live.placeholder = ("Aperçu désactivé" if self.settings.camera == "canon"
                                  and not self.settings.canon_live_view else "Ouverture de la caméra…")
         self.live.set_image(QImage())
+        self.canon_status.hide()
+        self.canon_session = False
         self.count_label.hide()
         self.show_page("capture")
         thread = CameraThread(copy.deepcopy(self.settings), self)
@@ -285,6 +292,8 @@ class BoothWindow(QMainWindow):
         thread.preview.connect(self.on_preview)
         thread.ready.connect(self.camera_ready)
         thread.reconnecting.connect(self.camera_reconnecting)
+        thread.canon_status.connect(self.show_canon_status)
+        thread.auto_simulation.connect(self.show_auto_simulation)
         thread.captured.connect(self.on_captured)
         thread.failed.connect(self.camera_failed)
         thread.finished.connect(lambda: self.camera_finished(thread))
@@ -297,7 +306,23 @@ class BoothWindow(QMainWindow):
     def camera_ready(self):
         if self.page_name == "capture" and not self.busy:
             self.count_label.hide()
+            self.shutter_button.setToolTip('')
             self.shutter_button.setEnabled(True)
+
+    def show_canon_status(self, model, preview_note, live_view):
+        if self.page_name != 'capture':
+            return
+        self.canon_session = True
+        self.canon_status.setText(f'{model} · {preview_note}')
+        self.canon_status.show()
+        if not live_view:
+            self.live.placeholder = 'Aperçu indisponible' if 'indisponible' in preview_note else preview_note
+            self.live.set_image(QImage())
+
+    def show_auto_simulation(self):
+        if self.page_name == 'capture':
+            self.canon_status.setText('Simulation · SDK Canon introuvable')
+            self.canon_status.show()
 
     def camera_reconnecting(self, message):
         if self.quitting or self.page_name != "capture":
@@ -306,6 +331,8 @@ class BoothWindow(QMainWindow):
         self.busy = False
         self.shutter_button.setEnabled(False)
         self.live.set_image(QImage())
+        self.canon_status.setText(message)
+        self.canon_status.show()
         self.count_label.setText("Reconnexion Canon…")
         restyle(self.count_label, "counting", False)
         self.count_label.show()
@@ -355,15 +382,14 @@ class BoothWindow(QMainWindow):
 
     def on_captured(self, photo_bytes):
         self.countdown_timer.stop()
+        settings = self.capture_settings()
         if self.quitting:
             # Si le déclenchement vient juste d'avoir eu lieu, conserver l'original
             # avant de fermer, sans démarrer de nouvel appel IA.
             self.busy = True
-            settings = copy.deepcopy(self.settings)
             self.run_job(lambda: create_session(photo_bytes, settings), self.on_processed, self.processing_failed)
             return
         self.start_processing()
-        settings = copy.deepcopy(self.settings)
         settings.prompt = self.session_prompt
         key = get_api_key(settings.ai_provider) if self.manga and settings.ai_provider in {"openai", "gemini"} else ""
 
@@ -372,6 +398,12 @@ class BoothWindow(QMainWindow):
             return finish_session(session, settings, manga=self.manga, key=key)
 
         self.run_job(work, self.on_processed, self.processing_failed)
+
+    def capture_settings(self):
+        settings = copy.deepcopy(self.settings)
+        if settings.camera == 'auto':
+            settings.camera = 'canon' if self.canon_session else 'simulation'
+        return settings
 
     def start_processing(self):
         self.return_timer.stop()
@@ -390,7 +422,7 @@ class BoothWindow(QMainWindow):
         if self.busy or not self.session:
             return
         self.start_processing()
-        settings = copy.deepcopy(self.settings)
+        settings = self.capture_settings()
         settings.prompt = self.session_prompt
         key = get_api_key(settings.ai_provider) if settings.ai_provider in {"openai", "gemini"} else ""
         session = self.session
@@ -431,7 +463,8 @@ class BoothWindow(QMainWindow):
         self.print_button.setEnabled(not failed)
         self.print_button.setText("PDF de test" if self.settings.printer == PDF_PRINTER else "Imprimer")
         if failed:
-            self.result_image.set_image(session.original, self.settings.capture_rotation())
+            rotation = self.settings.canon_rotation if self.canon_session else self.settings.capture_rotation()
+            self.result_image.set_image(session.original, rotation)
         else:
             self.result_image.set_image(session.final)
         self.result_status.setText(session.ai_error if failed else (

@@ -4,13 +4,14 @@ import copy
 from PySide6.QtWidgets import QDialog
 
 from myselfieai.config import Settings
+from myselfieai import config
 from myselfieai.settings_ui import SettingsDialog
 from myselfieai import setup_ui
 from test_app import wait_until
 
 
 def report():
-    return {'sdk': 'C:/Canon/EDSDK_64', 'cameras': ['Canon EOS 550D'], 'camera_note': '',
+    return {'sdk': 'C:/Canon/EDSDK_64', 'cameras': ['Canon EOS 550D'], 'camera_source': 'edsdk', 'camera_note': '',
             'printers': ['DP-DS620'], 'printer_errors': [], 'ai': 'Clé OpenAI disponible'}
 
 
@@ -43,6 +44,13 @@ def test_keep_settings_does_not_apply_detected_hardware(qt_app, monkeypatch):
     assert dialog.value.camera == 'webcam' and dialog.value.printer == 'PDF (test)'
     assert dialog.value.setup_completed and not settings.setup_completed
     dialog.close()
+
+
+def test_fresh_windows_settings_offer_auto_and_existing_webcam_stays_selected(tmp_path, monkeypatch):
+    monkeypatch.setattr(config.sys, 'platform', 'win32')
+    assert Settings.load(tmp_path).camera == 'auto'
+    Settings(camera='webcam').save(tmp_path)
+    assert Settings.load(tmp_path).camera == 'webcam'
 
 
 def test_invalid_sdk_message_survives_without_automatic_rescan(qt_app, monkeypatch):

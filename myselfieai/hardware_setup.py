@@ -16,7 +16,7 @@ from urllib import request
 from uuid import uuid4
 from zipfile import ZipFile, BadZipFile
 
-from .canon import check_dll_architecture
+from .canon import check_dll_architecture, detect_canon
 from .config import data_dir, get_api_key
 from .local_ai import local_ready, project_root
 from .printing import is_ds620, photo_page
@@ -77,30 +77,37 @@ def sdk_candidates(root):
 
 
 def find_sdk(settings):
-    roots = []
-    if settings.canon_sdk_dir:
-        roots.append(Path(settings.canon_sdk_dir))
-    if os.environ.get('MYSELFIEAI_CANON_SDK'):
-        roots.append(Path(os.environ['MYSELFIEAI_CANON_SDK']))
+    roots = [Path(value).expanduser() for value in (
+        settings.canon_sdk_dir, os.environ.get('MYSELFIEAI_CANON_SDK', '')) if value]
     # Standard distribution folder, including the folder beside a frozen EXE.
     if getattr(sys, 'frozen', False):
         roots.append(Path(sys.executable).resolve().parent / 'sdk' / 'canon')
-    roots.extend([project_root() / 'sdk' / 'canon', data_dir() / 'canon_sdk',
-                  project_root() / 'canon_sdk'])
-    downloads = Path.home() / 'Downloads'
+    project = project_root()
+    roots.extend([project / 'sdk' / 'canon', data_dir() / 'canon_sdk', project / 'canon_sdk'])
+    for root in dict.fromkeys(roots):
+        folder = sdk_in(root)
+        if folder:
+            return folder
     try:
-        roots.extend(path for path in islice(downloads.iterdir(), 200)
-                     if path.is_dir() and not path.is_symlink()
-                     and ('edsdk' in path.name.casefold() or 'canon' in path.name.casefold()))
+        for root in islice((Path.home() / 'Downloads').iterdir(), 200):
+            if (not root.is_symlink() and root.is_dir()
+                    and any(token in root.name.casefold() for token in ('edsdk', 'canon'))):
+                folder = sdk_in(root)
+                if folder:
+                    return folder
     except OSError:
         pass
-    for root in roots:
+    return ''
+
+
+def sdk_in(root):
+    try:
         candidates = sdk_candidates(root)
-        if candidates:
-            # Ne pas choisir arbitrairement entre des versions différentes.
-            hashes = {sha256_file(path) for path in candidates}
-            if len(hashes) == 1:
-                return str(candidates[0].parent)
+        # Un paquet ambigu doit être précisé par l'opérateur.
+        if candidates and (len(candidates) == 1 or len({sha256_file(path) for path in candidates}) == 1):
+            return str(candidates[0].parent)
+    except OSError:
+        pass
     return ''
 
 
@@ -172,7 +179,7 @@ def canon_usb_devices():
     script = r"""$ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 @(Get-PnpDevice -PresentOnly | Where-Object {
-    $_.InstanceId -like 'USB\VID_04A9*' -and $_.FriendlyName -match '550D|REBEL T2i|Kiss X4'
+    $_.InstanceId -like 'USB\VID_04A9*' -and $_.FriendlyName -match '\bEOS\b'
 } | Select-Object FriendlyName, Status) | ConvertTo-Json -Compress
 """
     try:
@@ -198,7 +205,7 @@ def canon_usb_devices():
             for block in re.split(r'\n[ \t]*\n', process.stdout):
                 values = [line.partition(':')[2].strip() for line in block.splitlines() if ':' in line]
                 if (len(values) >= 2 and values[0].upper().startswith('USB\\VID_04A9')
-                        and re.search(r'550D|REBEL T2i|Kiss X4', values[1], re.I)):
+                        and re.search(r'\bEOS\b', values[1], re.I)):
                     names.append(values[1])
             return sorted(names), 'Présence USB vérifiée avec PnPUtil. Tester la session et le pilote Canon.'
     except (OSError, LookupError, subprocess.TimeoutExpired):
@@ -206,10 +213,26 @@ def canon_usb_devices():
     return [], 'Détection USB indisponible. Utiliser Tester le Canon.'
 
 
+def discover_canon(settings):
+    sdk = find_sdk(settings)
+    if sdk:
+        try:
+            models = detect_canon(sdk)
+        except RuntimeError as error:
+            note = str(error)
+        else:
+            if models:
+                return sdk, models, 'edsdk', ''
+            note = 'Aucun boîtier reconnu par ce SDK. Vérifier sa compatibilité, l’USB et EOS Utility.'
+    else:
+        note = 'SDK Canon compatible introuvable. Installer les DLL officielles Windows de l’architecture de MySelfieAI.'
+    cameras, usb_note = canon_usb_devices()
+    return sdk, cameras, 'usb' if cameras else '', ' '.join(filter(None, (note, usb_note)))
+
+
 def discover(settings):
     from PySide6.QtPrintSupport import QPrinterInfo
-    sdk = find_sdk(settings)
-    cameras, camera_note = canon_usb_devices()
+    sdk, cameras, camera_source, camera_note = discover_canon(settings)
     printers, printer_errors = [], []
     for info in QPrinterInfo.availablePrinters():
         candidate = copy.deepcopy(settings)
@@ -226,7 +249,7 @@ def discover(settings):
         ai = 'Clé OpenAI disponible · appel réel à tester' if get_api_key('openai') else 'OpenAI : clé à renseigner dans Paramètres IA'
     else:
         ai = 'Démo IA active · choisir OpenAI ou Local dans Paramètres IA'
-    return {'sdk': sdk, 'cameras': cameras, 'camera_note': camera_note,
+    return {'sdk': sdk, 'cameras': cameras, 'camera_source': camera_source, 'camera_note': camera_note,
             'printers': sorted(set(printers)), 'printer_errors': printer_errors, 'ai': ai}
 
 
@@ -234,7 +257,7 @@ def apply_discovery(settings, report):
     value = copy.deepcopy(settings)
     if report.get('sdk'):
         value.canon_sdk_dir = report['sdk']
-    if len(report.get('cameras', [])) == 1 and report.get('sdk'):
+    if report.get('camera_source') == 'edsdk' and report.get('cameras'):
         value.camera = 'canon'
     printers = report.get('printers', [])
     if len(printers) == 1:

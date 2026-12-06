@@ -1,9 +1,11 @@
-"""Canon EOS 550D : EDSDK officiel, JPEG et live view, sur le thread caméra.
+"""Canon EOS : EDSDK officiel, JPEG et live view, sur le thread caméra.
 
 Référence : EDSDK 13.20.11, chapitres 3.1, 6.2 et 6.3. Les DLL Canon
 doivent être obtenues séparément ; aucune capture de substitution n'est produite.
 """
 import ctypes as C
+from contextlib import contextmanager
+from dataclasses import dataclass
 import logging
 import os
 from pathlib import Path
@@ -18,9 +20,12 @@ from .images import open_photo
 
 U32, I32, U64, REF = C.c_uint32, C.c_int32, C.c_uint64, C.c_void_p
 CALLBACK = getattr(C, 'WINFUNCTYPE', C.CFUNCTYPE)(U32, U32, REF, REF)
+STATE_CALLBACK = getattr(C, 'WINFUNCTYPE', C.CFUNCTYPE)(U32, U32, U32, REF)
 SAVE_TO, EVF_OUTPUT, EVF_MODE = 0x0B, 0x500, 0x501
 EVF_PC, EVF_PC_SMALL = 0x02, 0x08
 OBJECT_ALL, REQUEST_TRANSFER = 0x200, 0x208
+STATE_ALL, STATE_SHUTDOWN, STATE_CAPTURE_ERROR = 0x300, 0x301, 0x305
+TAKE_PICTURE = 0
 PRESS_SHUTTER, COMPLETELY, SHUTTER_OFF = 4, 3, 0
 COMPLETELY_WITHOUT_AF = 0x00010003
 EXPOSURE = {'iso': 0x402, 'aperture': 0x405, 'speed': 0x406}
@@ -48,6 +53,9 @@ FRACTIONS = {0x48: 4, 0x4B: 5, 0x4C: 6, 0x4D: 6, 0x50: 8, 0x53: 10, 0x54: 10, 0x
              0x8C: 1500, 0x8D: 1600, 0x90: 2000, 0x93: 2500, 0x94: 3000, 0x95: 3200, 0x98: 4000}
 NOT_READY = 0xA102
 DEVICE_BUSY = 0x81
+UNSUPPORTED = {0x01, 0x07, 0x2005}  # Unimplemented, Not supported, PTP OperationNotSupported.
+PROPERTY_UNAVAILABLE = UNSUPPORTED | {0x50, 0x200A}
+EVF_EXPORTS = ('EdsCreateEvfImageRef', 'EdsDownloadEvfImage')
 _sdk_lock = threading.Lock()
 
 
@@ -58,15 +66,22 @@ class CanonDisconnected(RuntimeError):
 class CanonError(RuntimeError):
     def __init__(self, operation, code):
         self.code = code
+        self.operation = operation
         hints = {DEVICE_BUSY: 'Boîtier occupé. Fermer EOS Utility et dslrBooth.',
-                 0x8D01: 'Autofocus impossible. Vérifier lumière, objectif et mise au point.'}
+                 0xC2: 'Ce boîtier ne communique pas avec cette version du SDK. Vérifier sa compatibilité chez Canon.',
+                 0x8D01: 'Autofocus impossible. Vérifier lumière, objectif et mise au point.',
+                 0x8D03: 'Relevage du miroir actif. Désactiver ce réglage sur le boîtier.',
+                 0x8D05: 'Prise de vue silencieuse active. Désactiver le mode silencieux.',
+                 0x8D06: 'Le boîtier demande une carte mémoire.'}
+        if code in PROPERTY_UNAVAILABLE:
+            hints[code] = 'Fonction indisponible sur ce boîtier, dans ce mode ou avec cette version du SDK.'
         super().__init__(f'Canon {operation} : 0x{code:08X}. ' +
                          hints.get(code, 'Vérifier boîtier, mode photo et réglage JPEG.'))
 
 
 def check_result(operation, code):
-    if code in {0x80, 0xC1}:
-        raise CanonDisconnected(f'Canon déconnecté (0x{code:08X}). Vérifier USB et alimentation.')
+    if code in {0x80, 0xC1, 0xC4}:  # Boîtier absent, port déconnecté ou erreur du bus USB.
+        raise CanonDisconnected(f'Canon déconnecté pendant {operation} (0x{code:08X}). Vérifier USB et alimentation.')
     if code:
         raise CanonError(operation, code)
 
@@ -86,6 +101,62 @@ def exposure_label(name, code):
 class DeviceInfo(C.Structure):
     _fields_ = [('port', C.c_char * 256), ('description', C.c_char * 256),
                 ('subtype', U32), ('reserved', U32)]
+
+
+@dataclass(frozen=True)
+class CanonDevice:
+    model: str
+    port: str
+
+    @property
+    def priority(self):
+        name = self.model.casefold()
+        if any(alias in name for alias in ('550d', 'rebel t2i', 'kiss x4')):
+            return 0
+        if any(alias in name for alias in ('600d', 'rebel t3i', 'kiss x5')):
+            return 1
+        return 2
+
+
+@contextmanager
+def camera_list(sdk):
+    cameras, entries = REF(), []
+    try:
+        sdk.call('EdsGetCameraList', C.byref(cameras))
+        count = U32()
+        sdk.call('EdsGetChildCount', cameras, C.byref(count))
+        for index in range(count.value):
+            camera, info = REF(), DeviceInfo()
+            sdk.call('EdsGetChildAtIndex', cameras, index, C.byref(camera))
+            try:
+                sdk.call('EdsGetDeviceInfo', camera, C.byref(info))
+                model = info.description.decode('utf-8', errors='replace').strip()
+                port = info.port.decode('utf-8', errors='replace').strip().casefold()
+                entries.append((CanonDevice(model or 'Canon (modèle non communiqué)', port), camera))
+            except Exception:
+                sdk.release(camera)
+                raise
+        entries.sort(key=lambda entry: (entry[0].priority, entry[0].model.casefold(), entry[0].port))
+        yield entries
+    finally:
+        for _, camera in entries:
+            sdk.release(camera)
+        sdk.release(cameras)
+
+
+def detect_canon(folder):
+    """Énumérer les modèles reconnus par ce SDK avant d'ouvrir une session."""
+    if not _sdk_lock.acquire(blocking=False):
+        raise RuntimeError('Une connexion Canon est déjà active. Fermer le test caméra.')
+    try:
+        sdk = EdsSdk(folder)
+        try:
+            with camera_list(sdk) as entries:
+                return [device.model for device, _ in entries]
+        finally:
+            sdk.close()
+    finally:
+        _sdk_lock.release()
 
 
 class DirectoryInfo(C.Structure):
@@ -164,6 +235,7 @@ class EdsSdk:
                 'EdsGetPropertyDesc': [REF, U32, C.POINTER(PropertyDesc)],
                 'EdsSetCapacity': [REF, Capacity],
                 'EdsSetObjectEventHandler': [REF, U32, REF, REF],
+                'EdsSetCameraStateEventHandler': [REF, U32, REF, REF],
                 'EdsCreateMemoryStream': [U64, C.POINTER(REF)],
                 'EdsCreateEvfImageRef': [REF, C.POINTER(REF)],
                 'EdsDownloadEvfImage': [REF, REF],
@@ -175,14 +247,19 @@ class EdsSdk:
                 'EdsDownloadComplete': [REF], 'EdsDownloadCancel': [REF],
             }
             for name, args in signatures.items():
-                function = getattr(self.dll, name)
+                function = getattr(self.dll, name, None)
+                if function is None:
+                    if name in (*EVF_EXPORTS, 'EdsSetCameraStateEventHandler', 'EdsGetPropertyDesc'):
+                        continue
+                    raise RuntimeError(f'SDK Canon incompatible ({folder}). Fonction EDSDK absente : {name}.')
                 function.argtypes, function.restype = args, U32
             self.call('EdsInitializeSDK')
             self.initialized = True
         except Exception as error:
             self.close()
-            if isinstance(error, (OSError, AttributeError)):
-                raise RuntimeError('Chargement EDSDK impossible : vérifier les DLL dépendantes du même SDK, ses prérequis Microsoft et sa version Windows.') from None
+            if isinstance(error, OSError):
+                raise RuntimeError(f'Chargement EDSDK impossible ({folder}) : {error}. '
+                                   'Vérifier les DLL du même SDK et ses prérequis Microsoft.') from error
             raise
 
     def call(self, name, *args):
@@ -209,7 +286,7 @@ class EdsSdk:
 class CanonCamera:
     flash_settle_seconds = 0.2
 
-    def __init__(self, settings, stop_event=None):
+    def __init__(self, settings, stop_event=None, preferred_device=None):
         self.stop_event = stop_event if stop_event is not None else threading.Event()
         self.sdk, self.camera = None, REF()
         self.session_open = False
@@ -217,21 +294,39 @@ class CanonCamera:
         self.photo, self.transfer_error = None, None
         self.jpeg = None
         self.capturing = False
-        self.live_view = settings.canon_live_view
-        self.wired_flash = settings.canon_wired_flash and self.live_view
+        self.disconnected = False
+        self.state_handler = None
+        self.live_view = False
+        self.preview_note = 'Aperçu désactivé'
+        self.wired_flash = settings.canon_wired_flash
+        self.next_health_check = 0
         self.shutter_command = COMPLETELY if settings.canon_autofocus else COMPLETELY_WITHOUT_AF
         self.locked = _sdk_lock.acquire(blocking=False)
         if not self.locked:
             raise RuntimeError('Une connexion Canon est déjà active. Fermer le test caméra.')
         try:
             self.sdk = EdsSdk(sdk_folder(settings))
-            self._select_550d()
+            self._select_camera(preferred_device)
             self.sdk.call('EdsOpenSession', self.camera)
             self.session_open = True
             self.handler = CALLBACK(self._on_object)
             self.sdk.call('EdsSetObjectEventHandler', self.camera, OBJECT_ALL, C.cast(self.handler, REF), None)
-            self.original_properties[SAVE_TO] = self._get_property(SAVE_TO)
-            self._set_property(SAVE_TO, 2)  # Enregistrer sur l'hôte.
+            if hasattr(self.sdk.dll, 'EdsSetCameraStateEventHandler'):
+                handler = STATE_CALLBACK(self._on_state)
+                try:
+                    self.sdk.call('EdsSetCameraStateEventHandler', self.camera, STATE_ALL, C.cast(handler, REF), None)
+                except CanonError as error:
+                    if error.code not in UNSUPPORTED:
+                        raise
+                else:
+                    self.state_handler = handler
+            try:
+                self.original_properties[SAVE_TO] = self._get_property(SAVE_TO)
+                self._set_property(SAVE_TO, 2)  # Enregistrer le JPEG sur l'hôte.
+            except CanonError as error:
+                if error.code in PROPERTY_UNAVAILABLE:
+                    raise RuntimeError(f'{self.model_name} détecté. Transfert vers le PC indisponible. {error}') from error
+                raise
             folder = settings.output_path()
             while not folder.exists():
                 parent = folder.parent
@@ -246,39 +341,50 @@ class CanonCamera:
                 prop = EXPOSURE[name]
                 self.original_properties[prop] = self._get_property(prop)
                 self._set_property(prop, code)
-            if self.live_view:
-                for prop in (EVF_MODE, EVF_OUTPUT):
-                    self.original_properties[prop] = self._get_property(prop)
-                self._set_property(EVF_MODE, 1)
-                self._set_property(EVF_OUTPUT, self.original_properties[EVF_OUTPUT] | EVF_PC)
+            if settings.canon_live_view:
+                self._start_live_view()
             self.last_frame = monotonic()
         except Exception:
             self.close()
             raise
 
-    def _select_550d(self):
-        cameras = REF()
+    def _select_camera(self, preferred):
+        with camera_list(self.sdk) as entries:
+            if preferred is not None:
+                matches = [entry for entry in entries if entry[0] == preferred]
+                if len(matches) != 1:
+                    raise CanonDisconnected(f'{preferred.model} indisponible. Rebrancher le boîtier sur le même port.')
+                selected = matches[0]
+            elif entries:
+                selected = entries[0]
+            else:
+                raise CanonDisconnected('Aucun Canon reconnu par EDSDK. Vérifier USB, alimentation, version du SDK et fermer EOS Utility/dslrBooth.')
+            self.device, self.camera = selected
+            self.model_name = self.device.model
+            entries.remove(selected)  # La session devient propriétaire de cette référence.
+
+    def _start_live_view(self):
+        if not all(hasattr(self.sdk.dll, name) for name in EVF_EXPORTS):
+            self.preview_note = 'Aperçu indisponible avec ce SDK Canon'
+            return
         try:
-            self.sdk.call('EdsGetCameraList', C.byref(cameras))
-            count = U32()
-            self.sdk.call('EdsGetChildCount', cameras, C.byref(count))
-            for index in range(count.value):
-                camera, info = REF(), DeviceInfo()
-                self.sdk.call('EdsGetChildAtIndex', cameras, index, C.byref(camera))
-                try:
-                    self.sdk.call('EdsGetDeviceInfo', camera, C.byref(info))
-                    name = info.description.decode('utf-8', errors='replace')
-                    if any(model in name.casefold() for model in ('550d', 'rebel t2i', 'kiss x4')):
-                        if self.camera:
-                            raise RuntimeError('Plusieurs Canon 550D détectés. Ne brancher qu’un boîtier pour ce prototype.')
-                        self.camera, self.model_name = camera, name
-                        camera = REF()
-                finally:
-                    self.sdk.release(camera)
-            if not self.camera:
-                raise CanonDisconnected('Canon EOS 550D non détecté. Vérifier USB, alimentation et fermer EOS Utility/dslrBooth.')
-        finally:
-            self.sdk.release(cameras)
+            mode = self._get_property(EVF_MODE)
+            output = self._get_property(EVF_OUTPUT)
+            if not mode:
+                self._set_property(EVF_MODE, 1)
+                self.original_properties[EVF_MODE] = mode
+            self._set_property(EVF_OUTPUT, output | EVF_PC)
+            self.original_properties[EVF_OUTPUT] = output
+        except CanonError as error:
+            if error.code not in PROPERTY_UNAVAILABLE:
+                raise
+            if EVF_MODE in self.original_properties:
+                self._set_property(EVF_MODE, self.original_properties[EVF_MODE])
+            self.preview_note = f'Aperçu indisponible. {error}'
+        else:
+            self.original_properties.setdefault(EVF_MODE, mode)
+            self.live_view = True
+            self.preview_note = 'Aperçu en direct'
 
     def _get_property(self, prop):
         value = U32()
@@ -290,6 +396,8 @@ class CanonCamera:
         self.sdk.call('EdsSetPropertyData', self.camera, prop, 0, C.sizeof(value), C.byref(value))
 
     def exposure_codes(self, name):
+        if not hasattr(self.sdk.dll, 'EdsGetPropertyDesc'):
+            return ()
         desc = PropertyDesc()
         try:
             self.sdk.call('EdsGetPropertyDesc', self.camera, EXPOSURE[name], C.byref(desc))
@@ -309,20 +417,34 @@ class CanonCamera:
             raise RuntimeError('Image Canon vide.')
         return C.string_at(pointer, size.value)
 
-    def read(self):
+    def _poll_events(self):
         self.sdk.call('EdsGetEvent')
+        if self.disconnected:
+            raise CanonDisconnected(f'{self.model_name} déconnecté. Vérifier USB et alimentation.')
+
+    def read(self):
+        self._poll_events()
         if not self.live_view:
             # Vérifie aussi la liaison quand aucun flux EVF ne circule.
-            self._get_property(SAVE_TO)
+            if monotonic() >= self.next_health_check:
+                try:
+                    self._get_property(SAVE_TO)
+                except CanonError as error:
+                    if error.code != DEVICE_BUSY:
+                        raise
+                self.next_health_check = monotonic() + 1
             return None
         stream, evf = REF(), REF()
         try:
             self.sdk.call('EdsCreateMemoryStream', 0, C.byref(stream))
             self.sdk.call('EdsCreateEvfImageRef', stream, C.byref(evf))
             code = self.sdk.dll.EdsDownloadEvfImage(self.camera, evf)
-            if code == NOT_READY:
+            if code in {NOT_READY, DEVICE_BUSY}:
                 if monotonic() - self.last_frame > 15:
-                    raise RuntimeError('Live view Canon indisponible après 15 s. Vérifier le mode photo et fermer les autres logiciels caméra.')
+                    self._disable_live_view('Aperçu indisponible après 15 s. Vérifier le mode photo et les autres logiciels caméra.')
+                return None
+            if code in PROPERTY_UNAVAILABLE:
+                self._disable_live_view(f'Aperçu indisponible. {CanonError("EdsDownloadEvfImage", code)}')
                 return None
             check_result('EdsDownloadEvfImage', code)
             image = open_photo(self._stream_bytes(stream))
@@ -332,6 +454,24 @@ class CanonCamera:
             self.sdk.release(evf)
             self.sdk.release(stream)
 
+    def _disable_live_view(self, note):
+        # Laisser le boîtier hors Live View avant d'autoriser la prise de vue.
+        self.pause_live_view()
+        self.live_view = False
+        self.preview_note = note
+
+    def _on_state(self, event, parameter, context):
+        if event == STATE_SHUTDOWN:
+            self.disconnected = True
+        elif event == STATE_CAPTURE_ERROR and self.capturing:
+            try:
+                check_result('événement de capture', parameter)
+            except (CanonError, CanonDisconnected) as error:
+                self.transfer_error = error
+            else:
+                self.transfer_error = RuntimeError(f'{self.model_name} a signalé un échec du déclenchement.')
+        return 0
+
     def _on_object(self, event, ref, context):
         stream = REF()
         try:
@@ -340,6 +480,8 @@ class CanonCamera:
                 self.sdk.call('EdsGetDirectoryItemInfo', ref, C.byref(info))
                 jpeg = bytes(info.filename).lower().endswith((b'.jpg', b'.jpeg'))
                 if not self.capturing or self.photo is not None or not jpeg:
+                    if self.capturing and self.photo is None and not jpeg:
+                        self.non_jpeg = bytes(info.filename).decode('utf-8', errors='replace')
                     self.sdk.call('EdsDownloadCancel', ref)
                 else:
                     if not 0 < info.size <= 128 * 1024 * 1024:
@@ -347,6 +489,8 @@ class CanonCamera:
                     self.sdk.call('EdsCreateMemoryStream', 0, C.byref(stream))
                     self.sdk.call('EdsDownload', ref, info.size, stream)
                     jpeg_data = self._stream_bytes(stream)
+                    if not jpeg_data.startswith(b'\xff\xd8'):
+                        raise RuntimeError('Le boîtier a envoyé un fichier illisible en JPEG. Vérifier la qualité d’image sur le Canon.')
                     image = open_photo(jpeg_data)
                     self.sdk.call('EdsDownloadComplete', ref)
                     self.jpeg, self.photo = jpeg_data, image
@@ -366,7 +510,7 @@ class CanonCamera:
         deadline = monotonic() + 2
         while not self.stop_event.is_set():
             try:
-                self.sdk.call('EdsGetEvent')
+                self._poll_events()
                 output = self._get_property(EVF_OUTPUT)
                 pc_active = bool(output & (EVF_PC | EVF_PC_SMALL))
                 if pc_active:
@@ -382,35 +526,55 @@ class CanonCamera:
                 if error.code != DEVICE_BUSY:
                     raise
             if monotonic() >= deadline:
-                raise RuntimeError('Le Live View Canon ne s’est pas arrêté à temps pour le flash filaire.')
+                raise RuntimeError('Le Live View Canon ne s’est pas arrêté à temps. Vérifier le mode photo avant de déclencher.')
             self.stop_event.wait(0.02)
         raise RuntimeError('Capture Canon annulée avant déclenchement.')
+
+    def _trigger(self):
+        try:
+            self.sdk.call('EdsSendCommand', self.camera, PRESS_SHUTTER, self.shutter_command)
+        except CanonError as error:
+            if error.code in UNSUPPORTED:
+                if self.shutter_command == COMPLETELY_WITHOUT_AF:
+                    raise RuntimeError(f'{self.model_name} ne prend pas en charge le déclenchement sans autofocus '
+                                       f'avec ce SDK. Autoriser l’autofocus dans Caméra. {error}') from error
+                # La commande a été explicitement refusée avant le déclenchement.
+                self.sdk.call('EdsSendCommand', self.camera, TAKE_PICTURE, 0)
+                return
+            self._release_shutter_after_error()
+            raise
+        except Exception:
+            self._release_shutter_after_error()
+            raise
+        self.sdk.call('EdsSendCommand', self.camera, PRESS_SHUTTER, SHUTTER_OFF)
+
+    def _release_shutter_after_error(self):
+        try:
+            self.sdk.call('EdsSendCommand', self.camera, PRESS_SHUTTER, SHUTTER_OFF)
+        except Exception:
+            logging.warning('Impossible de relâcher le déclencheur Canon.')
 
     def capture(self):
         if self.stop_event.is_set():
             raise RuntimeError('Capture Canon annulée avant déclenchement.')
         self.photo, self.jpeg, self.transfer_error = None, None, None
+        self.non_jpeg = ''
         preview_output = None
         try:
-            if self.wired_flash:
+            if self.live_view and self.wired_flash:
                 preview_output = self.original_properties[EVF_OUTPUT] | EVF_PC
                 self.pause_live_view()
             if self.stop_event.is_set():
                 raise RuntimeError('Capture Canon annulée avant déclenchement.')
             self.capturing = True
             deadline = monotonic() + 30
-            try:
-                self.sdk.call('EdsSendCommand', self.camera, PRESS_SHUTTER, self.shutter_command)
-            except Exception:
-                try:
-                    self.sdk.call('EdsSendCommand', self.camera, PRESS_SHUTTER, SHUTTER_OFF)
-                except Exception:
-                    logging.warning('Impossible de relâcher le déclencheur Canon.')
-                raise
-            else:
-                self.sdk.call('EdsSendCommand', self.camera, PRESS_SHUTTER, SHUTTER_OFF)
+            self._trigger()
             while True:
-                self.sdk.call('EdsGetEvent')
+                try:
+                    self._poll_events()
+                except CanonDisconnected:
+                    if self.photo is None:
+                        raise
                 if self.photo is not None:
                     return self.photo
                 if self.transfer_error:
@@ -418,11 +582,13 @@ class CanonCamera:
                 if self.stop_event.is_set():
                     raise RuntimeError('Capture Canon annulée.')
                 if monotonic() >= deadline:
-                    raise RuntimeError('Aucune photo JPEG Canon reçue après 30 s. Choisir JPEG, vérifier autofocus et câble USB. Aucun redéclenchement automatique.')
+                    received = f'Fichier reçu : {self.non_jpeg}. ' if self.non_jpeg else ''
+                    raise RuntimeError(f'{self.model_name} : aucune photo JPEG reçue après 30 s. '
+                                       f'{received}Choisir JPEG sur le boîtier et vérifier le câble USB.')
                 self.stop_event.wait(0.02)
         finally:
             self.capturing = False
-            if preview_output is not None and not self.stop_event.is_set():
+            if preview_output is not None and not (self.stop_event.is_set() or self.disconnected):
                 try:
                     self._set_property(EVF_MODE, 1)
                     self._set_property(EVF_OUTPUT, preview_output)
@@ -444,6 +610,11 @@ class CanonCamera:
                         self.sdk.call('EdsSetObjectEventHandler', self.camera, OBJECT_ALL, None, None)
                     except Exception:
                         logging.warning('Désinscription du rappel Canon incomplète.')
+                    if self.state_handler is not None:
+                        try:
+                            self.sdk.call('EdsSetCameraStateEventHandler', self.camera, STATE_ALL, None, None)
+                        except Exception:
+                            logging.warning('Désinscription des événements Canon incomplète.')
                     try:
                         self.sdk.call('EdsCloseSession', self.camera)
                     except Exception:
