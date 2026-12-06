@@ -219,18 +219,16 @@ def test_strip_driver_selection_requires_native_paper_or_explicit_ds620_cut_mode
     ('strip', 3, 3, 50, 150), ('strip_cut', 3, 2, 150, 100),
 ])
 def test_strip_pdf_matches_sheet_layout(qt_app, tmp_path, kind, copies, pages, width, height):
-    from PySide6.QtPdf import QPdfDocument
+    from pypdf import PdfReader
     image = tmp_path / 'image.jpg'
     demo_photo().save(image)
     printing.print_image(image, Settings(paper_format=kind, copies=copies, orientation='portrait'),
                          image.with_suffix('.pdf'))
-    document = QPdfDocument()
-    assert document.load(str(image.with_suffix('.pdf'))) == QPdfDocument.Error.None_
-    assert document.pageCount() == pages
-    page = document.pagePointSize(0)
-    assert page.width() * 25.4 / 72 == pytest.approx(width, abs=0.5)
-    assert page.height() * 25.4 / 72 == pytest.approx(height, abs=0.5)
-    document.close()
+    document = PdfReader(image.with_suffix('.pdf'))
+    assert len(document.pages) == pages
+    page = document.pages[0].mediabox
+    assert float(page.width) * 25.4 / 72 == pytest.approx(width, abs=0.5)
+    assert float(page.height) * 25.4 / 72 == pytest.approx(height, abs=0.5)
 
 
 def test_operator_refresh_diagnostic_and_hardware_settings_roundtrip(qt_app, tmp_path, monkeypatch):

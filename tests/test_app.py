@@ -35,7 +35,7 @@ def interact_with_print_dialog(window, interaction):
 
 @pytest.mark.parametrize("manga", [False, True])
 def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga, print_to_test_pdf):
-    from PySide6.QtPdf import QPdfDocument
+    from pypdf import PdfReader
 
     settings = Settings(output_dir=str(tmp_path), countdown=1, copies=2)
     window = BoothWindow(settings)
@@ -66,10 +66,7 @@ def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga, print_to_te
     assert choices == [("2 copies", False, False), "3 copies"]
     window.print_button.click()  # Double appui tactile : un seul travail.
     wait_until(qt_app, lambda: window.print_state == "submitted")
-    document = QPdfDocument()
-    assert document.load(str(pdf)) == QPdfDocument.Error.None_
-    assert document.pageCount() == 3
-    document.close()
+    assert len(PdfReader(pdf).pages) == 3
     assert not window.print_button.isEnabled()
     assert window.copy_dialog is None
     assert settings.copies == 2
@@ -107,7 +104,7 @@ def test_ai_failure_retry_and_keep_original(qt_app, tmp_path, monkeypatch):
 
 
 def test_gallery_reprints_existing_photo_from_other_event(qt_app, tmp_path, print_to_test_pdf):
-    from PySide6.QtPdf import QPdfDocument
+    from pypdf import PdfReader
 
     settings = Settings(events={
         "gala": EventSettings("Gala", output_dir=str(tmp_path), orientation="portrait"),
@@ -155,12 +152,10 @@ def test_gallery_reprints_existing_photo_from_other_event(qt_app, tmp_path, prin
         wait_until(qt_app, lambda: not window.busy and not window.jobs)
         assert window.page_name == "gallery" and window.settings.active_event == "soirée"
         assert "Envoyé" in window.gallery.status.text()
-        document = QPdfDocument()
-        assert document.load(str(pdf)) == QPdfDocument.Error.None_
-        assert document.pageCount() == 2
-        page = document.pagePointSize(0)
-        assert page.width() < page.height()
-        document.close()
+        document = PdfReader(pdf)
+        assert len(document.pages) == 2
+        size = document.pages[0].mediabox
+        assert size.width < size.height
         assert gala.original.read_bytes() == original_bytes and gala.final.read_bytes() == print_bytes
         assert window.camera_thread is None and window.session is None
         window.home_button.click()
@@ -223,16 +218,16 @@ def test_print_failure_keeps_file_and_does_not_auto_retry(qt_app, tmp_path, monk
 
 
 def test_pdf_format_portrait(qt_app, tmp_path):
-    from PySide6.QtPdf import QPdfDocument
+    from pypdf import PdfReader
     path = tmp_path / "portrait.jpg"
     demo_photo().save(path)
     print_image(path, Settings(orientation="portrait", copies=2), path.with_suffix(".pdf"))
-    doc = QPdfDocument()
-    assert doc.load(str(path.with_suffix(".pdf"))) == QPdfDocument.Error.None_
-    assert doc.pageCount() == 2
-    size = doc.pagePointSize(0)
-    assert abs(size.width() / size.height() - 2 / 3) < 0.01
-    assert abs(size.width() / 72 * 25.4 - 100) < 0.5
+    document = PdfReader(path.with_suffix('.pdf'))
+    assert len(document.pages) == 2
+    size = document.pages[0].mediabox
+    width, height = float(size.width), float(size.height)
+    assert abs(width / height - 2 / 3) < 0.01
+    assert abs(width / 72 * 25.4 - 100) < 0.5
 
 
 def test_settings_preview_and_test_print(qt_app, tmp_path, monkeypatch, print_to_test_pdf):
