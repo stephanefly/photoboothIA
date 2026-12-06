@@ -100,10 +100,13 @@ class CanonCamera:
         try:
             return function(*args)
         except self.gp.GPhoto2Error as error:
-            message = f'Canon · libgphoto2 ({operation}, {error.code}) · {error}'
-            if self._error_is(error, 'GP_ERROR_IO_USB_FIND', 'GP_ERROR_IO_READ', 'GP_ERROR_IO_WRITE'):
-                raise CanonDisconnected(message) from error
-            raise RuntimeError(message) from error
+            raise self._camera_error(operation, error) from error
+
+    def _camera_error(self, operation, error):
+        message = f'Canon · libgphoto2 ({operation}, {error.code}) · {error}'
+        if self._error_is(error, 'GP_ERROR_IO_USB_FIND', 'GP_ERROR_IO_READ', 'GP_ERROR_IO_WRITE'):
+            return CanonDisconnected(message)
+        return RuntimeError(message)
 
     def _widget(self, *names):
         for name in names:
@@ -143,14 +146,13 @@ class CanonCamera:
                 self.live_view = False
                 self.preview_note = 'Aperçu indisponible. La capture JPEG reste accessible.'
                 return None
-            return self._call('aperçu', self._raise, error)
+            raise self._camera_error('aperçu', error) from error
         self.preview_started = True
         self.last_frame = monotonic()
-        return open_photo(bytes(preview.get_data_and_size()))
-
-    @staticmethod
-    def _raise(error):
-        raise error
+        data = preview.get_data_and_size()
+        if not 0 < len(data) <= 12 * 1024**2:
+            raise RuntimeError('Aperçu Canon vide ou trop volumineux.')
+        return open_photo(bytes(data))
 
     def exposure_codes(self, name):
         return ()  # Les valeurs EDSDK Windows ne sont pas des valeurs libgphoto2.
@@ -177,6 +179,8 @@ class CanonCamera:
         manual = None if self.autofocus else self._manual_focus()
         self.jpeg = None
         try:
+            if self.stop_event.is_set():
+                raise RuntimeError('Capture Canon annulée.')
             photo = self._call('déclenchement', self.camera.capture, self.gp.GP_CAPTURE_IMAGE)
             if not photo.name.casefold().endswith(('.jpg', '.jpeg')):
                 raise RuntimeError(f'Le Canon a envoyé {photo.name}. Choisir JPEG sur le boîtier, puis refaire une photo.')

@@ -3,6 +3,11 @@
 import io
 import json
 from hashlib import sha256
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
 from types import SimpleNamespace
 
 from PIL import Image
@@ -125,6 +130,7 @@ def test_cups_checks_driver_model_and_linux_ui_uses_shared_tabs(qt_app):
         return SimpleNamespace(isNull=lambda: False, makeAndModel=lambda: model, printerName=lambda: 'DS620')
 
     assert printing.is_ds620(queue('DNP DS620 - CUPS+Gutenprint v5.3.4'))
+    assert printing.is_ds620(queue('Dai Nippon Printing DS620 - CUPS+Gutenprint v5.3.4'))
     assert not printing.is_ds620(queue('Generic IPP Printer'))
     dialog = SettingsDialog(Settings(camera='canon', ai_provider='openai'))
     try:
@@ -165,3 +171,36 @@ def test_linux_uses_only_deb_assets_with_valid_digest(monkeypatch):
     assert desktop_updates.available_update('0.6.0rc31').filename == deb['name']
     deb['digest'] = None
     assert desktop_updates.available_update('0.6.0rc31') is None
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='L’ouverture sécurisée du fichier utilise les drapeaux POSIX Linux')
+def test_ubuntu_update_backs_up_before_apt_and_rolls_back_on_failure(monkeypatch, tmp_path):
+    helper = Path(__file__).resolve().parents[1] / 'linux' / 'apply-update'
+    run = runpy.run_path(str(helper))['run']
+    namespace = run.__globals__
+    package = tmp_path / 'MySelfieAI-Linux-amd64.deb'
+    package.write_bytes(b'verified test package')
+    actions = []
+
+    def command(*args, cwd=None):
+        if args[0].endswith('dpkg-repack'):
+            (cwd / 'myselfieai_previous.deb').write_bytes(b'backup')
+            actions.append('backup')
+
+    def field(archive, name):
+        if archive.name == 'myselfieai_previous.deb':
+            return '0.6.0~rc31'
+        return {'Package': 'myselfieai', 'Architecture': 'amd64', 'Version': '0.6.0~rc32'}[name]
+
+    def install(archive, restoring=False):
+        actions.append('restore' if restoring else 'install')
+        if not restoring:
+            raise subprocess.CalledProcessError(1, 'apt-get')
+
+    monkeypatch.setitem(namespace, 'installed_version', lambda: '0.6.0~rc31')
+    monkeypatch.setitem(namespace, 'command', command)
+    monkeypatch.setitem(namespace, 'field', field)
+    monkeypatch.setitem(namespace, 'install', install)
+    with pytest.raises(subprocess.CalledProcessError):
+        run(str(package), sha256(package.read_bytes()).hexdigest(), '0.6.0rc31', '0.6.0rc32', os.getuid())
+    assert actions == ['backup', 'install', 'restore']

@@ -5,4 +5,5 @@ import re
 
 def is_ds620(info):
     model = info.makeAndModel().strip()
-    return re.match(r'^(?:DNP[ -]+)?(?:DP[ -]*)?DS620A?(?=$|[\s(/,-])', model, re.IGNORECASE) is not None
+    pattern = r'^(?:(?:DNP|Dai Nippon Printing)[ -]+)?(?:DP[ -]*)?DS620A?(?=$|[\s(/,-])'
+    return re.match(pattern, model, re.IGNORECASE) is not None

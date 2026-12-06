@@ -216,9 +216,9 @@ def canon_usb_devices():
 
 def discover_canon(settings):
     if platforms.is_linux():
-        from .platforms.linux.camera import detect_canon
+        from .platforms.linux.camera import detect_canon as detect_gphoto
         try:
-            models = detect_canon()
+            models = detect_gphoto()
         except RuntimeError as error:
             return '', [], '', str(error)
         note = '' if models else 'Aucun Canon reconnu par libgphoto2. Vérifier USB, alimentation et permissions.'
