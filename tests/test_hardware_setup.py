@@ -17,6 +17,11 @@ from myselfieai.canon import sdk_folder
 from myselfieai import hardware_setup as setup
 
 
+@pytest.fixture(autouse=True)
+def windows_adapter(monkeypatch):
+    monkeypatch.setattr("myselfieai.platforms.is_linux", lambda: False)
+
+
 def dll(bits=64, extra=b''):
     data = bytearray(256)
     data[:2] = b'MZ'
@@ -128,8 +133,11 @@ def test_discovery_checks_driver_paper_and_local_needs_no_key(qt_app, locations,
     monkeypatch.setattr(setup, 'local_ready', lambda: True)
     monkeypatch.setattr(setup, 'get_api_key', lambda *args: (_ for _ in ()).throw(AssertionError('Local sans clé')))
     paper = QPageSize(QSizeF(101.6, 152.4), QPageSize.Unit.Millimeter, '4x6', QPageSize.SizeMatchPolicy.ExactMatch)
-    printers = [SimpleNamespace(printerName=lambda: 'DP-DS620', description=lambda: 'DNP', supportedPageSizes=lambda: [paper]),
-                SimpleNamespace(printerName=lambda: 'DS620 incorrecte', description=lambda: 'DNP', supportedPageSizes=lambda: [])]
+    printers = [SimpleNamespace(printerName=lambda: 'DP-DS620', isNull=lambda: False, makeAndModel=lambda: 'DP-DS620',
+                                supportedPageSizes=lambda: [paper]),
+                SimpleNamespace(printerName=lambda: 'DS620 incorrecte', isNull=lambda: False, makeAndModel=lambda: 'DP-DS620',
+                                supportedPageSizes=lambda: [])]
+    monkeypatch.setattr('myselfieai.printing.queue_info', lambda name: SimpleNamespace(driver='DP-DS620'))
     monkeypatch.setattr('PySide6.QtPrintSupport.QPrinterInfo.availablePrinters', lambda: printers)
     report = setup.discover(Settings(ai_provider='local'))
     assert report['printers'] == ['DP-DS620'] and report['printer_errors'] == ['DS620 incorrecte']

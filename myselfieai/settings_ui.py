@@ -1,33 +1,40 @@
 import copy
+import re
 import shutil
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QSignalBlocker, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QImage
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                               QHBoxLayout, QInputDialog, QLineEdit, QMessageBox, QScrollArea,
                               QPushButton, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
-from .config import RETRO_PROMPT, data_dir, get_api_key, save_api_key
-from .images import compose, demo_photo, open_photo, rotate_photo
+from . import __version__
+from .config import (EventSettings, MAX_PRINT_COPIES, MIN_PRINT_COPIES, PAPER_FORMATS, PRINT_ORIENTATIONS, RETRO_PROMPT,
+                     create_event_folders, data_dir, event_output_path, get_api_key, save_api_key)
+from .images import compose, demo_photo, load_print_frame, open_photo, rotate_photo
 from .ai_test_ui import AITestDialog
 from .frame_editor import FrameEditor
 from .local_ai import local_ready
 from .printing import DNP_DRIVER_URL, print_image, printer_diagnostic, printer_names
-from .canon import CanonCamera, EXPOSURE, exposure_label
-from .widgets import ImageView, Job, button, label, pil_qimage
+from .canon import EXPOSURE, exposure_label
+from .camera import open_canon
+from . import platforms
+from .widgets import ImageView, Job, button, label, pil_qimage, read_home_image
 from .workflow import create_session
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, settings, parent=None):
+    def __init__(self, settings, parent=None, *, check_updates=None):
         super().__init__(parent)
         self.setObjectName("operatorDialog")
         self.setWindowTitle("MySelfieAI — Paramètres opérateur")
         self.setMinimumSize(820, 620)
         self.resize(1000, 770)
         self.value = copy.deepcopy(settings)
+        self.value.remember_event()
+        self.original_events = copy.deepcopy(self.value.events)
         self.jobs = []
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
@@ -35,27 +42,69 @@ class SettingsDialog(QDialog):
         layout.addWidget(label("ESPACE OPÉRATEUR", "eyebrow"))
         layout.addWidget(label("Configurez votre studio", "title"))
         layout.addWidget(label("Caméra, transformation et impression.", "muted"))
-        self.quick_setup_button = button('Installation rapide · rechercher et configurer le matériel', self.quick_setup, True)
-        layout.addWidget(self.quick_setup_button)
         self.tabs = QTabWidget()
         self.tabs.setUsesScrollButtons(True)
         layout.addWidget(self.tabs)
         self.style_editors = []
-        self.camera = self.combo([("Canon EOS automatique", "auto"), ("Canon EOS — EDSDK", "canon"),
+        general_form = self.tab("Général")
+        self.event_picker = QComboBox()
+        general_form.addRow("Événement actif", self.event_picker)
+        event_actions = QHBoxLayout()
+        event_actions.addWidget(button("Nouvel événement…", self.add_event))
+        event_actions.addWidget(button("Renommer…", self.rename_event, True))
+        self.remove_event_button = button("Retirer…", self.remove_event, True)
+        event_actions.addWidget(self.remove_event_button)
+        general_form.addRow(event_actions)
+        self.output = QLineEdit(settings.output_dir)
+        self.output.setPlaceholderText(str(data_dir() / "photos"))
+        folder_row = self.file_picker(self.output, directory=True)
+        open_folder = button("Ouvrir", self.open_event_folder, True)
+        open_folder.setAccessibleName("Ouvrir le dossier de l’événement")
+        folder_row.layout().addWidget(open_folder)
+        self.output.setToolTip("Le dossier au nom de l’événement sera créé ici.")
+        general_form.addRow("Dossier parent", folder_row)
+        self.event_folder = label("", "muted")
+        self.event_folder.setTextFormat(Qt.TextFormat.PlainText)
+        general_form.addRow("Dossier de l’événement", self.event_folder)
+        self.output.textChanged.connect(self.update_event_folder)
+        self.event_template = label("", "tileValue")
+        self.event_template.setTextFormat(Qt.TextFormat.PlainText)
+        template_row = QWidget()
+        template_actions = QHBoxLayout(template_row)
+        template_actions.setContentsMargins(0, 0, 0, 0)
+        template_actions.addWidget(self.event_template, 1)
+        template_actions.addWidget(button("Configurer le template", lambda: self.tabs.setCurrentWidget(self.template_tab), True))
+        general_form.addRow("Template de l’événement", template_row)
+        self.home_image = QLineEdit(settings.home_image)
+        self.home_image.setClearButtonEnabled(True)
+        self.home_image.setPlaceholderText("Visuel MySelfieBooth par défaut")
+        general_form.addRow("Image d’accueil", self.file_picker(self.home_image, "Images (*.png *.jpg *.jpeg *.webp)"))
+        canon_name = 'Canon EOS — libgphoto2' if platforms.is_linux() else 'Canon EOS — EDSDK'
+        self.camera = self.combo([("Canon EOS automatique", "auto"), (canon_name, "canon"),
                                   ("Webcam USB", "webcam"), ("Simulation", "simulation")], settings.camera)
         self.webcam = self.spin(settings.webcam_index, 0, 20)
         self.photo = QLineEdit(settings.simulation_image)
         camera_form = self.tab("Caméra")
+        camera_form.setVerticalSpacing(12)
         camera_form.addRow("Source", self.camera)
-        canon_mode = "wired" if settings.canon_wired_flash else ("live" if settings.canon_live_view else "off")
-        self.canon_mode = self.combo([("Aperçu en direct (Live View)", "live"),
-                                     ("Flash studio filaire", "wired"),
-                                     ("Sans aperçu", "off")], canon_mode)
-        self.canon_mode.setToolTip("Pour le flash filaire, le Live View est coupé juste avant la photo.")
-        camera_form.addRow("Mode Canon", self.canon_mode)
+        canon_capture_options = QWidget()
+        capture_options_layout = QHBoxLayout(canon_capture_options)
+        capture_options_layout.setContentsMargins(0, 0, 0, 0)
+        self.canon_live_view = QCheckBox("Aperçu en direct (Live View)")
+        self.canon_live_view.setChecked(settings.canon_live_view)
+        self.canon_wired_flash = QCheckBox("Flash filaire")
+        self.canon_wired_flash.setChecked(settings.canon_wired_flash)
+        self.canon_wired_flash.setToolTip("L’aperçu s’arrête juste avant le déclenchement et reprend après la capture.")
+        self.canon_wired_flash.setAccessibleDescription(self.canon_wired_flash.toolTip())
+        capture_options_layout.addWidget(self.canon_live_view)
+        capture_options_layout.addWidget(self.canon_wired_flash)
+        capture_options_layout.addStretch()
+        camera_form.addRow(canon_capture_options)
         self.canon_capture_button = button('Prendre et enregistrer une photo test', self.test_canon_capture, True)
         camera_form.addRow(self.canon_capture_button)
         self.canon_test_button = button('', self.test_canon, True)
+        self.canon_live_view.toggled.connect(self.update_canon_live_view)
+        self.update_canon_live_view(settings.canon_live_view)
         camera_form.addRow(self.canon_test_button)
         self.canon_status = label('', 'muted')
         self.canon_status.setWordWrap(True)
@@ -64,8 +113,6 @@ class SettingsDialog(QDialog):
         self.canon_preview.setMinimumHeight(160)
         self.canon_preview.hide()
         camera_form.addRow(self.canon_preview)
-        self.canon_mode.currentIndexChanged.connect(self.update_canon_mode)
-        self.update_canon_mode()
         camera_form.addRow("Index webcam", self.webcam)
         self.simulation_row = self.file_picker(self.photo, "Images (*.jpg *.jpeg *.png)")
         camera_form.addRow("Photo de simulation", self.simulation_row)
@@ -77,7 +124,10 @@ class SettingsDialog(QDialog):
         camera_form.addRow('Dossier SDK Canon', self.canon_sdk_row)
         self.canon_link = button('Obtenir le SDK Canon officiel', lambda: self.open_support('https://developers.canon-europe.com/'), True)
         camera_form.addRow(self.canon_link)
-        self.canon_note = label('Canon EOS : brancher en USB, sélectionner le mode photo et JPEG. Fermer EOS Utility et dslrBooth.', 'muted')
+        canon_note = ('Canon EOS : USB, JPEG et mode photo. Fermer les importateurs de photos. '
+                      'Pour une mise au point manuelle, placer aussi l’objectif sur MF.' if platforms.is_linux() else
+                      'Canon EOS : brancher en USB, sélectionner le mode photo et JPEG. Fermer EOS Utility et dslrBooth.')
+        self.canon_note = label(canon_note, 'muted')
         camera_form.addRow(self.canon_note)
         self.canon_autofocus = QCheckBox('Autofocus au déclenchement')
         self.canon_autofocus.setToolTip("L’objectif doit être en position AF.")
@@ -97,8 +147,8 @@ class SettingsDialog(QDialog):
         self.camera_fields = [(control, camera_form.labelForField(control), source) for source, controls in (
             ('simulation', (self.simulation_row, self.simulation_note)),
             ('webcam', (self.webcam,)),
-            ('canon', (self.canon_sdk_row, self.canon_link, self.canon_note, self.canon_test_button,
-                       self.canon_mode, self.canon_autofocus, self.canon_rotation, *self.canon_exposure.values(),
+            ('canon', (canon_capture_options, self.canon_sdk_row, self.canon_link, self.canon_note, self.canon_test_button,
+                       self.canon_autofocus, self.canon_rotation, *self.canon_exposure.values(),
                        self.canon_capture_button, self.canon_status)))
             for control in controls]
         self.camera.currentIndexChanged.connect(self.update_camera_source)
@@ -112,6 +162,10 @@ class SettingsDialog(QDialog):
 
         ai_form = self.tab("Paramètres IA")
         self.provider = self.combo([("OpenAI — API", "openai"), ("Local — sur ce PC", "local")], settings.ai_provider)
+        if platforms.is_linux():
+            local_item = self.provider.model().item(self.provider.findData('local'))
+            local_item.setText('Local — indisponible sur Linux')
+            local_item.setEnabled(False)
         ai_form.addRow("Moteur", self.provider)
         self.openai_model = QLineEdit(settings.openai_model)
         ai_form.addRow("Modèle OpenAI", self.openai_model)
@@ -135,10 +189,10 @@ class SettingsDialog(QDialog):
         self.key_reveal.setMaximumWidth(105)
         key_layout.addWidget(self.key_paste)
         key_layout.addWidget(self.key_reveal)
-        ai_form.addRow("Clé API (coffre Windows)", key_row)
+        ai_form.addRow("Clé API (trousseau Linux)" if platforms.is_linux() else "Clé API (coffre Windows)", key_row)
         self.key_status = label("", "muted")
         ai_form.addRow(self.key_status)
-        self.openai_note = label("Clé conservée dans le coffre Windows. Appels OpenAI facturés séparément de ChatGPT.", "muted")
+        self.openai_note = label("Clé conservée dans le coffre de la session. Appels OpenAI facturés séparément de ChatGPT.", "muted")
         ai_form.addRow(self.openai_note)
         self.openai_fields = [(control, ai_form.labelForField(control)) for control in
                               (self.openai_model, self.openai_quality, self.openai_size, key_row,
@@ -156,40 +210,35 @@ class SettingsDialog(QDialog):
         self.provider.currentIndexChanged.connect(self.update_ai_provider)
         self.update_ai_provider()
         output_form = self.tab("Impression")
-        self.orientation = self.combo([("Paysage", "paysage"), ("Portrait", "portrait")], settings.orientation)
-        self.paper_format = self.combo([('Photo 10 × 15 cm', 'photo'), ('Bande 5 × 15 cm', 'strip'),
-                                       ('Bandes DNP 5 × 15 cm · file avec coupe 2 pouces', 'strip_cut')],
-                                      settings.paper_format)
-        names = printer_names()
-        if settings.printer not in names:
-            names.append(settings.printer)
-        self.printer = self.combo([(n, n) for n in names], settings.printer)
-        self.printer_profile = self.combo([('Automatique', 'auto'), ('DNP DS620', 'dnp_ds620'),
-                                           ('Pilote standard', 'standard')], settings.printer_profile)
-        self.copies = self.spin(settings.copies, 1, 5)
+        self.orientation = self.combo(PRINT_ORIENTATIONS, settings.orientation)
+        self.paper_format = self.combo(PAPER_FORMATS, settings.paper_format)
+        self.printer = QComboBox()
+        self.fill_printers(settings.printer)
+        self.copies = self.spin(settings.copies, MIN_PRINT_COPIES, MAX_PRINT_COPIES)
         self.auto = QCheckBox("Imprimer automatiquement le résultat final")
         self.auto.setChecked(settings.auto_print)
-        output_form.addRow("Imprimante", self.printer)
-        output_form.addRow('Profil imprimante', self.printer_profile)
+        output_form.addRow("DNP DS620", self.printer)
         output_form.addRow(button('Actualiser les imprimantes', self.refresh_printers, True))
-        output_form.addRow(button('Pilote DNP DS620 — Windows 11', lambda: self.open_support(DNP_DRIVER_URL), True))
+        if platforms.is_linux():
+            output_form.addRow(label('Configurer la file DNP DS620 dans CUPS avec un pilote Gutenprint adapté.', 'muted'))
+        else:
+            output_form.addRow(button('Pilote DNP DS620 — Windows 11', lambda: self.open_support(DNP_DRIVER_URL), True))
         self.printer_check_button = button('Vérifier le pilote et le papier', self.check_printer, True)
         output_form.addRow(self.printer_check_button)
         self.printer_status = label('', 'muted')
         output_form.addRow(self.printer_status)
         output_form.addRow("Format", self.paper_format)
         output_form.addRow("Orientation", self.orientation)
-        output_form.addRow("Copies", self.copies)
+        output_form.addRow("Copies par défaut", self.copies)
         output_form.addRow(self.auto)
-        self.output = QLineEdit(settings.output_dir)
-        output_form.addRow("Dossier photos", self.file_picker(self.output, directory=True))
-        output_form.addRow(label("Par défaut : " + str(settings.output_path()) + "\nPDF (test) produit un fichier sans papier. Pour la DNP, installer le pilote Windows et sélectionner le papier 10 × 15 cm dans ses préférences.", "muted"))
+        output_form.addRow(label("Pour les bandes avec coupe 2 pouces, sélectionner la file DS620 dédiée.", "muted"))
         self.test_button = button("Tester l’impression", self.test_print, True)
         output_form.addRow(self.test_button)
         self.test_status = label("", "muted")
         output_form.addRow(self.test_status)
 
         template_form = self.tab("Templates")
+        self.template_tab = self.tabs.widget(self.tabs.count() - 1)
         self.template = QLineEdit(settings.template)
         self.template.setClearButtonEnabled(True)
         self.template.setPlaceholderText("Choisir un cadre PNG transparent")
@@ -211,8 +260,22 @@ class SettingsDialog(QDialog):
         template_form.addRow(frame_actions)
         template_form.addRow(self.preview)
         # Onglets fixes en premier, puis un onglet par prompt utilisateur.
-        self.tabs.tabBar().moveTab(2, 1)
         self.tabs.tabBar().moveTab(3, 2)
+        self.tabs.tabBar().moveTab(4, 3)
+        about_form = self.tab("À propos")
+        self.installed_version = label(__version__, "tileValue")
+        self.installed_version.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        about_form.addRow("Version installée", self.installed_version)
+        self.update_button = QPushButton("Mettre à jour")
+        self.update_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        if check_updates is not None:
+            self.update_button.clicked.connect(lambda: check_updates(self))
+        self.update_button.setEnabled(check_updates is not None)
+        about_form.addRow(self.update_button)
+        self.update_status = label("" if check_updates else "Mise à jour intégrée disponible après installation du paquet.", "muted")
+        about_form.addRow(self.update_status)
+        self.refresh_events()
+        self.event_picker.currentIndexChanged.connect(self.switch_event)
         for name, prompt in settings.available_styles().items():
             self.add_style(name, prompt)
         self.add_style_button = button("+ Ajouter un style", self.ask_add_style, True)
@@ -233,10 +296,12 @@ class SettingsDialog(QDialog):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         headings = {
+            "Général": ("Événements", ""),
             "Caméra": ("Caméra et déclenchement", ""),
             "Paramètres IA": ("Moteur IA", "OpenAI ou Local · commun à tous les styles."),
-            "Impression": ("Impression et sauvegarde", "Réglez la sortie et conservez les originaux ainsi que les résultats."),
-            "Templates": ("Cadres PNG", "Le placement est mémorisé par cadre. Le format du tirage se règle dans Impression."),
+            "Impression": ("Impression", "Le format et l’orientation sont enregistrés pour l’événement actif."),
+            "Templates": ("Cadre de l’événement", "Le placement est mémorisé pour chaque cadre de cet événement."),
+            "À propos": ("MySelfieAI", ""),
         }
         heading, description = headings.get(title, (title, ""))
         form.addRow(label(heading, "tileValue"))
@@ -247,6 +312,10 @@ class SettingsDialog(QDialog):
         scroll.setWidget(content)
         self.tabs.addTab(scroll, title)
         return form
+
+    def show_update_status(self, message, *, checking=False):
+        self.update_status.setText(message)
+        self.update_button.setEnabled(not checking)
 
     def ask_add_style(self):
         name, accepted = QInputDialog.getText(self, "Ajouter un style", "Nom du style (ex. Années 80) :")
@@ -318,9 +387,10 @@ class SettingsDialog(QDialog):
             self.key_status.setText("Clé disponible" if available else "Aucune clé enregistrée")
         else:
             installed = local_ready()
-            self.local_status.setText(
-                ("Moteur local installé." if installed else "À installer : windows/Installer_IA_locale.cmd")
-                + "\nTraitement sur ce PC, sans clé API. Qualité et vitesse à tester sur la RX580.")
+            message = 'IA locale indisponible sur Linux. Sélectionner OpenAI.' if platforms.is_linux() else (
+                ('Moteur local installé.' if installed else 'À installer : windows/Installer_IA_locale.cmd')
+                + '\nTraitement sur ce PC, sans clé API. Qualité et vitesse à tester sur la RX580.')
+            self.local_status.setText(message)
 
     def open_ai_test(self, prompt_edit=None):
         if self.jobs:
@@ -331,7 +401,9 @@ class SettingsDialog(QDialog):
             key = ""
             if settings.ai_provider == "local":
                 if not local_ready():
-                    QMessageBox.information(self, "Moteur local absent", "Lancer windows/Installer_IA_locale.cmd avant de tester ce style.")
+                    message = ('IA locale indisponible sur Linux. Sélectionner OpenAI.' if platforms.is_linux() else
+                               'Lancer windows/Installer_IA_locale.cmd avant de tester ce style.')
+                    QMessageBox.information(self, "Moteur local indisponible", message)
                     return
             else:
                 key = self.key.text().strip() or get_api_key("openai")
@@ -377,6 +449,98 @@ class SettingsDialog(QDialog):
         row.addWidget(pick)
         return container
 
+    def refresh_events(self):
+        with QSignalBlocker(self.event_picker):
+            self.event_picker.clear()
+            for key, event in self.value.events.items():
+                self.event_picker.addItem(event.name, key)
+            self.event_picker.setCurrentIndex(self.event_picker.findData(self.value.active_event))
+        self.remove_event_button.setEnabled(len(self.value.events) > 1)
+        self.update_event_folder()
+
+    def selected_event_folder(self):
+        event = self.value.events[self.value.active_event]
+        return event_output_path(self.output.text().strip(), event.name)
+
+    def update_event_folder(self):
+        self.event_folder.setText(str(self.selected_event_folder()))
+
+    def read_event_controls(self, value):
+        value.output_dir = self.output.text().strip()
+        value.template = self.template.text().strip()
+        value.home_image = self.home_image.text().strip()
+        value.orientation = self.orientation.currentData()
+        value.paper_format = self.paper_format.currentData()
+        value.remember_event()
+
+    def show_event(self, key):
+        self.value.activate_event(key)
+        self.output.setText(self.value.output_dir)
+        self.template.setText(self.value.template)
+        self.home_image.setText(self.value.home_image)
+        self.orientation.setCurrentIndex(self.orientation.findData(self.value.orientation))
+        self.paper_format.setCurrentIndex(self.paper_format.findData(self.value.paper_format))
+        self.update_event_folder()
+        self.reset_template_preview()
+
+    def switch_event(self):
+        key = self.event_picker.currentData()
+        if key is not None and key != self.value.active_event:
+            self.read_event_controls(self.value)
+            self.show_event(key)
+
+    def ask_event_name(self, title, current=""):
+        name, accepted = QInputDialog.getText(self, title, "Nom de l’événement", text=current)
+        if not accepted:
+            return ""
+        name = name.strip()
+        if not 1 <= len(name) <= 60:
+            QMessageBox.warning(self, title, "Saisis un nom de 1 à 60 caractères.")
+            return ""
+        if name.casefold() != current.casefold() and any(
+                name.casefold() == event.name.casefold() for event in self.value.events.values()):
+            QMessageBox.warning(self, title, "Ce nom est déjà utilisé.")
+            return ""
+        return name
+
+    def add_event(self):
+        name = self.ask_event_name("Nouvel événement")
+        if not name:
+            return
+        self.read_event_controls(self.value)
+        key = uuid4().hex
+        self.value.events[key] = EventSettings(name, output_dir=self.value.output_dir,
+                                              orientation=self.value.orientation, paper_format=self.value.paper_format)
+        self.show_event(key)
+        self.refresh_events()
+
+    def rename_event(self):
+        event = self.value.events[self.value.active_event]
+        name = self.ask_event_name("Renommer l’événement", event.name)
+        if name:
+            event.name = name
+            self.refresh_events()
+
+    def remove_event(self):
+        if len(self.value.events) <= 1:
+            return
+        key = self.value.active_event
+        answer = QMessageBox.question(self, "Retirer l’événement",
+                                      f"Retirer « {self.value.events[key].name} » de la liste ? "
+                                      "Ses fichiers restent dans leurs dossiers.",
+                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                      QMessageBox.StandardButton.No)
+        if answer == QMessageBox.StandardButton.Yes:
+            del self.value.events[key]
+            self.show_event(next(iter(self.value.events)))
+            self.refresh_events()
+
+    def open_event_folder(self):
+        path = self.selected_event_folder()
+        if not path.is_dir() or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.resolve()))):
+            QMessageBox.information(self, "Dossier de l’événement",
+                                    "Vérifie le chemin ou enregistre l’événement pour créer son dossier.")
+
     def collect(self, test_prompt=None):
         value = copy.deepcopy(self.value)
         value.camera = self.camera.currentData()
@@ -404,13 +568,10 @@ class SettingsDialog(QDialog):
                 names.add(name.casefold())
                 value.style_prompts[name] = prompt_edit.toPlainText().strip()
             value.prompt = next(iter(value.style_prompts.values()))
-        value.template = self.template.text().strip()
-        value.orientation = self.orientation.currentData()
-        value.paper_format = self.paper_format.currentData()
+        self.read_event_controls(value)
         value.printer = self.printer.currentData()
-        value.printer_profile = self.printer_profile.currentData()
+        value.printer_profile = "dnp_ds620"
         value.copies, value.auto_print = self.copies.value(), self.auto.isChecked()
-        value.output_dir = self.output.text().strip()
         value.validate()
         return value
 
@@ -420,6 +581,14 @@ class SettingsDialog(QDialog):
 
     def reset_template_preview(self):
         self.template_format.setText(f"{self.paper_format.currentText()} · {self.orientation.currentText()}")
+        template = self.template.text().strip()
+        filename = Path(template).name
+        if template and Path(template).parent == data_dir() / "assets":
+            filename = re.sub(r"^[0-9a-f]{32}_", "", filename)
+            if re.fullmatch(r"[0-9a-f]{32}\.png", filename):
+                filename = "Cadre PNG enregistré"
+        self.event_template.setText(filename or "Aucun cadre sélectionné")
+        self.event_template.setToolTip(template)
         self.preview.set_image(QImage())
 
     def update_preview(self):
@@ -445,15 +614,8 @@ class SettingsDialog(QDialog):
         try:
             value = self.collect()
             self.preview_image(value)  # Vérifie aussi les chemins, le PNG et ses proportions.
-            value.output_path().mkdir(parents=True, exist_ok=True)
-            for name in ("template", "simulation_image"):
-                path = getattr(value, name)
-                if path and Path(path).parent != data_dir() / "assets":
-                    folder = data_dir() / "assets"
-                    folder.mkdir(parents=True, exist_ok=True)
-                    target = folder / (uuid4().hex + Path(path).suffix.lower())
-                    shutil.copy2(path, target)
-                    setattr(value, name, str(target))
+            self.save_event_assets(value)
+            value.simulation_image = self.import_asset(value.simulation_image)
             if self.key.text().strip():
                 save_api_key(self.key.text(), "openai")
             value.save()
@@ -461,6 +623,46 @@ class SettingsDialog(QDialog):
             self.accept()
         except Exception as exc:
             QMessageBox.warning(self, "Paramètres non enregistrés", str(exc))
+
+    def save_event_assets(self, value):
+        for key, event in value.events.items():
+            before = self.original_events.get(key)
+            if event.home_image and (key == value.active_event or before is None or event.home_image != before.home_image):
+                try:
+                    read_home_image(event.home_image)
+                except ValueError as exc:
+                    raise ValueError(f"{event.name} · {exc}") from exc
+            if (event.template and key != value.active_event and
+                    (before is None or (event.template, event.paper_format, event.orientation) !=
+                     (before.template, before.paper_format, before.orientation))):
+                try:
+                    load_print_frame(event, preview=True)
+                except (OSError, ValueError) as exc:
+                    raise ValueError(f"{event.name} · {exc}") from exc
+        assets = {}
+        for key, event in value.events.items():
+            before = self.original_events.get(key)
+            active_or_new = key == value.active_event or before is None
+            if active_or_new or (event.output_dir, event.name) != (before.output_dir, before.name):
+                create_event_folders(event.output_path())
+            for name in ("template", "home_image"):
+                path = getattr(event, name)
+                if path and (active_or_new or path != getattr(before, name)):
+                    if path not in assets:
+                        assets[path] = self.import_asset(path)
+                    setattr(event, name, assets[path])
+        value.activate_event(value.active_event)
+
+    def import_asset(self, path):
+        folder = data_dir() / "assets"
+        if not path or Path(path).parent == folder:
+            return path
+        folder.mkdir(parents=True, exist_ok=True)
+        source = Path(path)
+        name = source.stem[:100].rstrip(" .") or "image"
+        target = folder / f"{uuid4().hex}_{name}{source.suffix.lower()}"
+        shutil.copy2(path, target)
+        return str(target)
 
     def test_print(self):
         if self.jobs:
@@ -492,7 +694,6 @@ class SettingsDialog(QDialog):
         self.test_button.setEnabled(True)
         self.canon_test_button.setEnabled(True)
         self.canon_capture_button.setEnabled(True)
-        self.canon_mode.setEnabled(True)
         self.printer_check_button.setEnabled(True)
         job.deleteLater()
 
@@ -500,45 +701,32 @@ class SettingsDialog(QDialog):
         if not QDesktopServices.openUrl(QUrl(url)):
             QMessageBox.information(self, 'Page du fabricant', 'Ouvrir cette adresse :\n' + url)
 
-    def quick_setup(self):
-        if self.jobs:
-            return
-        from .setup_ui import QuickSetupDialog
-        value = copy.deepcopy(self.value)
-        value.camera = self.camera.currentData()
-        value.canon_sdk_dir = self.canon_sdk.text().strip()
-        value.printer = self.printer.currentData()
-        value.printer_profile = self.printer_profile.currentData()
-        value.ai_provider = self.provider.currentData()
-        dialog = QuickSetupDialog(value, self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            result = dialog.value
-            self.camera.setCurrentIndex(self.camera.findData(result.camera))
-            self.canon_sdk.setText(result.canon_sdk_dir)
-            self.refresh_printers()
-            if self.printer.findData(result.printer) < 0:
-                self.printer.addItem(result.printer, result.printer)
-            self.printer.setCurrentIndex(self.printer.findData(result.printer))
-            self.printer_profile.setCurrentIndex(self.printer_profile.findData(result.printer_profile))
-            self.value.setup_completed = result.setup_completed
-            self.canon_status.setText('Réglages détectés. Enregistrer pour les conserver.')
-            self.printer_status.setText('Réglages détectés. Tester l’impression sur la borne.')
-
     def refresh_printers(self):
-        current = self.printer.currentData()
+        self.fill_printers(self.printer.currentData())
+        self.printer_status.clear()
+
+    def fill_printers(self, current):
         names = printer_names()
-        if current not in names:
-            names.append(current)
+        missing = current if current and current not in names else ''
+        if missing:
+            prompt = 'File sélectionnée indisponible'
+        elif not names:
+            prompt = 'Aucune DNP DS620 détectée'
+        else:
+            prompt = 'Choisir une DNP DS620'
         self.printer.clear()
+        self.printer.addItem(prompt, missing)
         for name in names:
             self.printer.addItem(name, name)
-        self.printer.setCurrentIndex(self.printer.findData(current))
-        self.printer_status.clear()
+        if current in names:
+            self.printer.setCurrentIndex(self.printer.findData(current))
 
     def update_camera_source(self):
         source = self.camera.currentData()
         for control, field_label, wanted in self.camera_fields:
             visible = source == wanted or (source == 'auto' and wanted in {'canon', 'simulation'})
+            if platforms.is_linux() and control in (self.canon_sdk_row, self.canon_link, *self.canon_exposure.values()):
+                visible = False
             control.setVisible(visible)
             if field_label is not None:
                 field_label.setVisible(visible)
@@ -549,7 +737,7 @@ class SettingsDialog(QDialog):
             return
         value = copy.deepcopy(self.value)
         value.printer = self.printer.currentData()
-        value.printer_profile = self.printer_profile.currentData()
+        value.printer_profile = "dnp_ds620"
         value.paper_format = self.paper_format.currentData()
         self.printer_check_button.setEnabled(False)
         self.printer_status.setText('Vérification du pilote…')
@@ -560,22 +748,19 @@ class SettingsDialog(QDialog):
         job.finished.connect(lambda: self.finish_job(job))
         job.start()
 
-    def update_canon_mode(self):
-        self.canon_test_button.setText('Tester le Canon — aperçu sans déclencher' if self.canon_mode.currentData() != "off"
-                                       else 'Tester la connexion Canon')
-        self.canon_status.clear()
-        self.canon_preview.set_image(QImage())
-        self.canon_preview.hide()
-
     def read_canon_controls(self, value):
         value.canon_sdk_dir = self.canon_sdk.text().strip()
-        mode = self.canon_mode.currentData()
-        value.canon_live_view = mode != "off"
-        value.canon_wired_flash = mode == "wired"
+        value.canon_live_view = self.canon_live_view.isChecked()
+        value.canon_wired_flash = self.canon_wired_flash.isChecked()
         value.canon_autofocus = self.canon_autofocus.isChecked()
         value.canon_rotation = self.canon_rotation.currentData()
         value.canon_exposure = {name: control.currentData() for name, control in self.canon_exposure.items()
                                 if control.currentData() is not None}
+
+    def update_canon_live_view(self, enabled):
+        self.canon_wired_flash.setEnabled(enabled)
+        self.canon_test_button.setText('Tester le Canon — aperçu sans déclencher' if enabled
+                                       else 'Tester la connexion Canon')
 
     def test_canon_capture(self):
         self.test_canon(capture=True)
@@ -590,12 +775,11 @@ class SettingsDialog(QDialog):
             value.canon_exposure = {}
         self.canon_test_button.setEnabled(False)
         self.canon_capture_button.setEnabled(False)
-        self.canon_mode.setEnabled(False)
         self.canon_status.setText('Connexion au Canon…')
         self.canon_preview.hide()
 
         def work():
-            camera = CanonCamera(value)
+            camera = open_canon(value)
             try:
                 if capture:
                     photo = camera.capture()

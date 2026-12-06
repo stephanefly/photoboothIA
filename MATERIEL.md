@@ -9,8 +9,8 @@ proposé pour le SDK ; ce lanceur n'installe aucun pilote et n'accepte aucune li
 
 ## Commencer par l'assistant
 
-Ouvrir **Paramètres → Installation rapide**, ou double-cliquer sur
-**windows/Configurer.cmd**. L'assistant apparaît aussi au premier lancement.
+L’assistant apparaît au premier lancement. Pour le rouvrir, double-cliquer sur
+**windows/Configurer.cmd**.
 
 1. Brancher et allumer le Canon et la DS620 ; fermer EOS Utility/dslrBooth.
 2. Si le SDK est absent, **Importer le ZIP Canon** obtenu depuis le portail Canon (ou le déposer dans
@@ -25,9 +25,7 @@ Ouvrir **Paramètres → Installation rapide**, ou double-cliquer sur
    pas de photo. Le nom des boîtiers reconnus par EDSDK est affiché. Si plusieurs
    boîtiers répondent, le 550D passe en premier, suivi du 600D puis des autres modèles.
    Si plusieurs files DS620 répondent, choisir la file dans les paramètres.
-5. **Utiliser le matériel trouvé**. Depuis les paramètres, cliquer ensuite
-   **Enregistrer** ; **Annuler** abandonne les changements de réglages. L'installation
-   d'un pilote ou la copie explicite de DLL reste effectuée même si on annule.
+5. Cliquer sur **Utiliser le matériel trouvé** pour enregistrer la configuration proposée.
 6. Vérifier une capture vers PDF, puis une impression papier volontaire.
 
 La recherche couvre le SDK configuré, `MYSELFIEAI_CANON_SDK`, `sdk/canon` à côté
@@ -66,22 +64,17 @@ la liaison USB. Les étapes manuelles ci-dessous restent disponibles si nécessa
    du boîtier. Les valeurs choisies dans l'application sont appliquées pendant
    la session puis restaurées à la fermeture si la liaison répond encore.
 5. Si le SDK est installé, **Canon EOS automatique** ouvre le boîtier au début
-   de la session. Ce mode est proposé par défaut sur un nouveau profil Windows.
-   **Paramètres → Caméra → Canon EOS — EDSDK** force la source Canon, même si le SDK
-   manque ou si le boîtier est éteint, pour afficher le diagnostic de connexion.
-   Sous **Mode Canon**,
-   choisir **Aperçu en direct (Live View)** pour afficher le retour vidéo ou
-   **Flash studio filaire** pour un flash relié à la griffe. Dans ce mode,
-   l’aperçu reste actif pendant le cadrage et le compte à rebours. La capture
-   attend l’arrêt du Live View du boîtier avant de déclencher. L’aperçu est
-   rétabli après réception du JPEG tant que la session caméra est ouverte.
-   Le réglage **Sans aperçu** est disponible pour une prise sans retour vidéo.
-   **Tester le Canon** ouvre une session de vérification. Pour vérifier l'éclair,
-   cliquer sur **Prendre et enregistrer une photo test**. Le JPEG est sauvegardé
-   dans un dossier de session sans traitement IA ni impression.
-6. Enregistrer et tester **Commencer → Classique → Prendre la photo**, d'abord
-   vers **PDF (test)**. Vérifier la netteté, l'orientation et la résolution de
-   `original.jpg`. Le fichier contient les octets du JPEG téléchargé du boîtier.
+   de la session sur un nouveau profil Windows. **Canon EOS — EDSDK** force la
+   source Canon dans **Paramètres → Caméra**. **Tester le Canon**
+   vérifie la connexion et affiche l’aperçu s’il est actif. **Aperçu en direct
+   (Live View)** et **Flash filaire** sont cochés par
+   défaut. L’aperçu sert au cadrage, se coupe juste avant le déclenchement
+   et reprend après la capture.
+   Pour vérifier l’éclair, cliquer sur **Prendre et enregistrer une photo test**.
+   Le JPEG est sauvegardé dans un dossier de session sans traitement IA ni impression.
+6. Enregistrer et tester **Commencer → Classique → Prendre la photo**. Vérifier
+   la netteté, l’orientation et la résolution du JPEG dans **Originals**.
+   Le fichier contient les octets du JPEG téléchargé du boîtier.
 7. Tester le flash réel, les reconnexions, le redémarrage du logiciel et le
    comportement en veille. Le logiciel restaure SaveTo et les propriétés du
    live view à la fermeture si le boîtier répond encore. En capture invité,
@@ -126,7 +119,7 @@ Sources Canon consultées le 5 décembre 2026 :
 
 ## DNP DS620 (DP-DS620), USB
 
-1. Utiliser **Installation rapide → Installer le pilote DS620**, ou installer
+1. Utiliser **Installer le pilote DS620** dans l’assistant de démarrage, ou installer
    manuellement depuis https://dnpphoto.eu/fr/telechargements/ et le bouton **Pilote DNP DS620 —
    Windows 11** dans Impression. Choisir le **pilote DS620 Windows 11**, respecter
    les instructions du fabricant et les éventuelles demandes administrateur.
@@ -134,16 +127,17 @@ Sources Canon consultées le 5 décembre 2026 :
 2. Brancher la DS620 avec son pilote et charger papier/ruban compatibles.
    Choisir **4 × 6 pouces / 10 × 15 cm** dans les préférences Windows du pilote.
    Ne pas sélectionner un mode bande, multi-coupe ou panoramique pour ce test.
-3. Dans **Paramètres → Impression**, cliquer **Actualiser les imprimantes**,
-   sélectionner la file DNP, puis profil **DNP DS620**. Le mode
-   **Automatique** reconnaît aussi DS620 dans le nom/la description exposés par Qt.
+3. Dans **Paramètres → Impression**, cliquer **Actualiser les imprimantes** et
+   sélectionner la file DNP. La liste s’appuie sur le pilote DS620 déclaré par Windows.
+   En coupe 2 pouces, sélectionner la file configurée pour les bandes.
 4. **Vérifier le pilote et le papier** montre le format reconnu, le nombre de
    travaux et les alertes transmises par Windows. Pour lire le consommable,
    utiliser un outil DNP compatible, tel que Hot Folder Print.
 5. Régler orientation, **1 copie**, impression automatique désactivée. Le moteur
-   sélectionne le 4 × 6 déclaré par le pilote (généralement 101,6 × 152,4 mm),
-   demande 300 dpi et place l'image entière dans la zone imprimable. Le profil
-   DS620 refuse l'envoi si aucun papier proche du 10 × 15 n'est déclaré.
+   sélectionne le 4 × 6 déclaré par le pilote, y compris « (6x4) » lorsque
+   le pilote DNP expose un canevas avec débord d’environ 156 × 105 mm.
+   Il utilise l’orientation choisie, demande 300 dpi et place l’image entière
+   dans la zone imprimable.
 6. **Tester l'impression** consomme une feuille sur une vraie DS620. Contrôler
    marges, orientation, couleur, finition et nombre de copies, puis tester une
    photo classique et enfin une transformation IA avec le cadre.

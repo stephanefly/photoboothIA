@@ -19,6 +19,11 @@ from myselfieai.settings_ui import SettingsDialog
 from myselfieai.workflow import create_session, finish_session
 
 
+@pytest.fixture(autouse=True)
+def windows_adapter(monkeypatch):
+    monkeypatch.setattr("myselfieai.platforms.is_linux", lambda: False)
+
+
 def wait_until(qt_app, condition):
     deadline = time.monotonic() + 10
     while not condition():
@@ -43,9 +48,10 @@ assert os.environ['TRANSFORMERS_OFFLINE'] == '1'
 payload = json.loads(Path(sys.argv[2]).read_text(encoding='utf-8'))
 assert payload['prompt'] == "Portrait aquarelle, même pose."
 with Image.open(payload['source']) as image:
+    assert max(image.size) <= payload['resolution']
     Image.new('RGB', image.size, 'green').save(payload['output'])
 Path(payload['response']).write_text(json.dumps({'ok': True}), encoding='utf-8')
-''')
+''', encoding='utf-8')
     monkeypatch.setattr('myselfieai.local_ai.local_paths', lambda: (root, Path(sys.executable), worker))
     monkeypatch.setattr('myselfieai.local_ai.local_ready', lambda: True)
     def no_network(*args, **kwargs):
@@ -67,7 +73,7 @@ def test_local_session_uses_real_subprocess_and_keeps_source_size(fake_worker, t
     assert session.original.read_bytes() == original
     with Image.open(session.original) as source, Image.open(session.transformed) as result:
         assert source.size == result.size
-        assert result.getpixel((0, 0)) == (0, 128, 0)
+        assert result.getpixel((0, 0)) == pytest.approx((0, 128, 0), abs=2)
 
 
 def test_local_needs_no_secret_even_with_broken_yaml(tmp_path, monkeypatch):
@@ -163,7 +169,7 @@ def test_local_style_test_checks_installation_without_reading_any_key(qt_app, mo
     operator = SettingsDialog(Settings(ai_provider='local'))
     try:
         operator.show()
-        operator.tabs.setCurrentIndex(3)
+        operator.tabs.setCurrentIndex(4)
         qt_app.processEvents()
         assert operator.provider.currentData() == 'local'
         assert not operator.key.isVisible() and not operator.key.isEnabled()
@@ -181,7 +187,7 @@ def test_local_style_test_checks_installation_without_reading_any_key(qt_app, mo
         operator.close()
 
 
-def test_local_touch_flow_and_pdf_without_api_key(qt_app, fake_worker, tmp_path, monkeypatch):
+def test_local_touch_flow_and_pdf_without_api_key(qt_app, fake_worker, tmp_path, monkeypatch, print_to_test_pdf):
     monkeypatch.setattr('myselfieai.app.local_ready', lambda: True)
     settings = Settings(ai_provider='local', countdown=1, output_dir=str(tmp_path / 'output'),
                         style_prompts={'Manga': 'Premier style', 'Aquarelle': 'Portrait aquarelle, même pose.'})
@@ -196,7 +202,7 @@ def test_local_touch_flow_and_pdf_without_api_key(qt_app, fake_worker, tmp_path,
     wait_until(qt_app, lambda: window.page_name == 'result' and not window.jobs)
     assert not window.session.ai_error
     assert window.session.transformed.exists() and window.session.final.exists()
-    window.print_button.click()
+    window.submit_print()
     wait_until(qt_app, lambda: window.print_state == 'submitted' and not window.jobs)
     assert window.session.final.with_suffix('.pdf').exists()
     window.close()

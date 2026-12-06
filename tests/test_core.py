@@ -64,9 +64,44 @@ def test_simulation_and_classic_sessions(tmp_path):
     finish_session(session, settings, manga=True)
     assert session.simulated and not session.ai_error
     assert session.original.exists() and session.transformed.exists() and session.final.exists()
-    assert Image.open(session.final).info["dpi"] == (300, 300)
+    assert session.transformed.name == "manga.jpg"
+    with Image.open(session.transformed) as artwork, Image.open(session.final) as final:
+        assert artwork.format == final.format == "JPEG"
+        assert artwork.size == final.size == demo_photo().size
+        assert final.info["dpi"] == (300, 300)
     finish_session(other, settings)
     assert other.final.exists() and other.transformed is None
+
+
+def test_large_jpeg_is_archived_byte_for_byte_and_only_print_is_reduced(tmp_path):
+    settings = Settings(output_dir=str(tmp_path))
+    source = Image.new("RGB", (3000, 2000), "blue")
+    exif = Image.Exif()
+    exif[271] = "Canon"
+    camera_file = BytesIO()
+    source.save(camera_file, "JPEG", exif=exif)
+    original = camera_file.getvalue()
+    session = finish_session(create_session(original, settings), settings)
+    assert session.original.read_bytes() == original
+    with Image.open(session.original) as archived, Image.open(session.final) as print_photo:
+        assert archived.size == (3000, 2000) and archived.getexif()[271] == "Canon"
+        assert print_photo.width <= 1772 and print_photo.height <= 1181
+        assert print_photo.width < archived.width
+        assert print_photo.width / print_photo.height == pytest.approx(1.5, abs=.002)
+        assert print_photo.info["dpi"] == (300, 300)
+    assert {path.name for path in session.event_directory.iterdir()} == {"Originals", "Prints"}
+
+
+def test_original_is_kept_when_print_folder_is_unavailable(tmp_path):
+    settings = Settings(output_dir=str(tmp_path))
+    blocked = settings.output_path() / "Prints"
+    blocked.parent.mkdir()
+    blocked.write_text("pas un dossier")
+    original = jpeg_bytes(demo_photo())
+    session = create_session(original, settings)
+    with pytest.raises(OSError):
+        finish_session(session, settings)
+    assert session.final is None and session.original.read_bytes() == original
 
 
 def test_missing_key_keeps_original_and_allows_fallback(tmp_path):
@@ -91,7 +126,10 @@ def test_gemini_request_and_response_contract():
         assert "test-only" not in req.full_url
         body = json.loads(req.data)
         assert body["generationConfig"]["responseModalities"] == ["TEXT", "IMAGE"]
-        assert body["contents"][0]["parts"][0]["inlineData"]["mimeType"] == "image/jpeg"
+        source = body["contents"][0]["parts"][0]["inlineData"]
+        assert source["mimeType"] == "image/jpeg"
+        with Image.open(BytesIO(base64.b64decode(source["data"]))) as upload:
+            assert upload.format == "JPEG" and upload.size == (1280, 853)
         assert body["contents"][0]["parts"][1]["text"] == "Manga."
         return BytesIO(json.dumps({"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": encoded}}]}}]}).encode())
     result = GeminiProvider("test-only", "gemini-2.5-flash-image", opener).transform(demo_photo(), "Manga.")

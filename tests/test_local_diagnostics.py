@@ -18,6 +18,7 @@ from test_app import wait_until
 
 
 def failure_worker(tmp_path, monkeypatch):
+    monkeypatch.setattr('myselfieai.platforms.is_linux', lambda: False)
     runner = tmp_path / 'runner.py'
     worker = Path(__file__).resolve().parents[1] / 'local_manga' / 'worker.py'
     runner.write_text('''import runpy, sys

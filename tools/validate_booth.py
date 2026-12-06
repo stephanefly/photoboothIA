@@ -28,6 +28,7 @@ def main():
     args.directory.mkdir(parents=True, exist_ok=False)
     root = args.directory.resolve()
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+    os.environ['LOCALAPPDATA'] = str(root / 'app-data')
     app = QApplication([])
     settings = Settings(output_dir=str(root / 'photos'), setup_completed=True)
     settings.save(root)
@@ -64,7 +65,7 @@ def main():
                 sleep(min(args.interval, max(0, 3600 * args.hours - (monotonic() - start)))
                       if captured >= args.cycles else args.interval)
     summary = {'captures': captured, 'pdf_verified': printed, 'settings_roundtrips': captured,
-               'distinct_sessions': sum(1 for path in (root / 'photos').iterdir() if path.is_dir()),
+               'distinct_sessions': sum(1 for _ in (settings.output_path() / 'Original').glob('*.jpg')),
                'seconds': round(monotonic() - start, 2)}
     (root / 'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
     print(summary)

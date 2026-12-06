@@ -16,7 +16,7 @@ from myselfieai.workflow import create_session, finish_session
 
 def image_response():
     image = BytesIO()
-    Image.new("RGB", (40, 60), "green").save(image, "PNG")
+    Image.new("RGB", (40, 60), "green").save(image, "JPEG")
     return BytesIO(json.dumps({"data": [{"b64_json": base64.b64encode(image.getvalue()).decode()}]}).encode())
 
 
@@ -37,18 +37,19 @@ def test_openai_edit_multipart_contract(model, expected):
         assert fields["model"] == expected
         assert fields["n"] == "1" and fields["quality"] == "medium"
         assert fields["size"] == "1024x1536"
-        assert fields["output_format"] == "png"
+        assert fields["output_format"] == "jpeg" and fields["output_compression"] == "95"
         assert "response_format" not in fields
         assert "input_fidelity" not in fields
         assert fields["prompt"] == "Manga français"
         source = parts["image[]"]
         assert source.get_content_type() == "image/jpeg"
-        image = Image.open(BytesIO(source.get_payload(decode=True)))
-        assert image.size == (600, 900)
+        with Image.open(BytesIO(source.get_payload(decode=True))) as image:
+            assert image.format == "JPEG" and image.size == (853, 1280)
         return image_response()
-    photo = Image.new("RGB", (600, 900), "blue")
+    photo = Image.new("RGB", (1800, 2700), "blue")
     result = OpenAIProvider("test-only", model, opener=opener).transform(photo, "Manga français")
     assert result.size == (40, 60)
+    assert photo.size == (1800, 2700)
 
 
 @pytest.mark.parametrize("code", [400, 401, 403, 404, 429, 503])
@@ -85,7 +86,7 @@ def test_openai_workflow_from_original_to_template(tmp_path, monkeypatch):
     calls = []
     def opener(req, timeout):
         calls.append(1)
-        assert (session.directory / "original.jpg").exists()
+        assert session.original.exists()
         return image_response()
     monkeypatch.setattr("myselfieai.ai.request.urlopen", opener)
     settings = Settings(ai_provider="openai", output_dir=str(tmp_path))
@@ -135,7 +136,11 @@ def test_openai_missing_key_fallback(tmp_path):
 
 
 def test_secrets_are_isolated_by_provider(monkeypatch):
-    import keyring
+    from myselfieai import platforms
+    if platforms.is_linux():
+        from myselfieai.platforms.linux import secrets as keyring
+    else:
+        import keyring
     for name in ("OPENAI_API_KEY", "MYSELFIEAI_OPENAI_KEY", "MYSELFIEAI_GEMINI_KEY"):
         monkeypatch.delenv(name, raising=False)
     saved = {}

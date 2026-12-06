@@ -15,6 +15,11 @@ from myselfieai.settings_ui import SettingsDialog
 from test_app import wait_until
 
 
+@pytest.fixture(autouse=True)
+def windows_adapter(monkeypatch):
+    monkeypatch.setattr("myselfieai.platforms.is_linux", lambda: False)
+
+
 def number(ref):
     return getattr(ref, 'value', ref) or 0
 
@@ -312,7 +317,7 @@ def test_callback_error_is_propagated_and_never_escapes_native_callback(sdk):
 def test_live_view_wait_and_capture_timeouts_do_not_trigger_again(sdk, monkeypatch):
     now = [0.0]
     monkeypatch.setattr(canon, 'monotonic', lambda: now[0])
-    camera = canon.CanonCamera(Settings())
+    camera = canon.CanonCamera(Settings(canon_wired_flash=False))
     try:
         sdk.ready = False
         assert camera.read() is None
@@ -337,7 +342,7 @@ def test_live_view_wait_and_capture_timeouts_do_not_trigger_again(sdk, monkeypat
 
 def test_capture_stop_releases_shutter(sdk):
     stop = threading.Event()
-    camera = canon.CanonCamera(Settings(), stop)
+    camera = canon.CanonCamera(Settings(canon_wired_flash=False), stop)
     original_call = sdk.call
 
     def cancel(name, *args):
@@ -387,7 +392,7 @@ def test_sdk_structures_and_dll_architecture(tmp_path):
 
 
 @pytest.mark.parametrize("wired_flash", [False, True])
-def test_canon_guest_flow_reaches_pdf_with_sdk_double(qt_app, sdk, tmp_path, wired_flash):
+def test_canon_guest_flow_reaches_pdf_with_sdk_double(qt_app, sdk, tmp_path, wired_flash, print_to_test_pdf):
     sdk.names = [b'Canon EOS 600D']
     window = BoothWindow(Settings(camera='canon', output_dir=str(tmp_path), countdown=1,
                                   canon_wired_flash=wired_flash))
@@ -400,7 +405,7 @@ def test_canon_guest_flow_reaches_pdf_with_sdk_double(qt_app, sdk, tmp_path, wir
         window.shutter_button.click()
         wait_until(qt_app, lambda: window.page_name == 'result' and not window.jobs)
         assert window.session.final.exists() and sdk.closed
-        window.print_button.click()
+        window.submit_print()
         wait_until(qt_app, lambda: window.print_state == 'submitted' and not window.jobs)
         assert window.session.final.with_suffix('.pdf').exists()
     finally:
@@ -474,23 +479,32 @@ def test_operator_canon_check_is_preview_only(qt_app, sdk):
 
 def test_camera_panel_shows_only_selected_source_fields(qt_app):
     from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtWidgets import QLabel
     from myselfieai.widgets import STYLESHEET
 
     dialog = SettingsDialog(Settings())
     try:
         dialog.setStyleSheet(STYLESHEET)
         dialog.resize(900, 650)
+        dialog.tabs.setCurrentIndex(1)
         dialog.show()
         qt_app.processEvents()
         assert dialog.simulation_row.isVisible() and not dialog.canon_sdk_row.isVisible()
-        assert not dialog.canon_mode.isVisible()
+        assert not dialog.canon_capture_button.isVisible()
         dialog.camera.setCurrentIndex(dialog.camera.findData('canon'))
         qt_app.processEvents()
         assert dialog.canon_sdk_row.isVisible() and dialog.canon_test_button.isVisible()
-        assert dialog.canon_mode.isVisible() and dialog.canon_capture_button.isVisible()
-        assert dialog.canon_mode.y() < dialog.canon_capture_button.y() < dialog.canon_sdk_row.y()
-        viewport = dialog.tabs.widget(0).viewport()
-        for control in (dialog.canon_mode, dialog.canon_capture_button):
+        assert dialog.canon_capture_button.isVisible()
+        assert dialog.canon_live_view.isVisible() and dialog.canon_live_view.isChecked()
+        assert dialog.canon_wired_flash.isVisible() and dialog.canon_wired_flash.isChecked()
+        dialog.canon_live_view.setChecked(False)
+        assert not dialog.canon_wired_flash.isEnabled()
+        dialog.canon_live_view.setChecked(True)
+        assert dialog.canon_wired_flash.isEnabled()
+        assert "Mode Canon" not in {label.text() for label in dialog.tabs.widget(1).findChildren(QLabel)}
+        assert dialog.canon_capture_button.y() < dialog.canon_test_button.y() < dialog.canon_sdk_row.y()
+        viewport = dialog.tabs.widget(1).viewport()
+        for control in (dialog.canon_capture_button, dialog.canon_test_button):
             position = control.mapTo(viewport, QPoint())
             assert viewport.rect().contains(QRect(position, control.size()))
         assert not dialog.webcam.isVisible() and not dialog.simulation_row.isVisible()
@@ -500,7 +514,7 @@ def test_camera_panel_shows_only_selected_source_fields(qt_app):
         dialog.close()
 
 
-def test_operator_wired_flash_mode_tests_and_saves_capture_sequence(qt_app, sdk, tmp_path, monkeypatch):
+def test_operator_test_capture_keeps_saved_wired_flash_sequence(qt_app, sdk, tmp_path, monkeypatch):
     root = tmp_path / 'settings'
     photos = tmp_path / 'photos'
     monkeypatch.setattr('myselfieai.config.data_dir', lambda: root)
@@ -522,14 +536,11 @@ def test_operator_wired_flash_mode_tests_and_saves_capture_sequence(qt_app, sdk,
     sdk.call = track_live_view
     dialog = SettingsDialog(Settings(camera='canon', output_dir=str(photos)))
     try:
-        assert dialog.canon_mode.currentData() == 'live'
-        dialog.canon_mode.setCurrentIndex(dialog.canon_mode.findData('wired'))
-        assert 'Flash studio filaire' in dialog.canon_mode.currentText()
         assert 'aperçu' in dialog.canon_test_button.text()
         dialog.canon_capture_button.click()
         wait_until(qt_app, lambda: not dialog.jobs)
         assert 'Photo enregistrée' in dialog.canon_status.text()
-        assert len(list(photos.glob('*/original.jpg'))) == 1
+        assert len(list((dialog.value.output_path() / "Originals").glob("*.jpg"))) == 1
         assert events == [
             (canon.EVF_MODE, 1), (canon.EVF_OUTPUT, 3),
             (canon.EVF_OUTPUT, 1), (canon.EVF_MODE, 0),
@@ -550,9 +561,23 @@ def test_legacy_wired_flash_mode_migrates_but_new_no_preview_mode_stays_off(tmp_
                                            encoding='utf-8')
     migrated = Settings.load(tmp_path)
     assert migrated.canon_wired_flash and migrated.canon_live_view
-    Settings(camera='canon', canon_live_view=False).save(tmp_path)
+    Settings(camera='canon', canon_live_view=False, canon_wired_flash=False).save(tmp_path)
     reloaded = Settings.load(tmp_path)
     assert not reloaded.canon_live_view and not reloaded.canon_wired_flash
+
+
+def test_fresh_and_previous_installations_default_to_wired_flash(tmp_path):
+    fresh = Settings.load(tmp_path)
+    assert fresh.canon_live_view and fresh.canon_wired_flash
+    (tmp_path / 'settings.json').write_text(json.dumps({
+        'camera': 'canon', 'canon_live_view': True, 'canon_wired_flash': False, 'copies': 3,
+    }), encoding='utf-8')
+    upgraded = Settings.load(tmp_path)
+    assert upgraded.canon_live_view and upgraded.canon_wired_flash
+    assert upgraded.copies == 3
+    upgraded.canon_wired_flash = False
+    upgraded.save(tmp_path)
+    assert not Settings.load(tmp_path).canon_wired_flash
 
 
 def test_wired_flash_retries_busy_live_view_setting_before_one_shot(sdk, monkeypatch):

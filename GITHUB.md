@@ -72,3 +72,10 @@ Les tests de mise à jour utilisent des dépôts Git locaux temporaires. Ils vé
 la mise à jour fast-forward, les modifications locales, la divergence, la mauvaise
 branche, le mauvais dépôt et l’exclusion entre lancement et mise à jour. Ils ne
 remplacent pas un essai d’authentification et d’installation sur ton Windows.
+# Flux de publication Windows et Ubuntu
+
+`main` contient le code commun. Créer une branche fonctionnelle par sujet et travailler dans des clones ou worktrees séparés si plusieurs tâches avancent simultanément. Conserver les changements en PR jusqu’à validation de leur portée, puis fusionner vers `main`.
+
+Pour une publication, ajuster `__version__`, valider les tests et créer `booth-v<version>` sur le commit qui sera compilé. Publier une release GitHub à partir de ce tag. Les deux workflows s’exécutent indépendamment sur le tag exact. Chacun joint ses fichiers uniquement après tests et exécution de son propre paquet. Une version testée sur un seul système peut donc être disponible pour ce système pendant que l’autre est en cours de validation.
+
+Windows livre `MySelfieAI-Windows-x64.zip` et `MySelfieAI-Mise-a-jour-<version>-Windows-x64.exe`. Ubuntu livre `MySelfieAI-Linux-amd64.deb`. Les actions de PR déposent les résultats de validation comme artefacts, sans les joindre à une release. Les boîtiers téléchargent uniquement le fichier de leur système à partir des releases publiques stables, vérifiées par empreinte SHA-256.

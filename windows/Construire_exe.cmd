@@ -11,7 +11,10 @@ if not exist ".venv\Scripts\python.exe" (
 )
 ".venv\Scripts\python.exe" -m pip install -r requirements-dev.txt
 if errorlevel 1 goto failed
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed --onedir --name MySelfieAI --collect-submodules keyring.backends --hidden-import keyring.backends.Windows main.py
+".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed --onedir --name MySelfieAI ^
+    --icon "myselfieai\assets\MySelfieAI.ico" --add-data "myselfieai\assets\MySelfieAI.ico;myselfieai/assets" ^
+    --add-data "myselfieai\brand;myselfieai/brand" ^
+    --collect-submodules keyring.backends --hidden-import keyring.backends.Windows main.py
 if errorlevel 1 goto failed
 xcopy /E /I /Y "local_manga" "dist\MySelfieAI\local_manga" /EXCLUDE:local_manga\build_exclude.txt >nul
 if errorlevel 1 goto failed

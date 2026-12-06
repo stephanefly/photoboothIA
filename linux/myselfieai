@@ -1,0 +1,8 @@
+#!/usr/bin/python3 -I
+import sys
+
+sys.path[:0] = ['/opt/myselfieai/app', '/opt/myselfieai/vendor']
+
+from myselfieai.app import main
+
+main()

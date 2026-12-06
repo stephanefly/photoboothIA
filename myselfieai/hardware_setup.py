@@ -20,6 +20,7 @@ from .canon import check_dll_architecture, detect_canon
 from .config import data_dir, get_api_key
 from .local_ai import local_ready, project_root
 from .printing import is_ds620, photo_page
+from . import platforms
 
 
 DNP_PACKAGE_URL = ('https://dnp-newprod-wp-content.cellar-c2.services.clever-cloud.com/'
@@ -214,6 +215,14 @@ def canon_usb_devices():
 
 
 def discover_canon(settings):
+    if platforms.is_linux():
+        from .platforms.linux.camera import detect_canon as detect_gphoto
+        try:
+            models = detect_gphoto()
+        except RuntimeError as error:
+            return '', [], '', str(error)
+        note = '' if models else 'Aucun Canon reconnu par libgphoto2. Vérifier USB, alimentation et permissions.'
+        return '', models, 'gphoto2', note
     sdk = find_sdk(settings)
     if sdk:
         try:
@@ -235,16 +244,17 @@ def discover(settings):
     sdk, cameras, camera_source, camera_note = discover_canon(settings)
     printers, printer_errors = [], []
     for info in QPrinterInfo.availablePrinters():
-        candidate = copy.deepcopy(settings)
-        candidate.printer, candidate.printer_profile = info.printerName(), 'auto'
-        if is_ds620(candidate, info):
+        if is_ds620(info):
             try:
                 photo_page(info.supportedPageSizes(), True)
                 printers.append(info.printerName())
             except RuntimeError:
                 printer_errors.append(info.printerName())
     if settings.ai_provider == 'local':
-        ai = 'Local installé · vitesse à mesurer' if local_ready() else 'Local : moteur à installer'
+        if platforms.is_linux():
+            ai = 'IA locale indisponible sur Linux · choisir OpenAI dans Paramètres IA'
+        else:
+            ai = 'Local installé · vitesse à mesurer' if local_ready() else 'Local : moteur à installer'
     elif settings.ai_provider == 'openai':
         ai = 'Clé OpenAI disponible · appel réel à tester' if get_api_key('openai') else 'OpenAI : clé à renseigner dans Paramètres IA'
     else:
@@ -257,10 +267,10 @@ def apply_discovery(settings, report):
     value = copy.deepcopy(settings)
     if report.get('sdk'):
         value.canon_sdk_dir = report['sdk']
-    if report.get('camera_source') == 'edsdk' and report.get('cameras'):
+    if report.get('camera_source') in {'edsdk', 'gphoto2'} and report.get('cameras'):
         value.camera = 'canon'
     printers = report.get('printers', [])
-    if len(printers) == 1:
+    if len(printers) == 1 and value.paper_format != 'strip_cut':
         value.printer, value.printer_profile = printers[0], 'dnp_ds620'
     # Préserver copies, impression auto, styles, IA et dossiers déjà configurés.
     value.setup_completed = True

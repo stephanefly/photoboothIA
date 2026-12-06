@@ -67,8 +67,8 @@ def test_manual_zone_applies_after_import_and_matches_only_that_png(qt_app, tmp_
     dialog.template.setText(str(png))
     edit = next(control for control in dialog.findChildren(QPushButton)
                 if control.text() == "Régler la zone photo…")
-    printing_page, frames_page = dialog.tabs.widget(1), dialog.tabs.widget(2)
-    assert dialog.tabs.tabText(2) == "Templates"
+    printing_page, frames_page = dialog.tabs.widget(2), dialog.tabs.widget(3)
+    assert dialog.tabs.tabText(3) == "Templates"
     assert frames_page.isAncestorOf(dialog.template) and frames_page.isAncestorOf(edit)
     assert frames_page.isAncestorOf(dialog.preview) and printing_page.isAncestorOf(dialog.paper_format)
     assert "Portrait" in dialog.template_format.text()

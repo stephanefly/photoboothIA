@@ -1,5 +1,6 @@
 """Contrôles de la présentation réelle et des nouvelles commandes opérateur."""
-from PySide6.QtCore import QPoint, QSize
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QTextEdit
 import pytest
 
@@ -7,7 +8,7 @@ from myselfieai.app import BoothWindow
 from myselfieai.config import Settings
 from myselfieai.images import demo_photo, jpeg_bytes
 from myselfieai.settings_ui import SettingsDialog
-from myselfieai.widgets import STYLESHEET
+from myselfieai.widgets import PrintCopiesDialog, STYLESHEET
 from myselfieai.workflow import create_session, finish_session
 
 
@@ -32,12 +33,22 @@ def test_compact_studio_keeps_touch_actions_visible(studio_app):
         window.show()
         studio_app.processEvents()
         assert window.size() == QSize(900, 650)
-        for control in (window.start_button, window.gear, window.minimize_button, window.quit_button):
+        for control in (window.home_button, window.gear, window.window_button, window.minimize_button,
+                        window.quit_button):
             assert_inside(window, control)
+            assert control.width() >= 64 and control.height() >= 64
+        assert_inside(window, window.start_button)
+        assert_inside(window, window.gallery_button)
         assert window.start_button.width() >= 500 and window.start_button.height() >= 140
         center = window.start_button.mapTo(window, window.start_button.rect().center())
         assert abs(center.x() - window.width() / 2) <= 2
         assert abs(center.y() - window.height() / 2) < 70
+        home = window.stack.currentWidget()
+        logo = home.logo_rect()
+        assert not home.logo.isNull() and logo.width() >= 120
+        assert QRectF(home.rect()).contains(logo)
+        assert logo.center().x() < center.x()
+        assert not logo.intersects(QRectF(window.start_button.geometry()))
         # L’accueil ne contient plus les paragraphes ni les données techniques.
         visible_words = " ".join(item.text() for item in window.findChildren(QLabel) if item.isVisible())
         assert "MYSELFIEBOOTH" in visible_words
@@ -48,10 +59,62 @@ def test_compact_studio_keeps_touch_actions_visible(studio_app):
             assert_inside(window, control)
         for control in (window.classic_button, window.manga_button):
             assert control.width() >= 320 and control.height() >= 200
-        assert not window.findChildren(QComboBox)
+        assert not any(combo.isVisible() for combo in window.findChildren(QComboBox))
         window.show_page("processing")
         studio_app.processEvents()
         assert_inside(window, window.minimize_button)
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize("touch", [False, True])
+def test_guest_can_start_by_tapping_the_home_image(studio_app, touch):
+    window = BoothWindow(Settings())
+    try:
+        window.show()
+        studio_app.processEvents()
+        home = window.stack.currentWidget()
+        point = home.logo_rect().center().toPoint()
+        window.home_button.click()
+        assert window.page_name == "home"
+        QTest.mouseClick(home, Qt.MouseButton.RightButton, pos=point)
+        assert window.page_name == "home"
+        if touch:
+            device = QTest.createTouchDevice()
+            QTest.touchEvent(home, device).press(0, point, home).commit()
+            QTest.touchEvent(home, device).release(0, point, home).commit()
+        else:
+            QTest.mouseClick(home, Qt.MouseButton.LeftButton, pos=point)
+        studio_app.processEvents()
+        assert window.page_name == "choice" and window.camera_thread is None
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize(
+    ("button_name", "expected_page"),
+    [("gallery_button", "gallery"), ("start_button", "choice")],
+)
+def test_tapping_home_buttons_uses_their_own_action(studio_app, monkeypatch, button_name, expected_page):
+    window = BoothWindow(Settings())
+    gallery_loads = []
+    monkeypatch.setattr(window.gallery, "load", gallery_loads.append)
+    try:
+        window.show()
+        studio_app.processEvents()
+        control = getattr(window, button_name)
+        handle = window.windowHandle()
+        point = control.mapTo(window, control.rect().center())
+        device = QTest.createTouchDevice()
+
+        QTest.touchEvent(handle, device).press(0, point, handle).commit()
+        assert window.page_name == "home"
+        QTest.touchEvent(handle, device).release(0, point, handle).commit()
+        studio_app.processEvents()
+
+        assert window.page_name == expected_page
+        assert len(gallery_loads) == (expected_page == "gallery")
+        assert window.camera_thread is None
     finally:
         window.close()
 
@@ -68,7 +131,7 @@ def test_operator_can_paste_and_reveal_key_without_saving(studio_app, monkeypatc
     dialog = SettingsDialog(Settings(ai_provider="openai"))
     try:
         assert [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())] == [
-            "Caméra", "Impression", "Templates", "Paramètres IA", "Manga",
+            "Général", "Caméra", "Impression", "Templates", "Paramètres IA", "À propos", "Manga",
         ]
         assert dialog.findChildren(QTextEdit) == [dialog.prompt]
         assert "animation japonaise des années 1990" in dialog.prompt.toPlainText()
@@ -123,5 +186,24 @@ def test_result_buttons_fit_on_compact_touch_screen(studio_app, tmp_path, failed
             assert control.height() >= 100
             assert control.fontMetrics().horizontalAdvance(control.text()) + 50 <= control.width()
         assert window.result_image.height() >= 160
+        assert window.copy_dialog is None
     finally:
         window.close()
+
+
+def test_print_copies_dialog_has_touch_controls_and_bounds(studio_app):
+    dialog = PrintCopiesDialog(1)
+    try:
+        dialog.show()
+        studio_app.processEvents()
+        for control in (dialog.copy_less, dialog.copy_more, dialog.cancel_button, dialog.confirm_button):
+            assert_inside(dialog, control)
+            assert control.width() >= 48 and control.height() >= 48
+        assert dialog.copy_count.text() == "1 copie" and not dialog.copy_less.isEnabled()
+        for _ in range(5):
+            dialog.copy_more.click()
+        assert dialog.copy_count.text() == "5 copies" and not dialog.copy_more.isEnabled()
+        dialog.copy_less.click()
+        assert dialog.copy_count.text() == "4 copies"
+    finally:
+        dialog.close()

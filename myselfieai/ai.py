@@ -6,9 +6,17 @@ from io import BytesIO
 from urllib import error, request
 from uuid import uuid4
 
+from PIL import Image
+
 from .config import DEFAULT_OPENAI_MODEL, current_openai_model
 from .ai_errors import openai_http_error
 from .images import jpeg_bytes, open_photo, simulation_effect
+
+
+def ai_upload_jpeg(photo):
+    upload = photo.copy()
+    upload.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+    return jpeg_bytes(upload, quality=86, optimize=True)
 
 
 def openai_output_size(photo, model):
@@ -49,11 +57,10 @@ class OpenAIProvider:
         self.opener = opener or request.urlopen
 
     def transform(self, photo, prompt):
-        upload = photo.copy()
-        upload.thumbnail((1600, 1600))
         fields = {
             "model": self.model, "prompt": prompt,
-            "quality": self.quality, "n": "1", "output_format": "png",
+            "quality": self.quality, "n": "1", "output_format": "jpeg",
+            "output_compression": "95",
             "size": openai_output_size(photo, self.model) if self.size == "auto" else self.size,
         }
         boundary = "MySelfieAI_" + uuid4().hex
@@ -63,7 +70,7 @@ class OpenAIProvider:
             parts.append(header.encode("ascii") + value.encode("utf-8") + b"\r\n")
         header = (f'--{boundary}\r\nContent-Disposition: form-data; name="image[]"; '
                   'filename="photo.jpg"\r\nContent-Type: image/jpeg\r\n\r\n')
-        parts.append(header.encode("ascii") + jpeg_bytes(upload) + b"\r\n")
+        parts.append(header.encode("ascii") + ai_upload_jpeg(photo) + b"\r\n")
         parts.append(f"--{boundary}--\r\n".encode("ascii"))
         req = request.Request("https://api.openai.com/v1/images/edits", method="POST",
                               data=b"".join(parts), headers={
@@ -108,11 +115,10 @@ class GeminiProvider:
         self.opener = opener or request.urlopen
 
     def transform(self, photo, prompt):
-        upload = photo.copy()
-        upload.thumbnail((1600, 1600))
+        encoded_photo = base64.b64encode(ai_upload_jpeg(photo)).decode("ascii")
         payload = {
             "contents": [{"role": "user", "parts": [
-                {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg_bytes(upload)).decode("ascii")}},
+                {"inlineData": {"mimeType": "image/jpeg", "data": encoded_photo}},
                 {"text": prompt},
             ]}],
             "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
