@@ -9,6 +9,8 @@ from dataclasses import asdict, dataclass, field, fields
 from hashlib import sha256
 from pathlib import Path, PureWindowsPath
 
+from . import platforms
+
 
 # Successeur officiel de GPT Image 1.5, arrêté le 1er décembre 2026.
 DEFAULT_OPENAI_MODEL = "gpt-image-2.6-sunburst"
@@ -60,7 +62,12 @@ RETRO_PROMPT = (
 
 
 def data_dir():
-    root = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share"))
+    default = Path.home() / '.local' / 'share'
+    if platforms.is_linux():
+        candidate = Path(os.environ.get('XDG_DATA_HOME', ''))
+        root = candidate if candidate.is_absolute() else default
+    else:
+        root = Path(os.environ.get('LOCALAPPDATA', default))
     return root / "MySelfieAI"
 
 
@@ -81,6 +88,8 @@ def create_event_folders(directory):
 
 
 def config_yaml_path():
+    if platforms.is_linux():
+        return data_dir() / 'config.yaml'
     root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
     return root / "config.yaml"
 
@@ -300,7 +309,7 @@ class Settings:
         root = Path(root or data_dir())
         target = root / "settings.json"
         if not target.exists():
-            value = cls(camera="auto" if sys.platform == "win32" else "simulation",
+            value = cls(camera="auto" if sys.platform == "win32" or platforms.is_linux() else "simulation",
                         style_prompts={"Manga": DEFAULT_PROMPT, "Années 80": RETRO_PROMPT})
             value.remember_event()
             return value
@@ -387,7 +396,10 @@ def get_api_key(provider="openai"):
     if provider not in {"openai", "gemini"}:
         raise ValueError("Fournisseur de clé inconnu.")
     try:
-        import keyring
+        if platforms.is_linux():
+            from .platforms.linux import secrets as keyring
+        else:
+            import keyring
         stored = keyring.get_password("MySelfieAI", provider) or ""
         if stored:
             return stored
@@ -409,7 +421,10 @@ def get_api_key(provider="openai"):
 def save_api_key(value, provider="openai"):
     if provider not in {"openai", "gemini"}:
         raise ValueError("Fournisseur de clé inconnu.")
-    import keyring
+    if platforms.is_linux():
+        from .platforms.linux import secrets as keyring
+    else:
+        import keyring
     # Aucun repli vers un fichier en clair si le coffre système est indisponible.
     if value.strip():
         keyring.set_password("MySelfieAI", provider, value.strip())

@@ -1,5 +1,6 @@
 """Préparation de démarrage et préférences, sans accès au matériel ni Internet."""
 import copy
+import pytest
 
 from PySide6.QtWidgets import QDialog, QPushButton
 
@@ -8,6 +9,11 @@ from myselfieai import config
 from myselfieai.settings_ui import SettingsDialog
 from myselfieai import setup_ui
 from test_app import wait_until
+
+
+@pytest.fixture(autouse=True)
+def windows_adapter(monkeypatch):
+    monkeypatch.setattr("myselfieai.platforms.is_linux", lambda: False)
 
 
 def report():

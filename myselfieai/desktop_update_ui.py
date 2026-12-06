@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QProgressDialo
 
 from . import __version__
 from .desktop_updates import available_update, download_update, schedule_update
+from . import platforms
 
 
 class DesktopUpdateController(QObject):
@@ -82,6 +83,8 @@ class DesktopUpdateController(QObject):
         offer = QMessageBox(QMessageBox.Icon.Information, "Mise à jour disponible",
                             f"MySelfieAI {self.update.version} est disponible.", parent=settings or self.window)
         offer.setInformativeText("L’application téléchargera la mise à jour puis redémarrera.")
+        if platforms.is_linux():
+            offer.setInformativeText('L’application téléchargera la mise à jour, puis Ubuntu demandera une autorisation d’installation.')
         install_text = "Enregistrer et mettre à jour" if settings is not None else "Mettre à jour"
         install = offer.addButton(install_text, QMessageBox.ButtonRole.AcceptRole)
         later = offer.addButton("Plus tard", QMessageBox.ButtonRole.RejectRole)

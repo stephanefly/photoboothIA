@@ -9,6 +9,17 @@ from PySide6.QtGui import QImage
 from .images import demo_photo, jpeg_bytes, open_photo, rotate_photo
 from .canon import CanonCamera, CanonDisconnected
 from .hardware_setup import find_sdk
+from . import platforms
+
+
+def open_canon(settings, stop_event=None, preferred_device=None):
+    camera = CanonCamera
+    if platforms.is_linux():
+        from .platforms.linux.camera import CanonCamera as LinuxCamera
+        camera = LinuxCamera
+    if preferred_device is None:
+        return camera(settings, stop_event) if stop_event is not None else camera(settings)
+    return camera(settings, stop_event, preferred_device=preferred_device)
 
 
 class SimulationCamera:
@@ -30,10 +41,11 @@ class WebcamCamera:
         import cv2
         import sys
         self.cv2 = cv2
-        self.device = cv2.VideoCapture(settings.webcam_index, cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY)
+        backend = cv2.CAP_V4L2 if platforms.is_linux() else (cv2.CAP_DSHOW if sys.platform == 'win32' else cv2.CAP_ANY)
+        self.device = cv2.VideoCapture(settings.webcam_index, backend)
         if not self.device.isOpened():
             self.device.release()
-            raise RuntimeError("Webcam inaccessible. Vérifier l’index, les autorisations Windows et les autres logiciels ouverts.")
+            raise RuntimeError("Webcam inaccessible. Vérifier l’index, les autorisations système et les autres logiciels ouverts.")
         self.device.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
         self.device.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
 
@@ -71,13 +83,16 @@ class CameraThread(QThread):
     def run(self):
         try:
             if self.settings.camera == 'auto':
-                sdk = find_sdk(self.settings)
-                if sdk:
-                    self.settings = replace(self.settings, camera='canon', canon_sdk_dir=sdk)
-                elif self.settings.canon_sdk_dir:
-                    self.settings = replace(self.settings, camera='canon')
+                if platforms.is_linux():
+                    from .platforms.linux.camera import available
+                    configured = available()
                 else:
-                    self.settings = replace(self.settings, camera='simulation')
+                    sdk = find_sdk(self.settings)
+                    if sdk:
+                        self.settings = replace(self.settings, canon_sdk_dir=sdk)
+                    configured = bool(self.settings.canon_sdk_dir)
+                self.settings = replace(self.settings, camera='canon' if configured else 'simulation')
+                if not configured:
                     self.auto_simulation.emit()
             if self.settings.camera == 'canon':
                 self.run_canon()
@@ -98,8 +113,7 @@ class CameraThread(QThread):
 
         while not self.stop_event.is_set():
             try:
-                source = (CanonCamera(self.settings, self.stop_event) if device is None else
-                          CanonCamera(self.settings, self.stop_event, preferred_device=device))
+                source = open_canon(self.settings, self.stop_event, preferred_device=device)
                 device = getattr(source, 'device', None)
                 self.run_source(source, connected)
                 return

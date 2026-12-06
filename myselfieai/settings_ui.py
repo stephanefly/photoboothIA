@@ -18,7 +18,9 @@ from .ai_test_ui import AITestDialog
 from .frame_editor import FrameEditor
 from .local_ai import local_ready
 from .printing import DNP_DRIVER_URL, print_image, printer_diagnostic, printer_names
-from .canon import CanonCamera, EXPOSURE, exposure_label
+from .canon import EXPOSURE, exposure_label
+from .camera import open_canon
+from . import platforms
 from .widgets import ImageView, Job, button, label, pil_qimage, read_home_image
 from .workflow import create_session
 
@@ -77,7 +79,8 @@ class SettingsDialog(QDialog):
         self.home_image.setClearButtonEnabled(True)
         self.home_image.setPlaceholderText("Visuel MySelfieBooth par défaut")
         general_form.addRow("Image d’accueil", self.file_picker(self.home_image, "Images (*.png *.jpg *.jpeg *.webp)"))
-        self.camera = self.combo([("Canon EOS automatique", "auto"), ("Canon EOS — EDSDK", "canon"),
+        canon_name = 'Canon EOS — libgphoto2' if platforms.is_linux() else 'Canon EOS — EDSDK'
+        self.camera = self.combo([("Canon EOS automatique", "auto"), (canon_name, "canon"),
                                   ("Webcam USB", "webcam"), ("Simulation", "simulation")], settings.camera)
         self.webcam = self.spin(settings.webcam_index, 0, 20)
         self.photo = QLineEdit(settings.simulation_image)
@@ -121,7 +124,10 @@ class SettingsDialog(QDialog):
         camera_form.addRow('Dossier SDK Canon', self.canon_sdk_row)
         self.canon_link = button('Obtenir le SDK Canon officiel', lambda: self.open_support('https://developers.canon-europe.com/'), True)
         camera_form.addRow(self.canon_link)
-        self.canon_note = label('Canon EOS : brancher en USB, sélectionner le mode photo et JPEG. Fermer EOS Utility et dslrBooth.', 'muted')
+        canon_note = ('Canon EOS : USB, JPEG et mode photo. Fermer les importateurs de photos. '
+                      'Pour une mise au point manuelle, placer aussi l’objectif sur MF.' if platforms.is_linux() else
+                      'Canon EOS : brancher en USB, sélectionner le mode photo et JPEG. Fermer EOS Utility et dslrBooth.')
+        self.canon_note = label(canon_note, 'muted')
         camera_form.addRow(self.canon_note)
         self.canon_autofocus = QCheckBox('Autofocus au déclenchement')
         self.canon_autofocus.setToolTip("L’objectif doit être en position AF.")
@@ -156,6 +162,10 @@ class SettingsDialog(QDialog):
 
         ai_form = self.tab("Paramètres IA")
         self.provider = self.combo([("OpenAI — API", "openai"), ("Local — sur ce PC", "local")], settings.ai_provider)
+        if platforms.is_linux():
+            local_item = self.provider.model().item(self.provider.findData('local'))
+            local_item.setText('Local — indisponible sur Linux')
+            local_item.setEnabled(False)
         ai_form.addRow("Moteur", self.provider)
         self.openai_model = QLineEdit(settings.openai_model)
         ai_form.addRow("Modèle OpenAI", self.openai_model)
@@ -179,10 +189,10 @@ class SettingsDialog(QDialog):
         self.key_reveal.setMaximumWidth(105)
         key_layout.addWidget(self.key_paste)
         key_layout.addWidget(self.key_reveal)
-        ai_form.addRow("Clé API (coffre Windows)", key_row)
+        ai_form.addRow("Clé API (trousseau Linux)" if platforms.is_linux() else "Clé API (coffre Windows)", key_row)
         self.key_status = label("", "muted")
         ai_form.addRow(self.key_status)
-        self.openai_note = label("Clé conservée dans le coffre Windows. Appels OpenAI facturés séparément de ChatGPT.", "muted")
+        self.openai_note = label("Clé conservée dans le coffre de la session. Appels OpenAI facturés séparément de ChatGPT.", "muted")
         ai_form.addRow(self.openai_note)
         self.openai_fields = [(control, ai_form.labelForField(control)) for control in
                               (self.openai_model, self.openai_quality, self.openai_size, key_row,
@@ -209,7 +219,10 @@ class SettingsDialog(QDialog):
         self.auto.setChecked(settings.auto_print)
         output_form.addRow("DNP DS620", self.printer)
         output_form.addRow(button('Actualiser les imprimantes', self.refresh_printers, True))
-        output_form.addRow(button('Pilote DNP DS620 — Windows 11', lambda: self.open_support(DNP_DRIVER_URL), True))
+        if platforms.is_linux():
+            output_form.addRow(label('Configurer la file DNP DS620 dans CUPS avec un pilote Gutenprint adapté.', 'muted'))
+        else:
+            output_form.addRow(button('Pilote DNP DS620 — Windows 11', lambda: self.open_support(DNP_DRIVER_URL), True))
         self.printer_check_button = button('Vérifier le pilote et le papier', self.check_printer, True)
         output_form.addRow(self.printer_check_button)
         self.printer_status = label('', 'muted')
@@ -259,7 +272,7 @@ class SettingsDialog(QDialog):
             self.update_button.clicked.connect(lambda: check_updates(self))
         self.update_button.setEnabled(check_updates is not None)
         about_form.addRow(self.update_button)
-        self.update_status = label("" if check_updates else "Mise à jour intégrée disponible dans la version Windows installée.", "muted")
+        self.update_status = label("" if check_updates else "Mise à jour intégrée disponible après installation du paquet.", "muted")
         about_form.addRow(self.update_status)
         self.refresh_events()
         self.event_picker.currentIndexChanged.connect(self.switch_event)
@@ -374,9 +387,10 @@ class SettingsDialog(QDialog):
             self.key_status.setText("Clé disponible" if available else "Aucune clé enregistrée")
         else:
             installed = local_ready()
-            self.local_status.setText(
-                ("Moteur local installé." if installed else "À installer : windows/Installer_IA_locale.cmd")
-                + "\nTraitement sur ce PC, sans clé API. Qualité et vitesse à tester sur la RX580.")
+            message = 'IA locale indisponible sur Linux. Sélectionner OpenAI.' if platforms.is_linux() else (
+                ('Moteur local installé.' if installed else 'À installer : windows/Installer_IA_locale.cmd')
+                + '\nTraitement sur ce PC, sans clé API. Qualité et vitesse à tester sur la RX580.')
+            self.local_status.setText(message)
 
     def open_ai_test(self, prompt_edit=None):
         if self.jobs:
@@ -709,6 +723,8 @@ class SettingsDialog(QDialog):
         source = self.camera.currentData()
         for control, field_label, wanted in self.camera_fields:
             visible = source == wanted or (source == 'auto' and wanted in {'canon', 'simulation'})
+            if platforms.is_linux() and control in (self.canon_sdk_row, self.canon_link, *self.canon_exposure.values()):
+                visible = False
             control.setVisible(visible)
             if field_label is not None:
                 field_label.setVisible(visible)
@@ -761,7 +777,7 @@ class SettingsDialog(QDialog):
         self.canon_preview.hide()
 
         def work():
-            camera = CanonCamera(value)
+            camera = open_canon(value)
             try:
                 if capture:
                     photo = camera.capture()

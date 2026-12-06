@@ -11,6 +11,7 @@ from PIL import Image
 
 from .images import open_photo
 from . import __version__
+from . import platforms
 
 
 class LocalMangaError(RuntimeError):
@@ -80,6 +81,8 @@ def local_paths():
 
 
 def local_ready():
+    if platforms.is_linux():
+        return False
     root, python, worker = local_paths()
     return (python.is_file() and worker.is_file()
             and (root / "local_manga" / "modele" / "installation_complete.txt").is_file())
@@ -101,6 +104,8 @@ class LocalMangaProvider:
                               {'error_type': type(error).__name__}) from None
 
     def _transform(self, photo, prompt):
+        if platforms.is_linux():
+            raise local_error('IA locale indisponible sur Linux. Choisir OpenAI.', 'installation')
         root, python, worker = local_paths()
         if not local_ready():
             raise local_error("Moteur local absent. Lancer windows/Installer_IA_locale.cmd.", 'installation')

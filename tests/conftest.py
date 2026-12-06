@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication
 @pytest.fixture(autouse=True)
 def isolate_app_data(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "app-data"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "app-data"))
 
 
 @pytest.fixture(scope="session")

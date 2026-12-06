@@ -16,6 +16,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .config import data_dir
 from .updater import REPOSITORY
+from . import platforms
 
 
 _REPOSITORY = REPOSITORY.removesuffix(".git")
@@ -76,7 +77,8 @@ def release_update(release):
         version_order(version)
     except ValueError:
         return None
-    filename = f"MySelfieAI-Mise-a-jour-{version}-Windows-x64.exe"
+    filename = ('MySelfieAI-Linux-amd64.deb' if platforms.is_linux()
+                else f'MySelfieAI-Mise-a-jour-{version}-Windows-x64.exe')
     url = f"{_REPOSITORY}/releases/download/{tag}/{filename}"
     for asset in release.get("assets") or ():
         if not isinstance(asset, dict) or asset.get("name") != filename or asset.get("state") != "uploaded":
@@ -269,6 +271,9 @@ if ($canRestart -and (Test-Path -LiteralPath $app -PathType Leaf)) {
 
 
 def installed_app():
+    if platforms.is_linux():
+        from .platforms.linux.updates import installed_app as linux_app
+        return linux_app()
     if sys.platform != "win32" or not getattr(sys, "frozen", False):
         return None
     executable = Path(sys.executable).resolve()
@@ -276,6 +281,9 @@ def installed_app():
 
 
 def schedule_update(installer, update, windowed):
+    if platforms.is_linux():
+        from .platforms.linux.updates import schedule_update as schedule_linux
+        return schedule_linux(installer, update, windowed)
     executable = installed_app()
     if executable is None:
         raise RuntimeError("Cette mise à jour nécessite une installation Windows de MySelfieAI.")

@@ -17,6 +17,11 @@ from myselfieai.canon import sdk_folder
 from myselfieai import hardware_setup as setup
 
 
+@pytest.fixture(autouse=True)
+def windows_adapter(monkeypatch):
+    monkeypatch.setattr("myselfieai.platforms.is_linux", lambda: False)
+
+
 def dll(bits=64, extra=b''):
     data = bytearray(256)
     data[:2] = b'MZ'

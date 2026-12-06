@@ -15,6 +15,11 @@ from myselfieai.settings_ui import SettingsDialog
 from test_app import wait_until
 
 
+@pytest.fixture(autouse=True)
+def windows_adapter(monkeypatch):
+    monkeypatch.setattr("myselfieai.platforms.is_linux", lambda: False)
+
+
 INSTALLER = b"MySelfieAI update installer"
 
 

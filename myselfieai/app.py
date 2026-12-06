@@ -2,6 +2,7 @@ import argparse
 import copy
 import logging
 from logging.handlers import RotatingFileHandler
+import os
 from pathlib import Path
 import sys
 
@@ -23,6 +24,7 @@ from .widgets import (ElapsedTimeLabel, ImageView, Job, PrintCopiesDialog, STYLE
                       label, load_brand_fonts, panel, restyle, show_diagnostic)
 from .workflow import create_session, finish_session, write_print_receipt
 from .windows_shortcuts import repair_update_shortcut
+from . import platforms
 
 
 class BoothWindow(QMainWindow):
@@ -785,10 +787,14 @@ def main():
         settings = configure_on_start(settings, force=args.setup)
     window = BoothWindow(settings)
     window.show() if args.windowed else window.showFullScreen()
-    if window.desktop_updates is not None:
+    if os.environ.pop('MYSELFIEAI_UPDATE_RESULT', '') == 'failed' and platforms.is_linux():
+        QTimer.singleShot(0, lambda: QMessageBox.warning(window, 'Mise à jour interrompue',
+                                                        f'Consulter le journal {data_dir() / "mise-a-jour.log"}.'))
+    if window.desktop_updates is not None and not os.environ.pop('MYSELFIEAI_SKIP_UPDATE_ONCE', ''):
         QTimer.singleShot(0, window.desktop_updates.check)
     # L’ancien .cmd peut avoir été déplacé par Git pendant sa propre exécution.
-    window.run_job(repair_update_shortcut, lambda _: None, lambda _: None)
+    if sys.platform == 'win32':
+        window.run_job(repair_update_shortcut, lambda _: None, lambda _: None)
     result = app.exec()
     app_lock.unlock()
     sys.exit(result)

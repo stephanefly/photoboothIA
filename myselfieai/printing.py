@@ -1,4 +1,4 @@
-"""Impression via les pilotes Qt/Windows, ou PDF pour le banc de test."""
+"""Composition et impression partagées via Qt, Windows et CUPS."""
 from pathlib import Path
 import re
 import sys
@@ -9,6 +9,7 @@ from PySide6.QtPrintSupport import QPrinter, QPrinterInfo
 
 from .config import LEGACY_PRINTS_FOLDER, PRINTS_FOLDER
 from .windows_printing import queue_info, queue_summary
+from . import platforms
 
 DNP_DRIVER_URL = 'https://dnpphoto.eu/fr/telechargements/'
 
@@ -16,6 +17,9 @@ DNP_DRIVER_URL = 'https://dnpphoto.eu/fr/telechargements/'
 def is_ds620(info):
     if info.isNull():
         return False
+    if platforms.is_linux():
+        from .platforms.linux.printing import is_ds620 as matches_cups_model
+        return matches_cups_model(info)
     if sys.platform == 'win32':
         queue = queue_info(info.printerName())
         model = queue.driver if queue is not None else ''
@@ -39,7 +43,8 @@ def resolve_ds620(settings):
         return info
     queues = ds620_queues()
     if not queues:
-        raise RuntimeError('Aucune DNP DS620 détectée. Vérifier la connexion et le pilote Windows.')
+        driver = 'la file CUPS/Gutenprint' if platforms.is_linux() else 'le pilote Windows'
+        raise RuntimeError(f'Aucune DNP DS620 détectée. Vérifier la connexion et {driver}.')
     if settings.paper_format == 'strip_cut':
         raise RuntimeError('Sélectionner la file DNP DS620 configurée pour la coupe 2 pouces.')
     if len(queues) != 1:
@@ -71,7 +76,7 @@ def photo_page(sizes, dnp=False, strip=False, declared=False):
     if compatible:
         return min(compatible, key=lambda item: item[:2])[2]
     if dnp and not strip:
-        raise RuntimeError('Format 4 × 6 / 10 × 15 introuvable pour la file DS620 sélectionnée. Vérifier le format dans ses préférences Windows.')
+        raise RuntimeError('Format 4 × 6 / 10 × 15 introuvable pour la file DS620 sélectionnée. Vérifier le format dans ses préférences.')
     if declared:
         hint = ' ou configurer une file DS620 dédiée avec « 2inch cut »' if dnp else ''
         raise RuntimeError('Le pilote ne déclare pas de papier 5 × 15 cm. Sélectionner un pilote compatible' + hint + '.')

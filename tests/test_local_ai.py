@@ -19,6 +19,11 @@ from myselfieai.settings_ui import SettingsDialog
 from myselfieai.workflow import create_session, finish_session
 
 
+@pytest.fixture(autouse=True)
+def windows_adapter(monkeypatch):
+    monkeypatch.setattr("myselfieai.platforms.is_linux", lambda: False)
+
+
 def wait_until(qt_app, condition):
     deadline = time.monotonic() + 10
     while not condition():

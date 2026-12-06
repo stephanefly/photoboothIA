@@ -17,6 +17,7 @@ from time import monotonic
 
 from .config import data_dir
 from .images import open_photo
+from .platforms import CanonDisconnected
 
 U32, I32, U64, REF = C.c_uint32, C.c_int32, C.c_uint64, C.c_void_p
 CALLBACK = getattr(C, 'WINFUNCTYPE', C.CFUNCTYPE)(U32, U32, REF, REF)
@@ -57,10 +58,6 @@ UNSUPPORTED = {0x01, 0x07, 0x2005}  # Unimplemented, Not supported, PTP Operatio
 PROPERTY_UNAVAILABLE = UNSUPPORTED | {0x50, 0x200A}
 EVF_EXPORTS = ('EdsCreateEvfImageRef', 'EdsDownloadEvfImage')
 _sdk_lock = threading.Lock()
-
-
-class CanonDisconnected(RuntimeError):
-    """Une nouvelle session peut être ouverte après le retour du boîtier."""
 
 
 class CanonError(RuntimeError):
