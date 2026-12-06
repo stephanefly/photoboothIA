@@ -12,7 +12,7 @@ un exécutable autonome et le script `windows/Creer_raccourci_EXE.cmd`.
 ## Installation rapide
 
 Au premier lancement, l'assistant **Préparons votre photobooth** recherche le
-Canon USB, les DLL Canon déjà présentes et les files DS620 avec un format 4 × 6.
+Canon reconnu par EDSDK, les DLL Canon déjà présentes et les files DS620 avec un format 4 × 6.
 **Utiliser le matériel trouvé** applique les propositions ; **Garder mes réglages**
 continue sans les appliquer. Les styles, clés, copies et options d'impression
 existants sont conservés. Une file Windows détectée ne prouve pas une connexion
@@ -36,23 +36,22 @@ DNP vérifié. Si le fabricant change son paquet, utiliser son site ou mettre l'
 
 ![Assistant de préparation Qt](exemples/apercu_installation.png)
 
-## Canon 550D et DNP DS620
+## Canon EOS et DNP DS620
 
 | Matériel | Ajout dans le logiciel | Préparation sur le PC |
 | --- | --- | --- |
-| Canon EOS 550D | Session EDSDK, live view, déclenchement AF selon le boîtier et téléchargement du JPEG ; test opérateur sans déclencher | SDK Canon Windows x64 officiel, DLL et dépendances du même paquet, USB, mode photo/JPEG ; fermer EOS Utility/dslrBooth |
+| Canon EOS | Détection du modèle par EDSDK, Live View selon le boîtier, déclenchement, autofocus et transfert JPEG selon les fonctions disponibles | SDK Canon Windows x64 officiel, DLL et dépendances du même paquet, USB, mode photo/JPEG ; fermer EOS Utility/dslrBooth |
 | DNP DS620 | Profil 4 × 6, vérification du papier déclaré par le pilote, diagnostic sans imprimer, copies gérées une fois | Pilote DS620 Windows 11 officiel, papier/ruban, choix de la file et du profil dans Impression |
 
-Utiliser d'abord **Installation rapide**. Les réglages manuels restent disponibles :
-dans **Caméra**, choisir **Canon EOS 550D — EDSDK**, sélectionner le dossier
-contenant `EDSDK.dll`, puis tester l’aperçu et Enregistrer. Dans **Impression**,
+Le SDK officiel peut aussi être déposé dans `sdk/canon/` à la racine du projet ou à côté de `MySelfieAI.exe` (`sdk/canon/EDSDK.dll` et les DLL dépendantes du même paquet). La détection vérifie l'architecture et conserve les anciens chemins compatibles. Aucun binaire Canon n'est fourni ; utiliser les DLL officielles autorisées.
+
+Sous Windows, un profil neuf utilise **Canon EOS automatique**. Brancher et allumer le Canon suffit si le SDK compatible est déjà installé. Sans SDK, ce mode démarre en simulation avec une indication à l’écran. **Canon EOS — EDSDK** force la source Canon et affiche le diagnostic si la liaison échoue. **Webcam USB** reste une source distincte et les profils existants gardent leur sélection.
+
+À chaque session Canon, MySelfieAI affiche le modèle réellement connecté et donne la priorité aux **550D**, puis aux **600D** si plusieurs appareils sont reconnus. Dans **Impression**,
 **Actualiser les imprimantes**, sélectionner la DS620 et vérifier le papier.
 Le test d’impression réel consomme une feuille.
 
-Le code est fourni et testé avec des interfaces SDK/pilote simulées. Les DLL
-Canon et les pilotes propriétaires ne sont pas inclus dans les sources. Leur
-installation sur Windows reste une action opérateur. Aucun essai physique n’a été réalisé ici. Procédure complète,
-sources officielles, limites et version EXE : [MATERIEL.md](MATERIEL.md).
+Le 550D, le 600D et certains hybrides sont couverts par des tests automatisés avec un double du SDK. La reconnaissance par EDSDK, un aperçu reçu et une capture JPEG validée sur une borne sont trois résultats distincts. Voir la procédure de validation physique et les limites dans [MATERIEL.md](MATERIEL.md).
 Le lanceur `windows/Aide_materiel.cmd` ouvre les sites fabricants.
 Les aperçus [Caméra](exemples/apercu_camera.png) et
 [Impression](exemples/apercu_impression.png) proviennent de l’interface Qt réelle.
@@ -345,7 +344,7 @@ les changements de réglages sont désactivés.
 | --- | --- |
 | Simulation | Photo importée ou illustration fournie ; aucun appareil requis |
 | Webcam USB | Aperçu et capture via OpenCV ; essayer les index 0, 1, 2… |
-| Canon 550D | Connecteur EDSDK live view + JPEG, DLL externes ; validation matérielle Windows nécessaire |
+| Canon EOS | Détection et pilotage selon les possibilités du SDK ; validation matérielle par modèle |
 | IA simulation (ancien profil / tests) | Filtre local de démonstration ; **ce n’est pas du manga généré par IA** |
 | IA OpenAI | Transformation réelle par l’API Images avec ta clé OpenAI |
 | IA Gemini (ancien profil) | Connecteur conservé, absent du panneau de configuration courant |
@@ -424,7 +423,7 @@ Enregistrer conserve le moteur sélectionné ; Annuler conserve le profil charg�
 Si le coffre Windows échoue, l’application signale l’erreur sans écrire la clé
 dans un fichier en clair.
 
-### Canon EOS 550D
+### Canon EOS
 
 `myselfieai/canon.py` expose `read()`, `capture()` et `close()` via le SDK Canon
 officiel. Toute la session s’exécute dans le thread caméra, avec transfert du
@@ -495,7 +494,7 @@ Voir **VERIFICATION.md** pour les résultats réellement obtenus et les limites 
 | `settings_ui.py` | Paramètres opérateur |
 | `camera.py` | Sources caméra et thread d’acquisition |
 | `ai.py` | Connecteurs OpenAI, Gemini et simulation |
-| `canon.py` | Liaison ctypes EDSDK Canon 550D ; DLL fournies séparément |
+| `canon.py` | Liaison ctypes EDSDK Canon EOS ; DLL fournies séparément |
 | `images.py` | Conservation des dimensions, simulation et superposition du cadre |
 | `printing.py` | Pilote Windows/Qt et PDF |
 | `workflow.py` | Sauvegarde des sessions et traitement |

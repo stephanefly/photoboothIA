@@ -41,7 +41,8 @@ class SettingsDialog(QDialog):
         self.tabs.setUsesScrollButtons(True)
         layout.addWidget(self.tabs)
         self.style_editors = []
-        self.camera = self.combo([("Simulation", "simulation"), ("Webcam USB", "webcam"), ("Canon EOS 550D — EDSDK", "canon")], settings.camera)
+        self.camera = self.combo([("Canon EOS automatique", "auto"), ("Canon EOS — EDSDK", "canon"),
+                                  ("Webcam USB", "webcam"), ("Simulation", "simulation")], settings.camera)
         self.webcam = self.spin(settings.webcam_index, 0, 20)
         self.photo = QLineEdit(settings.simulation_image)
         camera_form = self.tab("Caméra")
@@ -57,6 +58,7 @@ class SettingsDialog(QDialog):
         self.canon_test_button = button('', self.test_canon, True)
         camera_form.addRow(self.canon_test_button)
         self.canon_status = label('', 'muted')
+        self.canon_status.setWordWrap(True)
         camera_form.addRow(self.canon_status)
         self.canon_preview = ImageView()
         self.canon_preview.setMinimumHeight(160)
@@ -75,7 +77,7 @@ class SettingsDialog(QDialog):
         camera_form.addRow('Dossier SDK Canon', self.canon_sdk_row)
         self.canon_link = button('Obtenir le SDK Canon officiel', lambda: self.open_support('https://developers.canon-europe.com/'), True)
         camera_form.addRow(self.canon_link)
-        self.canon_note = label('550D : USB, mode photo et JPEG. Fermer EOS Utility/dslrBooth. DLL Canon séparées ; matériel à valider sur Windows.', 'muted')
+        self.canon_note = label('Canon EOS : brancher en USB, sélectionner le mode photo et JPEG. Fermer EOS Utility et dslrBooth.', 'muted')
         camera_form.addRow(self.canon_note)
         self.canon_autofocus = QCheckBox('Autofocus au déclenchement')
         self.canon_autofocus.setToolTip("L’objectif doit être en position AF.")
@@ -536,10 +538,11 @@ class SettingsDialog(QDialog):
     def update_camera_source(self):
         source = self.camera.currentData()
         for control, field_label, wanted in self.camera_fields:
-            control.setVisible(source == wanted)
+            visible = source == wanted or (source == 'auto' and wanted in {'canon', 'simulation'})
+            control.setVisible(visible)
             if field_label is not None:
-                field_label.setVisible(source == wanted)
-        self.canon_preview.setVisible(source == 'canon' and not self.canon_preview.image.isNull())
+                field_label.setVisible(visible)
+        self.canon_preview.setVisible(source in {'canon', 'auto'} and not self.canon_preview.image.isNull())
 
     def check_printer(self):
         if self.jobs:
@@ -601,17 +604,16 @@ class SettingsDialog(QDialog):
                     photo = rotate_photo(photo, value.canon_rotation)
                     return camera.model_name, pil_qimage(photo), None, str(session.original)
                 options = {name: camera.exposure_codes(name) for name in EXPOSURE}
-                if not value.canon_live_view:
-                    return camera.model_name, None, options, 'Connexion établie.'
                 # read() borne l'attente de live view à 15 s, sans déclenchement.
                 import time
-                while True:
+                while camera.live_view:
                     photo = camera.read()
                     if photo is not None:
                         photo.thumbnail((800, 600))
                         photo = rotate_photo(photo, value.canon_rotation)
                         return camera.model_name, pil_qimage(photo), options, 'aperçu reçu.'
                     time.sleep(0.06)
+                return camera.model_name, None, options, camera.preview_note
             finally:
                 camera.close()
 
@@ -630,7 +632,7 @@ class SettingsDialog(QDialog):
                     control.setCurrentIndex(max(0, control.findData(saved)))
             if image is not None:
                 self.canon_preview.set_image(image)
-                self.canon_preview.setVisible(self.camera.currentData() == 'canon')
+                self.canon_preview.setVisible(self.camera.currentData() in {'canon', 'auto'})
             self.canon_status.setText(name + ' · ' + ('Photo enregistrée dans ' if capture else '') + message)
 
         job = Job(work, self)

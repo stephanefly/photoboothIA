@@ -151,7 +151,7 @@ class Settings:
     def validate(self):
         if self.printer_profile not in {"auto", "standard", "dnp_ds620"}:
             raise ValueError("Profil imprimante inconnu.")
-        if self.camera not in {"simulation", "webcam", "canon"}:
+        if self.camera not in {"simulation", "webcam", "canon", "auto"}:
             raise ValueError("Source caméra inconnue.")
         if type(self.canon_rotation) is not int or self.canon_rotation not in {-90, 0, 90, 180}:
             raise ValueError("Rotation Canon incorrecte.")
@@ -220,7 +220,8 @@ class Settings:
         root = Path(root or data_dir())
         target = root / "settings.json"
         if not target.exists():
-            return cls(style_prompts={"Manga": DEFAULT_PROMPT, "Années 80": RETRO_PROMPT})
+            return cls(camera="auto" if sys.platform == "win32" else "simulation",
+                       style_prompts={"Manga": DEFAULT_PROMPT, "Années 80": RETRO_PROMPT})
         raw = json.loads(target.read_text(encoding="utf-8"))
         known = {f.name for f in fields(cls)}
         value = cls(**{k: v for k, v in raw.items() if k in known})

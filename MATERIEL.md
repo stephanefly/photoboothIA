@@ -1,4 +1,4 @@
-# Canon EOS 550D et DNP DS620 — préparation Windows 11
+# Canon EOS et DNP DS620 — préparation Windows 11
 
 Le logiciel utilise Canon EDSDK pour la capture et le pilote Windows DNP
 pour l'impression. Obtenir les pilotes et les DLL officielles auprès des
@@ -13,7 +13,7 @@ Ouvrir **Paramètres → Installation rapide**, ou double-cliquer sur
 **windows/Configurer.cmd**. L'assistant apparaît aussi au premier lancement.
 
 1. Brancher et allumer le Canon et la DS620 ; fermer EOS Utility/dslrBooth.
-2. **Importer le ZIP Canon** obtenu depuis le portail Canon (ou le déposer dans
+2. Si le SDK est absent, **Importer le ZIP Canon** obtenu depuis le portail Canon (ou le déposer dans
    la fenêtre). Le logiciel choisit les DLL de la bonne architecture et conserve
    leurs dépendances voisines dans `%LOCALAPPDATA%\MySelfieAI\canon_sdk`.
    Un dossier déjà extrait peut aussi être importé. Aucun SDK n'est fourni ici.
@@ -22,18 +22,19 @@ Ouvrir **Paramètres → Installation rapide**, ou double-cliquer sur
    Confirmer la demande administrateur Windows et terminer cet installateur.
    Aucun redémarrage n'est effectué automatiquement.
 4. **Rechercher le matériel**, puis **Tester l'aperçu Canon**. L'aperçu ne prend
-   pas de photo. Une seule caméra et une seule file DS620 compatibles sont
-   proposées automatiquement ; en cas d'ambiguïté, choisir dans les paramètres.
+   pas de photo. Le nom des boîtiers reconnus par EDSDK est affiché. Si plusieurs
+   boîtiers répondent, le 550D passe en premier, suivi du 600D puis des autres modèles.
+   Si plusieurs files DS620 répondent, choisir la file dans les paramètres.
 5. **Utiliser le matériel trouvé**. Depuis les paramètres, cliquer ensuite
    **Enregistrer** ; **Annuler** abandonne les changements de réglages. L'installation
    d'un pilote ou la copie explicite de DLL reste effectuée même si on annule.
 6. Vérifier une capture vers PDF, puis une impression papier volontaire.
 
-Le SDK déjà configuré, le dossier `canon_sdk` local et certains dossiers Canon
-extraits dans Téléchargements sont recherchés sans parcourir le disque entier.
-Les DLL sont vérifiées sans les charger pendant la recherche. Les versions
-différentes ne sont pas choisies arbitrairement. **Garder mes réglages** conserve
-les réglages précédents, sans appliquer les propositions matérielles.
+La recherche couvre le SDK configuré, `MYSELFIEAI_CANON_SDK`, `sdk/canon` à côté
+de `MySelfieAI.exe` ou à la racine du projet, le dossier historique `canon_sdk`
+et certains dossiers Canon dans Téléchargements. Après vérification de
+l’architecture, l’assistant charge une seule version du SDK pour lister les boîtiers.
+**Garder mes réglages** conserve la source enregistrée, notamment une webcam USB.
 
 Le paquet DNP Windows 11 actuellement vérifié est `Win_11_DP-DS620_Driver-1-3.zip`
 (pilote 2.0.1.2 dans son fichier Readme), empreinte SHA-256 :
@@ -45,28 +46,30 @@ assistant. Le téléchargement est déclenché uniquement par l'opérateur.
 La présence d'une file d'impression n'atteste pas du papier, du ruban ou de
 la liaison USB. Les étapes manuelles ci-dessous restent disponibles si nécessaire.
 
-## Canon EOS 550D / Rebel T2i / Kiss X4
+## Canon EOS, dont les 550D et 600D
 
 1. Obtenir **Canon EDSDK Windows x64** via https://developers.canon-europe.com/.
    Un compte développeur et l'accès au SDK peuvent être nécessaires. Respecter
    les conditions Canon. Le connecteur est écrit selon la référence **13.20.11** ;
    employer un SDK récent compatible Windows 11, avec ses en-têtes et dépendances.
-2. Extraire les DLL x64 du même paquet dans un dossier local durable, par exemple
-   `%LOCALAPPDATA%\MySelfieAI\canon_sdk`. Ne pas mélanger x86/x64 ou différentes
-   versions. L'application utilise Python 3.12 x64 et appelle EDSDK.dll via ctypes.
+2. Extraire les DLL x64 du même paquet dans `sdk/canon` à côté de `MySelfieAI.exe`
+   ou importer le paquet via l’assistant. L'application charge une seule version
+   d’EDSDK et appelle `EDSDK.dll` via ctypes dans le processus Python x64 existant.
    Les prérequis Microsoft du SDK choisi sont ceux de la documentation Canon.
    Aucune DLL récupérée sur un site de « DLL manquante » n'est nécessaire.
-3. Relier le 550D en USB, l'allumer et fermer **EOS Utility, dslrBooth** et les
-   autres logiciels qui réservent l'appareil. Une seule caméra 550D connectée
-   pour ce prototype. Prévoir une alimentation stable pour une prestation.
+3. Relier le boîtier en USB, l'allumer et fermer **EOS Utility, dslrBooth** et les
+   autres logiciels qui réservent l'appareil. Prévoir une alimentation stable pour une prestation.
 4. Sur le boîtier, choisir le mode **photo**, par exemple M ou P, et la qualité
    **JPEG**. Régler l'objectif sur AF pour autoriser l'autofocus. Le test de
    connexion renseigne les valeurs ISO, ouverture et vitesse proposées par le
    boîtier dans son mode actuel. Le choix **Réglage du boîtier** garde la valeur
    du boîtier. Les valeurs choisies dans l'application sont appliquées pendant
    la session puis restaurées à la fermeture si la liaison répond encore.
-5. Ouvrir **Paramètres → Caméra**, choisir **Canon EOS 550D — EDSDK** comme source
-   et sélectionner le dossier qui contient `EDSDK.dll`. Sous **Mode Canon**,
+5. Si le SDK est installé, **Canon EOS automatique** ouvre le boîtier au début
+   de la session. Ce mode est proposé par défaut sur un nouveau profil Windows.
+   **Paramètres → Caméra → Canon EOS — EDSDK** force la source Canon, même si le SDK
+   manque ou si le boîtier est éteint, pour afficher le diagnostic de connexion.
+   Sous **Mode Canon**,
    choisir **Aperçu en direct (Live View)** pour afficher le retour vidéo ou
    **Flash studio filaire** pour un flash relié à la griffe. Dans ce mode,
    l’aperçu reste actif pendant le cadrage et le compte à rebours. La capture
@@ -82,7 +85,7 @@ la liaison USB. Les étapes manuelles ci-dessous restent disponibles si nécessa
 7. Tester le flash réel, les reconnexions, le redémarrage du logiciel et le
    comportement en veille. Le logiciel restaure SaveTo et les propriétés du
    live view à la fermeture si le boîtier répond encore. En capture invité,
-   une déconnexion signalée par le SDK déclenche une recherche pendant une minute.
+   une déconnexion déclenche une recherche du même modèle et port EDSDK pendant une minute.
    Il faut appuyer de nouveau après une capture interrompue.
 
 ### Dépannage Canon
@@ -92,18 +95,27 @@ la liaison USB. Les étapes manuelles ci-dessous restent disponibles si nécessa
 | DLL absente / invalide | Choisir le dossier des DLL, pas celui des headers ou des fichiers .lib |
 | Architecture incompatible | EDSDK x64 et Python x64 ; conserver les dépendances du même paquet |
 | Chargement EDSDK impossible | Lire les prérequis du SDK Canon, vérifier ses dépendances et la version Windows |
-| 550D non détecté | USB, alimentation, Windows Gestionnaire de périphériques ; fermer EOS Utility/dslrBooth |
+| Canon non reconnu par EDSDK | USB, alimentation, version du SDK pour ce modèle ; fermer EOS Utility/dslrBooth |
 | Boîtier occupé | Fermer les autres clients du boîtier, puis refaire un essai manuel |
-| Live view indisponible | Mode photo et réglages Live View du 550D ; attente limitée à 15 s entre images |
+| Live View indisponible | Vérifier le mode photo et les réglages Live View ; le déclenchement JPEG reste proposé si le SDK prend en charge la capture hors aperçu |
+| Transfert vers le PC indisponible | Vérifier la prise de vue à distance dans la liste Canon pour ce modèle et cette version du SDK |
 | Aucune photo reçue après 30 s | JPEG, autofocus, objectif, éclairage, USB ; pas de deuxième déclenchement automatique |
 
 Les délais encadrent les boucles d'attente Python ; un blocage interne au pilote
 ou à une fonction native du SDK demande une vérification Windows spécifique.
 
-Canon répertorie le 550D parmi les appareils EDSDK pilotables. La liste **EDSDK
-with RAW** x86/x64 concerne un autre ensemble de fonctions ; ce prototype utilise
-le contrôle caméra et le transfert JPEG. Cela ne remplace pas un essai avec les
-DLL, le firmware et le pilote USB réellement installés sur le PC.
+### Détection et validation matérielle
+
+| Modèles | Tests automatisés | Validation physique de cette version |
+| --- | --- | --- |
+| EOS 550D / Rebel T2i / Kiss X4 | Priorité de sélection, Live View, JPEG, coupure de l’aperçu avant le flash et reprise | À confirmer sur la borne avec le flash filaire |
+| EOS 600D / Rebel T3i / Kiss X5 | Priorité de sélection, JPEG et reconnexion avec un double du SDK | À confirmer sur la borne |
+| Autres EOS, reflex et hybrides | Énumération ouverte, capture JPEG avec un double EOS R6 Mark II et cas de fonctions indisponibles | À confirmer par modèle, firmware et version d’EDSDK |
+
+La mention **détecté par EDSDK** indique qu’une DLL a énuméré le boîtier. La prise
+de vue à distance peut être indisponible sur certains EOS reconnus, selon la
+documentation Canon. Sur la borne, vérifier **Prendre et enregistrer une photo test**
+puis le JPEG, le flash s’il est utilisé et la reprise après débranchement.
 
 Sources Canon consultées le 5 décembre 2026 :
 

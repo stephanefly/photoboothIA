@@ -34,6 +34,7 @@ class QuickSetupDialog(QDialog):
         self.printer_status = label('DS620 : recherche en cours…', 'muted')
         self.ai_status = label('', 'muted')
         for control in (self.camera_status, self.sdk_status, self.printer_status, self.ai_status):
+            control.setWordWrap(True)
             layout.addWidget(control)
         sdk_actions = QHBoxLayout()
         self.sdk_zip = button('Importer le ZIP Canon', self.choose_sdk_zip, True)
@@ -58,6 +59,7 @@ class QuickSetupDialog(QDialog):
         tests.addWidget(self.camera_test)
         layout.addLayout(tests)
         self.status = label('Recherche…', 'muted')
+        self.status.setWordWrap(True)
         layout.addWidget(self.status)
         actions = QHBoxLayout()
         self.continue_button = button('Garder mes réglages', self.continue_existing, True)
@@ -116,11 +118,15 @@ class QuickSetupDialog(QDialog):
 
     def show_report(self, report):
         self.report = report
-        count = len(report['cameras'])
-        camera = ('Canon : USB détecté · aperçu à tester' if count == 1 else
-                  'Plusieurs Canon : ne brancher qu’un 550D' if count > 1 else
-                  'Canon : détection Windows indisponible · tester l’aperçu' if report['camera_note'] else
-                  'Canon : allumer, brancher en USB, puis tester l’aperçu')
+        models = report['cameras']
+        if models and report['camera_source'] == 'edsdk':
+            camera = f'{models[0]} · détecté par EDSDK · aperçu et capture à tester'
+            if len(models) > 1:
+                camera += '\nAutres boîtiers détectés : ' + ', '.join(models[1:])
+        elif models:
+            camera = 'Présence USB signalée par Windows : ' + ', '.join(models)
+        else:
+            camera = 'Canon : allumer le boîtier et le brancher en USB'
         self.camera_status.setText(camera)
         self.sdk_status.setText('SDK Canon : trouvé automatiquement' if report['sdk'] else 'SDK Canon : importer le ZIP obtenu auprès de Canon')
         printers = report['printers']
@@ -168,21 +174,23 @@ class QuickSetupDialog(QDialog):
             return
         settings = copy.deepcopy(self.value)
         settings.canon_sdk_dir = self.report['sdk']
+        settings.canon_live_view = True
+        settings.canon_exposure = {}
         self.status.setText('Ouverture du live view Canon, sans déclencher…')
 
         def work(progress):
             import time
             camera = CanonCamera(settings)
             try:
-                while camera.read() is None:
+                while camera.live_view and camera.read() is None:
                     time.sleep(0.06)
-                return camera.model_name
+                return camera.model_name, camera.live_view, camera.preview_note
             finally:
                 camera.close()
 
-        def tested(name):
-            self.report['cameras'] = [name]
-            self.camera_status.setText(name + ' : aperçu reçu · photo et flash à tester')
+        def tested(result):
+            name, preview, note = result
+            self.camera_status.setText(f'{name} · ' + ('aperçu reçu · photo et flash à tester' if preview else note))
             self.status.setText('Connexion testée sans prendre de photo.')
 
         self.run_task(work, tested)
@@ -194,7 +202,6 @@ class QuickSetupDialog(QDialog):
 
     def continue_existing(self):
         if not self.job:
-            # Ne pas appliquer les propositions matérielles au simple clic Continuer.
             self.value = copy.deepcopy(self.original)
             self.value.setup_completed = True
             self.accept()

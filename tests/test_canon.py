@@ -30,12 +30,16 @@ def jpeg(size):
 
 
 class FakeSdk:
+    EdsCreateEvfImageRef = True
+    EdsGetPropertyDesc = True
+
     def __init__(self):
         self.dll = self
         self.properties = {canon.SAVE_TO: 1, canon.EVF_MODE: 0, canon.EVF_OUTPUT: 1}
         self.properties[canon.EXPOSURE['iso']] = 0x48
         self.original = self.properties.copy()
         self.names = [b'Canon EOS 550D']
+        self.ports = []
         self.released, self.commands, self.cancelled = [], [], []
         self.streams, self.evf, self.queue = {}, {}, []
         self.handler = None
@@ -45,6 +49,7 @@ class FakeSdk:
         self.no_transfer = False
         self.raw_first = False
         self.fail_download = False
+        self.raw_only = False
 
     def call(self, name, *args):
         if name == 'EdsGetCameraList':
@@ -54,7 +59,10 @@ class FakeSdk:
         elif name == 'EdsGetChildAtIndex':
             put(args[2], canon.REF, args[1] + 2)
         elif name == 'EdsGetDeviceInfo':
-            C.cast(args[1], C.POINTER(canon.DeviceInfo)).contents.description = self.names[number(args[0]) - 2]
+            index = number(args[0]) - 2
+            info = C.cast(args[1], C.POINTER(canon.DeviceInfo)).contents
+            info.description = self.names[index]
+            info.port = self.ports[index] if self.ports else b''
         elif name == 'EdsGetPropertyData':
             put(args[4], canon.U32, self.properties[args[1]])
         elif name == 'EdsSetPropertyData':
@@ -79,8 +87,9 @@ class FakeSdk:
             put(args[1], canon.REF, C.addressof(self.streams[number(args[0])]))
         elif name == 'EdsSendCommand':
             self.commands.append(args[1:])
-            if args[2] in {canon.COMPLETELY, canon.COMPLETELY_WITHOUT_AF} and not self.no_transfer:
-                self.queue.extend([98, 99] if self.raw_first else [99])
+            if not self.no_transfer and (args[1] == canon.TAKE_PICTURE
+                                        or args[2] in {canon.COMPLETELY, canon.COMPLETELY_WITHOUT_AF}):
+                self.queue.extend([98] if self.raw_only else [98, 99] if self.raw_first else [99])
         elif name == 'EdsGetEvent' and self.queue:
             ref = self.queue.pop(0)
             canon.CALLBACK(number(self.handler))(canon.REQUEST_TRANSFER, ref, None)
@@ -133,12 +142,125 @@ def test_preview_is_distinct_from_full_capture_and_state_is_restored(sdk, tmp_pa
     assert not canon._sdk_lock.locked()
 
 
-@pytest.mark.parametrize('names', [[b'Canon EOS R6'], [b'Canon EOS 550D', b'Canon EOS 550D']])
-def test_missing_or_ambiguous_model_releases_sdk(sdk, names):
-    sdk.names = names
-    with pytest.raises(RuntimeError, match='550D'):
+def test_missing_device_releases_sdk(sdk):
+    sdk.names = []
+    with pytest.raises(canon.CanonDisconnected, match='Aucun Canon reconnu'):
         canon.CanonCamera(Settings())
     assert sdk.closed and not canon._sdk_lock.locked()
+
+
+@pytest.mark.parametrize('name', [b'Canon EOS 550D', b'Canon EOS 600D', b'Canon EOS R6 Mark II', b'Description EDSDK', b''])
+def test_any_model_enumerated_by_sdk_can_capture(sdk, name):
+    sdk.names = [name]
+    camera = canon.CanonCamera(Settings())
+    try:
+        assert camera.model_name == (name.decode() or 'Canon (modèle non communiqué)')
+        assert camera.capture().size == (321, 215)
+    finally:
+        camera.close()
+
+
+def test_priority_and_session_reconnect_match_model_and_port(sdk):
+    sdk.names = [b'Canon EOS R6', b'Canon EOS Rebel T3i', b'Canon EOS Kiss X4', b'Canon EOS Kiss X4']
+    sdk.ports = [b'USB C', b'USB B', b'USB D', b'USB A']
+    assert canon.detect_canon('sdk') == ['Canon EOS Kiss X4', 'Canon EOS Kiss X4', 'Canon EOS Rebel T3i', 'Canon EOS R6']
+    assert sorted(sdk.released) == [1, 2, 3, 4, 5]
+    camera = canon.CanonCamera(Settings())
+    selected = camera.device
+    assert selected == canon.CanonDevice('Canon EOS Kiss X4', 'usb a')
+    camera.close()
+    sdk.ports.pop()
+    sdk.names.pop()
+    with pytest.raises(canon.CanonDisconnected, match='même port'):
+        canon.CanonCamera(Settings(), preferred_device=selected)
+    sdk.names.insert(0, b'Canon EOS Kiss X4')
+    sdk.ports.insert(0, b'USB A')
+    camera = canon.CanonCamera(Settings(), preferred_device=selected)
+    try:
+        assert camera.device == selected and number(camera.camera) == 2
+    finally:
+        camera.close()
+
+
+def test_preview_is_optional_but_jpeg_capture_still_works(sdk, monkeypatch):
+    call = sdk.call
+
+    def unsupported(name, *args):
+        if name == 'EdsSetPropertyData' and args[1] == canon.EVF_OUTPUT:
+            raise canon.CanonError(name, 0x50)
+        return call(name, *args)
+
+    monkeypatch.setattr(sdk, 'call', unsupported)
+    camera = canon.CanonCamera(Settings(canon_wired_flash=True))
+    try:
+        assert not camera.live_view and '0x00000050' in camera.preview_note
+        assert sdk.properties[canon.EVF_MODE] == 0  # Le flash ne dépend plus de l'EVF.
+        assert camera.read() is None and camera.capture().size == (321, 215)
+    finally:
+        camera.close()
+
+
+@pytest.mark.parametrize('autofocus,code', [(True, 0x07), (False, 0x07), (True, 0x8D01)])
+def test_shutter_fallback_needs_explicit_unsupported_and_af_enabled(sdk, monkeypatch, autofocus, code):
+    call = sdk.call
+
+    def unavailable_press(name, *args):
+        if name == 'EdsSendCommand' and args[1] == canon.PRESS_SHUTTER and args[2] != 0:
+            sdk.commands.append(args[1:])
+            raise canon.CanonError(name, code)
+        return call(name, *args)
+
+    monkeypatch.setattr(sdk, 'call', unavailable_press)
+    camera = canon.CanonCamera(Settings(canon_autofocus=autofocus))
+    try:
+        if autofocus and code == 0x07:
+            assert camera.capture().size == (321, 215)
+            assert sdk.commands == [(canon.PRESS_SHUTTER, canon.COMPLETELY), (canon.TAKE_PICTURE, 0)]
+        else:
+            with pytest.raises(RuntimeError, match='Autofocus impossible' if autofocus else 'sans autofocus'):
+                camera.capture()
+            assert all(command != canon.TAKE_PICTURE for command, _ in sdk.commands)
+    finally:
+        camera.close()
+
+
+def test_unavailable_host_transfer_identifies_model_and_sdk_error(sdk, monkeypatch):
+    call = sdk.call
+
+    def reject_save_to(name, *args):
+        if name == 'EdsSetPropertyData' and args[1] == canon.SAVE_TO:
+            raise canon.CanonError(name, 0x200A)
+        return call(name, *args)
+
+    sdk.names = [b'Canon EOS M50 Mark II']
+    monkeypatch.setattr(sdk, 'call', reject_save_to)
+    with pytest.raises(RuntimeError, match='EOS M50 Mark II.*Transfert vers le PC.*0x0000200A'):
+        canon.CanonCamera(Settings())
+    assert sdk.closed and not sdk.commands
+
+
+def test_sdk_shutdown_event_is_detected_without_a_preview(sdk, monkeypatch):
+    sdk.EdsSetCameraStateEventHandler = True
+    call = sdk.call
+    handler = None
+
+    def with_state(name, *args):
+        nonlocal handler
+        if name == 'EdsSetCameraStateEventHandler':
+            handler = args[2]
+        elif name == 'EdsGetEvent' and handler:
+            canon.STATE_CALLBACK(number(handler))(canon.STATE_SHUTDOWN, 0, None)
+        else:
+            return call(name, *args)
+
+    monkeypatch.setattr(sdk, 'call', with_state)
+    camera = canon.CanonCamera(Settings(canon_live_view=False))
+    try:
+        with pytest.raises(canon.CanonDisconnected, match='550D déconnecté'):
+            camera.read()
+    finally:
+        camera.close()
+    assert handler is None
 
 
 def test_busy_connection_is_not_opened_twice(sdk):
@@ -195,9 +317,9 @@ def test_live_view_wait_and_capture_timeouts_do_not_trigger_again(sdk, monkeypat
         sdk.ready = False
         assert camera.read() is None
         now[0] = 16
-        with pytest.raises(RuntimeError, match='Live view'):
-            camera.read()
-        sdk.no_transfer = True
+        assert camera.read() is None and not camera.live_view
+        assert '15 s' in camera.preview_note and sdk.properties[canon.EVF_MODE] == 0
+        sdk.raw_only = True
         original_call = sdk.call
 
         def advance(name, *args):
@@ -206,7 +328,7 @@ def test_live_view_wait_and_capture_timeouts_do_not_trigger_again(sdk, monkeypat
             return original_call(name, *args)
 
         sdk.call = advance
-        with pytest.raises(RuntimeError, match='30 s'):
+        with pytest.raises(RuntimeError, match='30 s.*IMG_0001.CR2'):
             camera.capture()
         assert len(sdk.commands) == 2  # Une pression et son relâchement, sans nouvel essai.
     finally:
@@ -266,6 +388,7 @@ def test_sdk_structures_and_dll_architecture(tmp_path):
 
 @pytest.mark.parametrize("wired_flash", [False, True])
 def test_canon_guest_flow_reaches_pdf_with_sdk_double(qt_app, sdk, tmp_path, wired_flash):
+    sdk.names = [b'Canon EOS 600D']
     window = BoothWindow(Settings(camera='canon', output_dir=str(tmp_path), countdown=1,
                                   canon_wired_flash=wired_flash))
     try:
@@ -273,6 +396,7 @@ def test_canon_guest_flow_reaches_pdf_with_sdk_double(qt_app, sdk, tmp_path, wir
         window.begin()
         window.classic_button.click()
         wait_until(qt_app, lambda: window.shutter_button.isEnabled())
+        assert 'Canon EOS 600D' in window.canon_status.text()
         window.shutter_button.click()
         wait_until(qt_app, lambda: window.page_name == 'result' and not window.jobs)
         assert window.session.final.exists() and sdk.closed
@@ -281,6 +405,59 @@ def test_canon_guest_flow_reaches_pdf_with_sdk_double(qt_app, sdk, tmp_path, wir
         assert window.session.final.with_suffix('.pdf').exists()
     finally:
         window.close()
+
+
+def test_automatic_canon_can_take_a_photo_with_no_live_view_export(qt_app, sdk, tmp_path, monkeypatch):
+    from myselfieai import camera
+
+    monkeypatch.setattr(camera, 'find_sdk', lambda settings: str(tmp_path / 'sdk'))
+    sdk.dll = SimpleNamespace(EdsGetPropertyDesc=True)
+    window = BoothWindow(Settings(camera='auto', output_dir=str(tmp_path), countdown=1, canon_rotation=-90))
+    try:
+        window.show()
+        window.begin()
+        window.classic_button.click()
+        wait_until(qt_app, lambda: window.shutter_button.isEnabled())
+        assert 'Aperçu indisponible' in window.canon_status.text()
+        assert window.capture_settings().capture_rotation() == -90
+        window.shutter_button.click()
+        wait_until(qt_app, lambda: window.page_name == 'result' and not window.jobs)
+        assert window.session.final.exists() and sdk.closed
+        assert window.settings.camera == 'auto'
+    finally:
+        window.close()
+
+
+def test_explicit_webcam_does_not_use_canon_detection(qt_app, monkeypatch):
+    from myselfieai import camera
+
+    class UsbCamera:
+        def __init__(self, settings):
+            assert settings.webcam_index == 2
+
+        def read(self):
+            return Image.new('RGB', (32, 24))
+
+        def capture(self):
+            return self.read()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(camera, 'WebcamCamera', UsbCamera)
+    found = []
+    monkeypatch.setattr(camera, 'find_sdk', lambda settings: found.append(True))
+    thread = camera.CameraThread(Settings(camera='webcam', webcam_index=2))
+    captured = []
+    thread.ready.connect(thread.shutter.set)
+    thread.captured.connect(captured.append)
+    try:
+        thread.start()
+        wait_until(qt_app, lambda: bool(captured))
+        assert captured[0].startswith(b'\xff\xd8') and not found
+    finally:
+        thread.stop()
+        assert thread.wait(2000)
 
 
 def test_operator_canon_check_is_preview_only(qt_app, sdk):
@@ -444,7 +621,11 @@ def test_reconnect_after_interrupted_capture_does_not_trigger_automatically(qt_a
     attempts, commands, ready, notifications = [], [], [], []
 
     class Source:
-        def __init__(self, settings, stop):
+        device = canon.CanonDevice('Canon EOS 600D', 'usb b')
+
+        def __init__(self, settings, stop, preferred_device=None):
+            if attempts:
+                assert preferred_device == self.device
             attempts.append(self)
             self.closed = False
 

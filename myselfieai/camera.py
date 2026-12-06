@@ -1,4 +1,5 @@
 """Sources indépendantes de l'interface : simulation, OpenCV et Canon EDSDK."""
+from dataclasses import replace
 import threading
 from time import monotonic
 
@@ -7,6 +8,7 @@ from PySide6.QtGui import QImage
 
 from .images import demo_photo, jpeg_bytes, open_photo, rotate_photo
 from .canon import CanonCamera, CanonDisconnected
+from .hardware_setup import find_sdk
 
 
 class SimulationCamera:
@@ -55,6 +57,8 @@ class CameraThread(QThread):
     failed = Signal(str)
     ready = Signal()
     reconnecting = Signal(str)
+    canon_status = Signal(str, str, bool)
+    auto_simulation = Signal()
     reconnect_timeout = 60
     reconnect_interval = 2
 
@@ -66,6 +70,15 @@ class CameraThread(QThread):
 
     def run(self):
         try:
+            if self.settings.camera == 'auto':
+                sdk = find_sdk(self.settings)
+                if sdk:
+                    self.settings = replace(self.settings, camera='canon', canon_sdk_dir=sdk)
+                elif self.settings.canon_sdk_dir:
+                    self.settings = replace(self.settings, camera='canon')
+                else:
+                    self.settings = replace(self.settings, camera='simulation')
+                    self.auto_simulation.emit()
             if self.settings.camera == 'canon':
                 self.run_canon()
             else:
@@ -77,6 +90,7 @@ class CameraThread(QThread):
 
     def run_canon(self):
         deadline = 0
+        device = None
 
         def connected():
             nonlocal deadline
@@ -84,7 +98,9 @@ class CameraThread(QThread):
 
         while not self.stop_event.is_set():
             try:
-                source = CanonCamera(self.settings, self.stop_event)
+                source = (CanonCamera(self.settings, self.stop_event) if device is None else
+                          CanonCamera(self.settings, self.stop_event, preferred_device=device))
+                device = getattr(source, 'device', None)
                 self.run_source(source, connected)
                 return
             except CanonDisconnected as exc:
@@ -99,9 +115,14 @@ class CameraThread(QThread):
                 if remaining <= 0:
                     raise
                 self.stop_event.wait(min(remaining, self.reconnect_interval))
+            except Exception as error:
+                if device is not None:
+                    raise RuntimeError(f'{device.model} · {error}') from error
+                raise
 
     def run_source(self, source, connected=None):
         announced = False
+        previous_status = None
         try:
             while not self.stop_event.is_set():
                 if self.shutter.is_set():
@@ -110,7 +131,13 @@ class CameraThread(QThread):
                     self.captured.emit(original if original is not None else jpeg_bytes(photo))
                     return
                 image = source.read()
-                if not announced and (image is not None or not self.settings.canon_live_view):
+                live_view = getattr(source, 'live_view', True)
+                if connected is not None and hasattr(source, 'model_name'):
+                    status = (source.model_name, source.preview_note, live_view)
+                    if status != previous_status:
+                        self.canon_status.emit(*status)
+                        previous_status = status
+                if not announced and (image is not None or not live_view):
                     announced = True
                     if connected is not None:
                         connected()
@@ -120,7 +147,7 @@ class CameraThread(QThread):
                     image = rotate_photo(image, self.settings.capture_rotation())
                     rgb = image.convert("RGB")
                     self.preview.emit(QImage(rgb.tobytes(), rgb.width, rgb.height, rgb.width * 3, QImage.Format.Format_RGB888).copy())
-                self.stop_event.wait(0.06)
+                self.stop_event.wait(0.06 if live_view else 0.15)
         finally:
             try:
                 source.close()
