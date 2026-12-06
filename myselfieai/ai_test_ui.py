@@ -135,7 +135,7 @@ class AITestDialog(QDialog):
             self.status.setText("Échec IA — original conservé. " + session.ai_error)
             return
         self.after.set_image(session.final)
-        self.status.setText("Transformation enregistrée. Aucune impression lancée.\n" + str(session.directory))
+        self.status.setText("Transformation enregistrée. Aucune impression lancée.\n" + str(session.event_directory))
 
     def on_failure(self, message):
         self.processing_clock.stop()
@@ -156,7 +156,7 @@ class AITestDialog(QDialog):
 
     def open_files(self):
         if self.session:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.session.directory)))
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.session.event_directory)))
 
     def reject(self):
         if not self.job:

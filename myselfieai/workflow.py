@@ -1,4 +1,4 @@
-"""Une session = un dossier unique. L'original est écrit AVANT tout appel IA."""
+"""Classe les JPEG d’un événement et conserve l’original avant tout appel IA."""
 import json
 import logging
 from dataclasses import dataclass
@@ -6,8 +6,11 @@ from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
+from PIL import Image
+
+from . import config
 from .ai import make_provider
-from .images import compose, fit_without_crop, open_photo, rotate_photo
+from .images import PRINT_LAYOUT_COMMENT, compose, fit_without_crop, open_photo, print_size, rotate_photo
 
 
 @dataclass
@@ -20,19 +23,32 @@ class Session:
     simulated: bool = False
     ai_details: str = ""
 
+    @property
+    def event_directory(self):
+        return self.original.parents[1]
+
 
 def create_session(photo_bytes, settings):
     name = datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid4().hex[:12]
-    directory = settings.output_path() / name
-    directory.mkdir(parents=True, exist_ok=False)
-    original = directory / "original.jpg"
+    event = settings.output_path()
     photo = open_photo(photo_bytes)
-    pending = directory / "original.tmp"
-    if photo_bytes.startswith(b"\xff\xd8"):
-        pending.write_bytes(photo_bytes)
-    else:
-        photo.save(pending, "JPEG", quality=98)
-    pending.replace(original)
+    original = event / config.ORIGINALS_FOLDER / f"{name}.jpg"
+    original.parent.mkdir(parents=True, exist_ok=True)
+    pending = original.with_suffix(".tmp")
+    try:
+        if photo_bytes.startswith(b"\xff\xd8"):
+            pending.write_bytes(photo_bytes)
+        else:
+            photo.save(pending, "JPEG", quality=98)
+        pending.replace(original)
+    finally:
+        pending.unlink(missing_ok=True)
+    directory = config.data_dir() / "sessions" / name
+    directory.mkdir(parents=True, exist_ok=False)
+    try:
+        (event / config.PRINTS_FOLDER).mkdir(exist_ok=True)
+    except OSError:
+        logging.warning("Le dossier Prints est indisponible. Original enregistré.")
     return Session(directory, original)
 
 
@@ -45,8 +61,9 @@ def finish_session(session, settings, manga=False, key="", keep_original=False):
         try:
             photo = make_provider(settings, key).transform(photo, settings.prompt)
             photo = fit_without_crop(photo, original_size)
-            session.transformed = session.directory / "manga.png"
-            photo.save(session.transformed)
+            transformed = session.directory / "manga.jpg"
+            photo.save(transformed, quality=92, optimize=True)
+            session.transformed = transformed
             session.simulated = settings.ai_provider == "simulation"
         except Exception as exc:
             session.ai_error = str(exc)
@@ -59,8 +76,18 @@ def finish_session(session, settings, manga=False, key="", keep_original=False):
             logging.warning("Transformation IA interrompue (%s)", type(exc).__name__)
             return session
     final = compose(photo, settings)
-    session.final = session.directory / "impression.jpg"
-    final.save(session.final, quality=98, dpi=(300, 300))
+    final.thumbnail(print_size(settings), Image.Resampling.LANCZOS)
+    target = session.event_directory / config.PRINTS_FOLDER / session.original.name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    pending = target.with_suffix(".tmp")
+    try:
+        layout = f"{settings.paper_format} {settings.orientation}".encode("ascii")
+        final.save(pending, "JPEG", quality=95, optimize=True, dpi=(300, 300),
+                   comment=PRINT_LAYOUT_COMMENT + layout)
+        pending.replace(target)
+    finally:
+        pending.unlink(missing_ok=True)
+    session.final = target
     return session
 
 

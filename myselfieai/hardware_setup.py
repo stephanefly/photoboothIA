@@ -235,9 +235,7 @@ def discover(settings):
     sdk, cameras, camera_source, camera_note = discover_canon(settings)
     printers, printer_errors = [], []
     for info in QPrinterInfo.availablePrinters():
-        candidate = copy.deepcopy(settings)
-        candidate.printer, candidate.printer_profile = info.printerName(), 'auto'
-        if is_ds620(candidate, info):
+        if is_ds620(info):
             try:
                 photo_page(info.supportedPageSizes(), True)
                 printers.append(info.printerName())
@@ -260,7 +258,7 @@ def apply_discovery(settings, report):
     if report.get('camera_source') == 'edsdk' and report.get('cameras'):
         value.camera = 'canon'
     printers = report.get('printers', [])
-    if len(printers) == 1:
+    if len(printers) == 1 and value.paper_format != 'strip_cut':
         value.printer, value.printer_profile = printers[0], 'dnp_ds620'
     # Préserver copies, impression auto, styles, IA et dossiers déjà configurés.
     value.setup_completed = True

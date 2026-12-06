@@ -2,13 +2,26 @@
 import json
 import logging
 import os
+import re
 import sys
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field, fields
-from pathlib import Path
+from hashlib import sha256
+from pathlib import Path, PureWindowsPath
 
 
 # Successeur officiel de GPT Image 1.5, arrêté le 1er décembre 2026.
 DEFAULT_OPENAI_MODEL = "gpt-image-2.6-sunburst"
+MIN_PRINT_COPIES, MAX_PRINT_COPIES = 1, 5
+PRINT_ORIENTATIONS = (("Paysage", "paysage"), ("Portrait", "portrait"))
+PAPER_FORMATS = (("Photo 10 × 15 cm", "photo"), ("Bande 5 × 15 cm", "strip"),
+                 ("Bandes DNP 5 × 15 cm · file avec coupe 2 pouces", "strip_cut"))
+ORIGINALS_FOLDER = "Originals"
+PRINTS_FOLDER = "Prints"
+LEGACY_ORIGINALS_FOLDER = "Original"
+LEGACY_PRINTS_FOLDER = "Print"
+EVENT_FIELDS = ("output_dir", "template", "orientation", "paper_format", "photo_zone", "frame_layouts", "home_image")
+DEFAULT_EVENT_NAME = "Événement par défaut"
 
 
 def current_openai_model(model):
@@ -49,6 +62,22 @@ RETRO_PROMPT = (
 def data_dir():
     root = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share"))
     return root / "MySelfieAI"
+
+
+def event_output_path(parent, name):
+    folder = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", name).strip(" .")
+    if PureWindowsPath(folder).is_reserved():
+        folder = "_" + folder
+    if folder != name:
+        # Un nom adapté à Windows garde un suffixe stable pour éviter les homonymes.
+        suffix = sha256(name.encode("utf-8")).hexdigest()[:8]
+        folder = f"{folder or 'Événement'} - {suffix}"
+    return Path(parent or data_dir() / "photos") / folder
+
+
+def create_event_folders(directory):
+    for kind in (ORIGINALS_FOLDER, PRINTS_FOLDER):
+        (directory / kind).mkdir(parents=True, exist_ok=True)
 
 
 def config_yaml_path():
@@ -108,12 +137,43 @@ def read_yaml_api_key(provider):
 
 
 @dataclass
+class EventSettings:
+    name: str
+    output_dir: str = ""
+    template: str = ""
+    orientation: str = "paysage"
+    paper_format: str = "photo"
+    photo_zone: list = field(default_factory=lambda: [0, 0, 100, 100])
+    frame_layouts: dict = field(default_factory=dict)
+    home_image: str = ""
+
+    @classmethod
+    def from_settings(cls, name, settings):
+        return cls(name, **{key: deepcopy(getattr(settings, key)) for key in EVENT_FIELDS})
+
+    def apply_to(self, settings):
+        for key in EVENT_FIELDS:
+            setattr(settings, key, deepcopy(getattr(self, key)))
+
+    def validate(self):
+        if not isinstance(self.name, str) or not 1 <= len(self.name.strip()) <= 60:
+            raise ValueError("Le nom d’un événement doit comporter de 1 à 60 caractères.")
+        if not all(isinstance(path, str) for path in (self.output_dir, self.template, self.home_image)):
+            raise ValueError("Les chemins d’un événement doivent être du texte.")
+        validate_print_layout(self)
+
+    def output_path(self):
+        return event_output_path(self.output_dir, self.name)
+
+
+@dataclass
 class Settings:
     camera: str = "simulation"
     webcam_index: int = 0
     canon_sdk_dir: str = ""
     canon_live_view: bool = True
-    canon_wired_flash: bool = False
+    canon_wired_flash: bool = True
+    canon_flash_settings_version: int = 1
     canon_autofocus: bool = True
     canon_rotation: int = 0
     canon_exposure: dict = field(default_factory=dict)
@@ -138,17 +198,47 @@ class Settings:
     frame_layout_version: int = 1
     countdown: int = 3
     return_seconds: int = 45
-    printer: str = "PDF (test)"
-    printer_profile: str = "auto"
-    copies: int = 1
+    printer: str = ""
+    printer_profile: str = "dnp_ds620"
+    copies: int = MIN_PRINT_COPIES
     auto_print: bool = False
     output_dir: str = ""
+    home_image: str = ""
+    events: dict[str, EventSettings] = field(default_factory=dict)
+    active_event: str = ""
+
+    def remember_event(self):
+        if not self.events:
+            self.active_event = "default"
+            name = DEFAULT_EVENT_NAME
+        else:
+            name = self.events[self.active_event].name
+        self.events[self.active_event] = EventSettings.from_settings(name, self)
+
+    def activate_event(self, event_id):
+        self.events[event_id].apply_to(self)
+        self.active_event = event_id
+
+    def validate_events(self):
+        if self.events and self.active_event not in self.events:
+            raise ValueError("L’événement actif est introuvable.")
+        names = set()
+        for event in self.events.values():
+            event.validate()
+            name = event.name.strip().casefold()
+            if name in names:
+                raise ValueError("Chaque événement doit avoir un nom différent.")
+            names.add(name)
 
     def available_styles(self):
         # Les réglages antérieurs conservent leur prompt personnalisé.
         return dict(self.style_prompts) if self.style_prompts else {"Manga": self.prompt}
 
     def validate(self):
+        if not isinstance(self.home_image, str):
+            raise ValueError("Le chemin de l’image d’accueil doit être du texte.")
+        if not isinstance(self.printer, str):
+            raise ValueError("File d’impression invalide.")
         if self.printer_profile not in {"auto", "standard", "dnp_ds620"}:
             raise ValueError("Profil imprimante inconnu.")
         if self.camera not in {"simulation", "webcam", "canon", "auto"}:
@@ -164,10 +254,6 @@ class Settings:
         if (type(self.local_resolution) is not int or self.local_resolution not in {256, 384, 512}
                 or type(self.local_steps) is not int or not 8 <= self.local_steps <= 32):
             raise ValueError("Résolution ou nombre de pas du moteur local incorrect.")
-        if self.orientation not in {"paysage", "portrait"}:
-            raise ValueError("Orientation incorrecte.")
-        if self.paper_format not in {"photo", "strip", "strip_cut"}:
-            raise ValueError("Format papier inconnu.")
         if (not isinstance(self.canon_exposure, dict) or
                 any(name not in {"iso", "aperture", "speed"} or type(code) is not int
                     or not 0 <= code <= 0xFFFFFFFF for name, code in self.canon_exposure.items())):
@@ -178,17 +264,9 @@ class Settings:
             raise ValueError("Index webcam : 0 à 20.")
         if not 1 <= self.countdown <= 15 or not 10 <= self.return_seconds <= 600:
             raise ValueError("Délai incorrect.")
-        if not 1 <= self.copies <= 5:
-            raise ValueError("Choisir entre 1 et 5 copies.")
-        validate_photo_zone(self.photo_zone)
-        if not isinstance(self.frame_layouts, dict):
-            raise ValueError("Placements des cadres invalides.")
-        for key, layout in self.frame_layouts.items():
-            if (not isinstance(key, str) or len(key) != 64 or not isinstance(layout, dict)
-                    or set(layout) != {"zone", "fill"} or type(layout["fill"]) is not bool):
-                raise ValueError("Placement du cadre invalide.")
-            if layout["zone"] is not None:
-                validate_photo_zone(layout["zone"])
+        if not MIN_PRINT_COPIES <= self.copies <= MAX_PRINT_COPIES:
+            raise ValueError(f"Choisir entre {MIN_PRINT_COPIES} et {MAX_PRINT_COPIES} copies.")
+        validate_print_layout(self)
         if not isinstance(self.prompt, str) or not self.prompt.strip():
             raise ValueError("Le prompt IA ne doit pas être vide.")
         if not isinstance(self.style_prompts, dict):
@@ -208,6 +286,8 @@ class Settings:
         if not self.style_prompts:
             self.prompt = current_ai_prompt(self.prompt)
         self.validate()
+        self.remember_event()
+        self.validate_events()
         root = Path(root or data_dir())
         root.mkdir(parents=True, exist_ok=True)
         target = root / "settings.json"
@@ -220,16 +300,40 @@ class Settings:
         root = Path(root or data_dir())
         target = root / "settings.json"
         if not target.exists():
-            return cls(camera="auto" if sys.platform == "win32" else "simulation",
-                       style_prompts={"Manga": DEFAULT_PROMPT, "Années 80": RETRO_PROMPT})
+            value = cls(camera="auto" if sys.platform == "win32" else "simulation",
+                        style_prompts={"Manga": DEFAULT_PROMPT, "Années 80": RETRO_PROMPT})
+            value.remember_event()
+            return value
         raw = json.loads(target.read_text(encoding="utf-8"))
         known = {f.name for f in fields(cls)}
         value = cls(**{k: v for k, v in raw.items() if k in known})
+        if value.printer == "PDF (test)":
+            value.printer = ""
+            value.auto_print = False
+        if not isinstance(value.events, dict):
+            raise ValueError("La liste des événements est illisible.")
+        try:
+            value.events = {key: EventSettings(**event) for key, event in value.events.items()}
+        except TypeError as exc:
+            raise ValueError("Un événement est illisible.") from exc
+        value.validate_events()
+        if value.events:
+            for key, event in value.events.items():
+                folder = Path(event.output_dir)
+                # L'ancien dossier automatique <nom>-<id>/photos reste intact.
+                if (folder.name == "photos" and folder.parent.parent == root / "events"
+                        and folder.parent.name.endswith("-" + key[:8])):
+                    event.output_dir = ""
+            value.activate_event(value.active_event)
         if (value.camera == "canon" and raw.get("canon_live_view") is False
                 and "canon_wired_flash" not in raw):
             # L'ancien choix « Flash studio filaire » enregistrait uniquement la coupure de l'aperçu.
             value.canon_live_view = True
-            value.canon_wired_flash = True
+        if raw.get("canon_flash_settings_version", 0) == 0:
+            # La coupure de l'aperçu n'était pas exposée sur les nouvelles installations.
+            if value.canon_live_view:
+                value.canon_wired_flash = True
+            value.canon_flash_settings_version = 1
         value.openai_model = current_openai_model(value.openai_model)
         if not value.style_prompts:
             value.prompt = current_ai_prompt(value.prompt)
@@ -239,13 +343,32 @@ class Settings:
             for placement in value.frame_layouts.values():
                 if placement["zone"] is None:
                     placement["fill"] = True
+        value.remember_event()
         return value
 
     def output_path(self):
-        return Path(self.output_dir) if self.output_dir else data_dir() / "photos"
+        event = self.events.get(self.active_event)
+        name = event.name if event is not None else DEFAULT_EVENT_NAME
+        return event_output_path(self.output_dir, name)
 
     def capture_rotation(self):
         return self.canon_rotation if self.camera == "canon" else 0
+
+
+def validate_print_layout(value):
+    if value.orientation not in {"paysage", "portrait"}:
+        raise ValueError("Orientation incorrecte.")
+    if value.paper_format not in {"photo", "strip", "strip_cut"}:
+        raise ValueError("Format papier inconnu.")
+    validate_photo_zone(value.photo_zone)
+    if not isinstance(value.frame_layouts, dict):
+        raise ValueError("Placements des cadres invalides.")
+    for key, layout in value.frame_layouts.items():
+        if (not isinstance(key, str) or len(key) != 64 or not isinstance(layout, dict)
+                or set(layout) != {"zone", "fill"} or type(layout["fill"]) is not bool):
+            raise ValueError("Placement du cadre invalide.")
+        if layout["zone"] is not None:
+            validate_photo_zone(layout["zone"])
 
 
 def validate_photo_zone(zone):

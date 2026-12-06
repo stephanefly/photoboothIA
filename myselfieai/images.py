@@ -5,6 +5,9 @@ from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 
+PRINT_LAYOUT_COMMENT = b"MySelfieAI print layout: "
+
+
 def open_photo(source):
     with Image.open(BytesIO(source) if isinstance(source, bytes) else source) as image:
         return ImageOps.exif_transpose(image).convert("RGB")
@@ -47,10 +50,14 @@ def frame_fingerprint(path):
         return file_digest(png, "sha256").hexdigest()
 
 
-def load_print_frame(settings, preview=False):
+def print_size(settings):
     # 300 dpi, formats physiques 100 × 150 mm (dimensions arrondies en pixels).
     short = 1181 if settings.paper_format == "photo" else 591
-    size = (1772, short) if settings.orientation == "paysage" else (short, 1772)
+    return (1772, short) if settings.orientation == "paysage" else (short, 1772)
+
+
+def load_print_frame(settings, preview=False):
+    size = print_size(settings)
     if preview:
         size = tuple(round(n / 2) for n in size)
     frame = validate_template(settings.template)
@@ -120,7 +127,7 @@ def simulation_effect(photo):
     return ImageOps.posterize(ImageOps.autocontrast(photo.convert("RGB")), 3)
 
 
-def jpeg_bytes(image):
+def jpeg_bytes(image, *, quality=94, optimize=False):
     output = BytesIO()
-    image.convert("RGB").save(output, "JPEG", quality=94)
+    image.convert("RGB").save(output, "JPEG", quality=quality, optimize=optimize)
     return output.getvalue()

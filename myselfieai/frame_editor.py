@@ -48,9 +48,9 @@ class FrameCanvas(ImageView):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor("#071624"), 4))
         painter.drawRect(rect)
-        painter.setPen(QPen(QColor("#74e2c2"), 2))
+        painter.setPen(QPen(QColor("#e6bc6c"), 2))
         painter.drawRect(rect)
-        painter.setBrush(QColor("#74e2c2"))
+        painter.setBrush(QColor("#e6bc6c"))
         for corner in self.corners(rect):
             painter.drawRect(QRectF(corner.x() - 6, corner.y() - 6, 12, 12))
 

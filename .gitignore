@@ -17,6 +17,9 @@ config.yaml
 config.yml
 photos/
 assets/
+!/myselfieai/assets/
+/myselfieai/assets/*
+!/myselfieai/assets/MySelfieAI.ico
 exemples/sessions/
 tests_results.xml
 artifacts/

@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from PIL import Image
+
 from .images import open_photo
 from . import __version__
 
@@ -107,7 +109,9 @@ class LocalMangaProvider:
             folder = Path(folder)
             source, output = folder / "source.png", folder / "manga.png"
             response = folder / "response.json"
-            photo.save(source, format="PNG")
+            working_photo = photo.copy()
+            working_photo.thumbnail((self.resolution, self.resolution), Image.Resampling.LANCZOS)
+            working_photo.save(source, format="PNG")
             payload = folder / "request.json"
             payload.write_text(json.dumps({"source": str(source), "output": str(output),
                                            "response": str(response), "prompt": prompt,
@@ -148,9 +152,9 @@ class LocalMangaProvider:
                                   process.returncode, sensitive)
             try:
                 image = open_photo(output)
-                if image.size != photo.size:
+                if image.size != working_photo.size:
                     raise ValueError("Dimensions incohérentes")
-                return image
+                return image.resize(photo.size, Image.Resampling.LANCZOS)
             except Exception:
                 raise local_error("Le moteur local a renvoyé une image invalide.", 'response',
                                   returncode=process.returncode) from None

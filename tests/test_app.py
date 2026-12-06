@@ -6,7 +6,7 @@ import pytest
 
 from myselfieai.app import BoothWindow
 from myselfieai.camera import CanonCamera
-from myselfieai.config import Settings
+from myselfieai.config import EventSettings, Settings
 from myselfieai.images import demo_photo, jpeg_bytes
 from myselfieai.printing import print_image
 from myselfieai.settings_ui import SettingsDialog
@@ -24,8 +24,19 @@ def wait_until(qt_app, condition, seconds=10):
     qt_app.processEvents()
 
 
+def interact_with_print_dialog(window, interaction):
+    def respond():
+        if window.copy_dialog is not None:
+            interaction(window.copy_dialog)
+
+    QTimer.singleShot(0, respond)
+    window.print_button.click()
+
+
 @pytest.mark.parametrize("manga", [False, True])
-def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga):
+def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga, print_to_test_pdf):
+    from PySide6.QtPdf import QPdfDocument
+
     settings = Settings(output_dir=str(tmp_path), countdown=1, copies=2)
     window = BoothWindow(settings)
     window.show()
@@ -37,14 +48,37 @@ def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga):
     wait_until(qt_app, lambda: window.page_name == "result")
     assert window.session.final.exists()
     assert window.session.simulated == manga
-    window.print_button.click()
+    assert window.copy_dialog is None
+    pdf = window.session.final.with_suffix(".pdf")
+    interact_with_print_dialog(window, lambda dialog: dialog.cancel_button.click())
+    assert not pdf.exists() and not window.jobs and window.print_state == "idle"
+    assert window.return_timer.isActive()
+    choices = []
+
+    def confirm_three(dialog):
+        choices.append((dialog.copy_count.text(), window.return_timer.isActive(), pdf.exists()))
+        window.print_button.click()  # Aucun second dialogue pendant le premier.
+        dialog.copy_more.click()
+        choices.append(dialog.copy_count.text())
+        dialog.confirm_button.click()
+
+    interact_with_print_dialog(window, confirm_three)
+    assert choices == [("2 copies", False, False), "3 copies"]
     window.print_button.click()  # Double appui tactile : un seul travail.
     wait_until(qt_app, lambda: window.print_state == "submitted")
-    assert window.session.final.with_suffix(".pdf").read_bytes().startswith(b"%PDF")
+    document = QPdfDocument()
+    assert document.load(str(pdf)) == QPdfDocument.Error.None_
+    assert document.pageCount() == 3
+    document.close()
     assert not window.print_button.isEnabled()
+    assert window.copy_dialog is None
+    assert settings.copies == 2
     wait_until(qt_app, lambda: not window.jobs)
     window.restart_button.click()
     assert window.page_name == "home"
+    session = create_session(jpeg_bytes(demo_photo()), settings)
+    window.on_processed(finish_session(session, settings))
+    assert window.print_copies == 2
     assert window.close()
 
 
@@ -57,6 +91,7 @@ def test_ai_failure_retry_and_keep_original(qt_app, tmp_path, monkeypatch):
     window.on_processed(session)
     assert window.retry_ai.isVisible() and window.keep_photo.isVisible()
     assert not window.print_button.isVisible()
+    assert window.copy_dialog is None
     # Aucun appel externe : le connecteur échoue de nouveau sans clé.
     monkeypatch.setattr("myselfieai.app.get_api_key", lambda provider: "")
     window.retry_ai.click()
@@ -66,24 +101,93 @@ def test_ai_failure_retry_and_keep_original(qt_app, tmp_path, monkeypatch):
     wait_until(qt_app, lambda: window.page_name == "result" and window.session.final is not None)
     assert not window.session.ai_error
     assert window.print_button.isVisible()
+    assert window.copy_dialog is None
     wait_until(qt_app, lambda: not window.jobs)
     window.close()
+
+
+def test_gallery_reprints_existing_photo_from_other_event(qt_app, tmp_path, print_to_test_pdf):
+    from PySide6.QtPdf import QPdfDocument
+
+    settings = Settings(events={
+        "gala": EventSettings("Gala", output_dir=str(tmp_path), orientation="portrait"),
+        "soirée": EventSettings("Soirée", output_dir=str(tmp_path)),
+    }, active_event="gala")
+    settings.activate_event("gala")
+    gala = finish_session(create_session(jpeg_bytes(demo_photo()), settings), settings)
+    settings.activate_event("soirée")
+    current = create_session(jpeg_bytes(demo_photo()), settings)
+    window = BoothWindow(settings)
+    window.resize(900, 650)
+    window.show()
+    try:
+        window.gallery_button.click()
+        assert window.page_name == "gallery"
+        wait_until(qt_app, lambda: window.gallery.current_photo() is not None and not window.jobs)
+        assert window.gallery.current_photo().original == current.original
+        tile = window.gallery.thumbnails.item(0)
+        assert not tile.icon().isNull() and window.gallery.thumbnails.visualItemRect(tile).height() >= 108
+        assert not window.gallery.reprint.isEnabled()
+
+        window.gallery.events.setCurrentIndex(0)
+        assert window.gallery.thumbnails.count() == 2
+        row = next(index for index, photo in enumerate(window.gallery.page_photos) if photo.original == gala.original)
+        window.gallery.thumbnails.setCurrentRow(row)
+        wait_until(qt_app, lambda: window.gallery.reprint.isEnabled() and not window.jobs)
+        assert window.gallery.selected_layout == (("photo", "portrait"), True)
+        window.gallery.original.click()
+        wait_until(qt_app, lambda: not window.gallery.preview.image.isNull() and not window.jobs)
+        assert window.gallery.showing_original and window.gallery.reprint.isEnabled()
+        pdf = gala.final.with_suffix(".pdf")
+        QTimer.singleShot(0, lambda: window.copy_dialog.cancel_button.click())
+        window.gallery.reprint.click()
+        assert not pdf.exists()
+
+        def reprint_two():
+            window.gallery.reprint.click()  # Aucun second dialogue pendant le premier.
+            window.copy_dialog.copy_more.click()
+            window.copy_dialog.confirm_button.click()
+
+        original_bytes, print_bytes = gala.original.read_bytes(), gala.final.read_bytes()
+        QTimer.singleShot(0, reprint_two)
+        window.gallery.reprint.click()
+        window.gallery.reprint.click()  # Aucun double envoi.
+        wait_until(qt_app, lambda: not window.busy and not window.jobs)
+        assert window.page_name == "gallery" and window.settings.active_event == "soirée"
+        assert "Envoyé" in window.gallery.status.text()
+        document = QPdfDocument()
+        assert document.load(str(pdf)) == QPdfDocument.Error.None_
+        assert document.pageCount() == 2
+        page = document.pagePointSize(0)
+        assert page.width() < page.height()
+        document.close()
+        assert gala.original.read_bytes() == original_bytes and gala.final.read_bytes() == print_bytes
+        assert window.camera_thread is None and window.session is None
+        window.home_button.click()
+        assert window.page_name == "home"
+    finally:
+        wait_until(qt_app, lambda: not window.jobs)
+        window.close()
 
 
 def test_auto_print_exactly_once_and_return_timer(qt_app, tmp_path, monkeypatch):
     calls = []
     def fake_print(path, settings):
-        calls.append(path)
+        calls.append(settings.copies)
         time.sleep(0.1)
         return "Envoyé"
     monkeypatch.setattr("myselfieai.app.print_image", fake_print)
-    window = BoothWindow(Settings(output_dir=str(tmp_path), auto_print=True))
+    monkeypatch.setattr("myselfieai.app.PrintCopiesDialog",
+                        lambda *args: pytest.fail("L’impression automatique ne doit pas ouvrir le choix des copies."))
+    window = BoothWindow(Settings(output_dir=str(tmp_path), auto_print=True, copies=4))
+    window.show()
     session = create_session(jpeg_bytes(demo_photo()), window.settings)
     finish_session(session, window.settings)
     window.on_processed(session)
+    assert window.copy_dialog is None
     wait_until(qt_app, lambda: window.print_state == "submitted")
     window.submit_print()
-    assert len(calls) == 1
+    assert calls == [4]
     assert window.return_timer.isActive()
     window.return_timer.start(20)
     wait_until(qt_app, lambda: window.page_name == "home" and not window.jobs)
@@ -93,8 +197,10 @@ def test_auto_print_exactly_once_and_return_timer(qt_app, tmp_path, monkeypatch)
 def test_print_failure_keeps_file_and_does_not_auto_retry(qt_app, tmp_path, monkeypatch):
     calls = []
     def offline(path, settings):
-        calls.append(path)
-        raise RuntimeError("Imprimante hors ligne")
+        calls.append(settings.copies)
+        if len(calls) == 1:
+            raise RuntimeError("Imprimante hors ligne")
+        return "Envoyé"
     monkeypatch.setattr("myselfieai.app.print_image", offline)
     window = BoothWindow(Settings(output_dir=str(tmp_path)))
     session = create_session(jpeg_bytes(demo_photo()), window.settings)
@@ -103,8 +209,16 @@ def test_print_failure_keeps_file_and_does_not_auto_retry(qt_app, tmp_path, monk
     window.submit_print()
     wait_until(qt_app, lambda: window.print_state == "failed" and not window.jobs)
     assert session.final.exists()
-    assert len(calls) == 1
+    assert calls == [1]
     assert not window.return_timer.isActive()
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    def confirm_two(dialog):
+        dialog.copy_more.click()
+        dialog.confirm_button.click()
+
+    interact_with_print_dialog(window, confirm_two)
+    wait_until(qt_app, lambda: window.print_state == "submitted" and not window.jobs)
+    assert calls == [1, 2]
     window.close()
 
 
@@ -112,7 +226,7 @@ def test_pdf_format_portrait(qt_app, tmp_path):
     from PySide6.QtPdf import QPdfDocument
     path = tmp_path / "portrait.jpg"
     demo_photo().save(path)
-    print_image(path, Settings(orientation="portrait", copies=2))
+    print_image(path, Settings(orientation="portrait", copies=2), path.with_suffix(".pdf"))
     doc = QPdfDocument()
     assert doc.load(str(path.with_suffix(".pdf"))) == QPdfDocument.Error.None_
     assert doc.pageCount() == 2
@@ -121,7 +235,7 @@ def test_pdf_format_portrait(qt_app, tmp_path):
     assert abs(size.width() / 72 * 25.4 - 100) < 0.5
 
 
-def test_settings_preview_and_test_print(qt_app, tmp_path, monkeypatch):
+def test_settings_preview_and_test_print(qt_app, tmp_path, monkeypatch, print_to_test_pdf):
     monkeypatch.setattr("myselfieai.settings_ui.data_dir", lambda: tmp_path)
     dialog = SettingsDialog(Settings())
     dialog.update_preview()
@@ -207,7 +321,7 @@ def test_ai_panel_offers_only_openai_and_local_and_keeps_legacy_data_on_cancel(q
     original = Settings(ai_provider="gemini")
     dialog = SettingsDialog(original)
     dialog.show()
-    dialog.tabs.setCurrentIndex(3)
+    dialog.tabs.setCurrentIndex(4)
     qt_app.processEvents()
     assert dialog.key.text() == ""
     assert "déjà disponible" not in dialog.key.placeholderText()

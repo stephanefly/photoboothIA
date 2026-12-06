@@ -1,7 +1,7 @@
 """Préparation de démarrage et préférences, sans accès au matériel ni Internet."""
 import copy
 
-from PySide6.QtWidgets import QDialog
+from PySide6.QtWidgets import QDialog, QPushButton
 
 from myselfieai.config import Settings
 from myselfieai import config
@@ -41,7 +41,7 @@ def test_keep_settings_does_not_apply_detected_hardware(qt_app, monkeypatch):
     settings = Settings(camera='webcam')
     dialog = ready_dialog(qt_app, monkeypatch, settings)
     dialog.continue_button.click()
-    assert dialog.value.camera == 'webcam' and dialog.value.printer == 'PDF (test)'
+    assert dialog.value.camera == 'webcam' and dialog.value.printer == ''
     assert dialog.value.setup_completed and not settings.setup_completed
     dialog.close()
 
@@ -83,29 +83,12 @@ def test_imported_sdk_is_rediscovered_before_applying(qt_app, monkeypatch):
     dialog.close()
 
 
-def test_operator_quick_setup_can_be_cancelled_before_save(qt_app, tmp_path, monkeypatch):
-    class Detected:
-        def __init__(self, value, parent):
-            self.value = copy.deepcopy(value)
-            self.value.camera = 'canon'
-            self.value.canon_sdk_dir = 'C:/SDK'
-            self.value.printer = 'DP-DS620'
-            self.value.printer_profile = 'dnp_ds620'
-            self.value.setup_completed = True
-
-        def exec(self):
-            return QDialog.DialogCode.Accepted
-
-    monkeypatch.setattr(setup_ui, 'QuickSetupDialog', Detected)
-    monkeypatch.setattr('myselfieai.settings_ui.data_dir', lambda: tmp_path)
-    settings = Settings()
-    dialog = SettingsDialog(settings)
-    dialog.quick_setup_button.click()
-    assert dialog.camera.currentData() == 'canon' and dialog.canon_sdk.text() == 'C:/SDK'
-    assert dialog.printer.currentData() == 'DP-DS620'
-    dialog.reject()
-    assert settings.camera == 'simulation' and not (tmp_path / 'settings.json').exists()
-    dialog.close()
+def test_operator_settings_has_no_quick_setup_button(qt_app):
+    dialog = SettingsDialog(Settings())
+    try:
+        assert all('Installation rapide' not in control.text() for control in dialog.findChildren(QPushButton))
+    finally:
+        dialog.close()
 
 
 def test_first_run_is_saved_once_and_can_be_reopened(qt_app, tmp_path, monkeypatch):

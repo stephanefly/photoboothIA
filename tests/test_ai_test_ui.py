@@ -36,7 +36,7 @@ def test_operator_can_transform_photo_without_capture_or_print(qt_app, tmp_path,
         calls.append(req)
         time.sleep(0.15)
         assert req.full_url.endswith("/images/edits")
-        assert list((tmp_path / "output").glob("*/original.jpg"))
+        assert list((tmp_path / "output").glob("*/Originals/*.jpg"))
         assert b"Single operator prompt" in req.data
         return response()
     monkeypatch.setattr("myselfieai.ai.request.urlopen", opener)
