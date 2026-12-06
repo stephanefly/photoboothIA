@@ -297,7 +297,9 @@ class BoothWindow(QMainWindow):
         if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
             return
         if manga and self.settings.ai_provider == "local" and not local_ready():
-            QMessageBox.warning(self, "Moteur local absent", "Lancer windows/Installer_IA_locale.cmd avant de choisir le mode manga.")
+            message = ('IA locale indisponible sur Linux. Sélectionner OpenAI.' if platforms.is_linux() else
+                       'Lancer windows/Installer_IA_locale.cmd avant de choisir le mode manga.')
+            QMessageBox.warning(self, "Moteur local indisponible", message)
             return
         if manga and self.settings.ai_provider in {"openai", "gemini"} and not get_api_key(self.settings.ai_provider):
             QMessageBox.warning(self, "Manga indisponible", "Ajouter une clé API dans les paramètres. Le mode classique reste disponible.")

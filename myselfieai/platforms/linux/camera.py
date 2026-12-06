@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from importlib.util import find_spec
+import logging
 import threading
 from time import monotonic
 
@@ -31,7 +32,9 @@ def library():
 
 
 def devices(gp):
-    found = [Device(model, port) for model, port in gp.Camera.autodetect()
+    # L’API de fonction existe aussi dans la liaison Python 1.9 fournie par Ubuntu 24.04.
+    detected = gp.check_result(gp.gp_camera_autodetect())
+    found = [Device(model, port) for model, port in detected
              if model.casefold().startswith('canon ') and port.startswith('usb:')]
 
     def priority(device):
@@ -149,7 +152,7 @@ class CanonCamera:
             raise self._camera_error('aperçu', error) from error
         self.preview_started = True
         self.last_frame = monotonic()
-        data = preview.get_data_and_size()
+        data = memoryview(preview.get_data_and_size())
         if not 0 < len(data) <= 12 * 1024**2:
             raise RuntimeError('Aperçu Canon vide ou trop volumineux.')
         return open_photo(bytes(data))
@@ -161,7 +164,8 @@ class CanonCamera:
         name, control = self._call('mode de mise au point', self._widget, 'focusmode')
         if control is not None and not control.get_readonly():
             previous = control.get_value()
-            for value in control.get_choices():
+            for index in range(control.count_choices()):
+                value = control.get_choice(index)
                 if value.casefold() in {'mf', 'manual', 'manual focus'}:
                     control.set_value(value)
                     self._call('mise au point manuelle', self.camera.set_single_config, name, control)
@@ -185,7 +189,7 @@ class CanonCamera:
             if not photo.name.casefold().endswith(('.jpg', '.jpeg')):
                 raise RuntimeError(f'Le Canon a envoyé {photo.name}. Choisir JPEG sur le boîtier, puis refaire une photo.')
             image = self._call('transfert JPEG', self.camera.file_get, photo.folder, photo.name, self.gp.GP_FILE_TYPE_NORMAL)
-            data = image.get_data_and_size()
+            data = memoryview(image.get_data_and_size())
             if not 2 <= len(data) <= _MAX_JPEG or bytes(data[:2]) != b'\xff\xd8':
                 raise RuntimeError('Le Canon a envoyé un JPEG vide, invalide ou trop volumineux.')
             jpeg = bytes(data)
@@ -205,6 +209,8 @@ class CanonCamera:
         try:
             if self.camera is not None:
                 self.camera.exit()
+        except self.gp.GPhoto2Error as error:
+            logging.warning('Fermeture de la session libgphoto2 incomplète (%s).', error.code)
         finally:
             self.camera = None
             if self.locked:

@@ -46,10 +46,6 @@ def gphoto(monkeypatch):
     actions = []
 
     class Camera:
-        @staticmethod
-        def autodetect():
-            return found
-
         def set_port_info(self, port):
             actions.append(('port', port))
 
@@ -79,6 +75,7 @@ def gphoto(monkeypatch):
             return self.index(port)
 
     gp = SimpleNamespace(Camera=Camera, PortInfoList=Ports, GPhoto2Error=GPhotoError,
+                         gp_camera_autodetect=lambda: (0, found), check_result=lambda result: result[1],
                          GP_CAPTURE_IMAGE=1, GP_FILE_TYPE_NORMAL=1, GP_ERROR_NOT_SUPPORTED=-6,
                          GP_ERROR_CAMERA_BUSY=-110, GP_ERROR_IO_USB_FIND=-52, GP_ERROR_BAD_PARAMETERS=-2,
                          found=found, actions=actions, payload=payload)
@@ -106,6 +103,11 @@ def test_gphoto_downgrades_unavailable_preview_and_reconnects_a_unique_model(gph
         raise GPhotoError(gphoto.GP_ERROR_NOT_SUPPORTED)
 
     monkeypatch.setattr(gphoto.Camera, 'capture_preview', unsupported)
+
+    def unplugged(_):
+        raise GPhotoError(gphoto.GP_ERROR_IO_USB_FIND)
+
+    monkeypatch.setattr(gphoto.Camera, 'exit', unplugged)
     settings = Settings(camera='canon')
     source = open_canon(settings)
     try:

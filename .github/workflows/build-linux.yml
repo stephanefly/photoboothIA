@@ -34,7 +34,7 @@ jobs:
         run: |
           bash linux/build-deb.sh artifacts
           sudo apt-get install -y --no-install-recommends "$PWD/artifacts/MySelfieAI-Linux-amd64.deb"
-          /usr/bin/python3 -c 'import gphoto2; assert all(hasattr(gphoto2.Camera, method) for method in ("autodetect", "capture_preview", "capture", "file_get", "get_single_config", "set_single_config")); print(gphoto2.Camera.autodetect())'
+          /usr/bin/python3 -c 'import gphoto2; missing = [method for method in ("capture_preview", "capture", "file_get", "get_single_config", "set_single_config") if not hasattr(gphoto2.Camera, method)]; assert not missing, missing; print(gphoto2.check_result(gphoto2.gp_camera_autodetect()))'
           myselfieai --verify-installed-version "$(python -c 'from myselfieai import __version__; print(__version__)')"
           myselfieai --diagnostic "$RUNNER_TEMP/diagnostic-linux.json"
           python - "$RUNNER_TEMP/diagnostic-linux.json" <<'PY'

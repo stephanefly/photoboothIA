@@ -401,7 +401,9 @@ class SettingsDialog(QDialog):
             key = ""
             if settings.ai_provider == "local":
                 if not local_ready():
-                    QMessageBox.information(self, "Moteur local absent", "Lancer windows/Installer_IA_locale.cmd avant de tester ce style.")
+                    message = ('IA locale indisponible sur Linux. Sélectionner OpenAI.' if platforms.is_linux() else
+                               'Lancer windows/Installer_IA_locale.cmd avant de tester ce style.')
+                    QMessageBox.information(self, "Moteur local indisponible", message)
                     return
             else:
                 key = self.key.text().strip() or get_api_key("openai")
