@@ -2,6 +2,9 @@
 *.py text eol=lf
 *.md text eol=lf
 *.cmd text eol=crlf
+*.sh text eol=lf
+linux/myselfieai text eol=lf
+linux/apply-update text eol=lf
 *.png binary
 *.jpg binary
 *.pdf binary

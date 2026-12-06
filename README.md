@@ -1,4 +1,11 @@
-# MySelfieAI — prototype Windows 11
+# MySelfieAI — Windows et Ubuntu
+
+MySelfieAI partage la même interface tactile et le même traitement sur les deux plateformes.
+
+- **Windows 11 x64** · [installation, EDSDK, DNP et DirectML](MATERIEL.md).
+- **Ubuntu 24.04 LTS amd64** · [installation du paquet, libgphoto2, CUPS et OpenAI](linux/README.md).
+- [État des validations logicielles et matérielles](COMPATIBILITE.md).
+- [Branches, construction et publication des deux distributions](GITHUB.md).
 
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.

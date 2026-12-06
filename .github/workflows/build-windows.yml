@@ -1,0 +1,93 @@
+name: Windows · tests et distribution
+
+on:
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - name: Compiler l’exécutable Windows
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --windowed --onedir --name MySelfieAI `
+            --icon myselfieai/assets/MySelfieAI.ico `
+            --add-data 'myselfieai/assets/MySelfieAI.ico;myselfieai/assets' `
+            --add-data 'myselfieai/brand;myselfieai/brand' `
+            --collect-submodules keyring.backends --hidden-import keyring.backends.Windows main.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory dist/MySelfieAI/windows,dist/MySelfieAI/local_manga | Out-Null
+          foreach ($file in @('Installer_IA_locale.cmd','Aide_materiel.cmd','Configurer.cmd','Creer_raccourci_EXE.cmd')) {
+            Copy-Item -LiteralPath (Join-Path 'windows' $file) -Destination dist/MySelfieAI/windows
+          }
+          foreach ($file in @('__init__.py','engine.py','worker.py','requirements.txt','LICENSE.txt','MODELE_LICENCE.txt','README.md')) {
+            Copy-Item -LiteralPath (Join-Path 'local_manga' $file) -Destination dist/MySelfieAI/local_manga
+          }
+          Copy-Item -LiteralPath MATERIEL.md -Destination dist/MySelfieAI
+      - name: Vérifier le lancement Windows
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $expected = python -c 'from myselfieai import __version__; print(__version__)'
+          $diagnostic = Join-Path $env:RUNNER_TEMP 'diagnostic-windows.json'
+          $process = Start-Process -FilePath 'dist/MySelfieAI/MySelfieAI.exe' -WindowStyle Hidden `
+            -ArgumentList ('--diagnostic "' + $diagnostic + '"') -PassThru
+          if (-not $process.WaitForExit(45000)) { $process.Kill(); throw 'Diagnostic trop long.' }
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          $report = Get-Content -LiteralPath $diagnostic -Raw | ConvertFrom-Json
+          if ($report.application -ne $expected) { throw 'Version EXE incohérente.' }
+      - name: Construire l’installateur public et le ZIP
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
+          $version = python -c 'from myselfieai import __version__; print(__version__)'
+          $update = "artifacts/MySelfieAI-Mise-a-jour-$version-Windows-x64.exe"
+          python windows/Construire_installateur.py --distribution dist/MySelfieAI --mise-a-jour-publique `
+            --makensis $nsis --sortie $update
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive -LiteralPath $update,'MATERIEL.md' -DestinationPath artifacts/MySelfieAI-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: artifacts/
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+      - name: Joindre exclusivement les fichiers Windows validés
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^booth-v[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?$ ]]
+          update="MySelfieAI-Mise-a-jour-${RELEASE_TAG#booth-v}-Windows-x64.exe"
+          test -f "$update"
+          gh release upload "$RELEASE_TAG" "$update" MySelfieAI-Windows-x64.zip

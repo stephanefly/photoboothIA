@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MySelfieAI
+Comment=Photobooth MySelfieBooth
+Exec=/usr/bin/myselfieai
+Icon=myselfieai
+Terminal=false
+Categories=Graphics;Photography;
+StartupNotify=true
