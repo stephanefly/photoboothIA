@@ -11,7 +11,7 @@ from .workflow import create_session, finish_session
 
 
 class AITestDialog(QDialog):
-    def __init__(self, settings, key, parent=None):
+    def __init__(self, settings, key, parent=None, *, style_name="Manga"):
         super().__init__(parent)
         self.setObjectName("aiTestDialog")
         self.setWindowTitle("MySelfieAI — Essai de transformation IA")
@@ -29,7 +29,9 @@ class AITestDialog(QDialog):
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(14)
         layout.addWidget(label("ATELIER DE TRANSFORMATION", "eyebrow"))
-        layout.addWidget(label("Du portrait à votre univers manga", "title"))
+        heading = label(f"Essai du style « {style_name} »", "title")
+        heading.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(heading)
         provider = {"openai": "OpenAI", "gemini": "Gemini", "simulation": "Simulation", "local": "Local — Radeon RX 580"}[settings.ai_provider]
         note = (" • La photo est traitée sur ce PC, sans envoi à un service IA." if settings.ai_provider == "local" else
                 " • Choisissez une photo, puis lancez une génération. L’import seul n’envoie rien au service IA.")
@@ -37,7 +39,7 @@ class AITestDialog(QDialog):
         controls = QHBoxLayout()
         self.choose_button = button("Choisir une photo", self.choose_photo, True)
         controls.addWidget(self.choose_button, 1)
-        self.generate_button = button("Transformer en manga", self.transform)
+        self.generate_button = button("Lancer la transformation", self.transform)
         self.generate_button.setEnabled(False)
         controls.addWidget(self.generate_button, 1)
         layout.addLayout(controls)
@@ -96,7 +98,7 @@ class AITestDialog(QDialog):
             restyle(self.status, "tone", "normal")
             self.generate_button.setEnabled(True)
             self.files_button.setEnabled(False)
-            self.status.setText("Photo prête. Cliquez sur Transformer en manga pour lancer la transformation.")
+            self.status.setText(f"Photo prête. Cliquez sur « {self.generate_button.text()} ».")
         except Exception:
             QMessageBox.warning(self, "Photo illisible", "Impossible d’ouvrir cette image. Choisir un JPG ou PNG valide.")
 

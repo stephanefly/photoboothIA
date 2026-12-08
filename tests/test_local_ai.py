@@ -153,7 +153,8 @@ def test_local_style_test_checks_installation_without_reading_any_key(qt_app, mo
     opened, messages = [], []
 
     class FakeTest:
-        def __init__(self, settings, key, parent):
+        def __init__(self, settings, key, parent, *, style_name):
+            assert style_name == 'Manga'
             opened.append((settings, key))
 
         def exec(self):

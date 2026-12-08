@@ -2,10 +2,12 @@
 import json
 
 import pytest
-from PySide6.QtWidgets import QInputDialog, QMessageBox, QPushButton
+from PySide6.QtWidgets import QInputDialog, QLabel, QMessageBox, QPushButton
 
+from myselfieai.ai_test_ui import AITestDialog
 from myselfieai.app import BoothWindow
 from myselfieai.config import LEGACY_PROMPT, Settings
+from myselfieai.images import demo_photo
 from myselfieai.settings_ui import SettingsDialog
 from test_app import wait_until
 
@@ -63,28 +65,42 @@ def test_invalid_styles_cannot_be_collected(qt_app, name, prompt):
         dialog.close()
 
 
-def test_test_button_uses_its_style_and_shared_unsaved_openai_settings(qt_app, monkeypatch):
+def test_test_button_uses_its_style_and_shared_unsaved_openai_settings(qt_app, tmp_path, monkeypatch):
     opened = []
+    prompts = []
 
-    class FakeTest:
-        def __init__(self, settings, key, parent):
-            opened.append((settings, key))
-
+    class NonBlockingTestDialog(AITestDialog):
         def exec(self):
-            pass
+            opened.append(self)
 
-    monkeypatch.setattr("myselfieai.settings_ui.AITestDialog", FakeTest)
+    class FakeProvider:
+        def transform(self, photo, prompt):
+            prompts.append(prompt)
+            return photo
+
+    monkeypatch.setattr("myselfieai.settings_ui.AITestDialog", NonBlockingTestDialog)
     monkeypatch.setattr("myselfieai.settings_ui.get_api_key", lambda provider: "")
-    dialog = SettingsDialog(Settings(ai_provider="openai"))
+    monkeypatch.setattr("myselfieai.workflow.make_provider", lambda *args: FakeProvider())
+    dialog = SettingsDialog(Settings(ai_provider="openai", output_dir=str(tmp_path / "photos")))
     try:
-        page, _, _ = dialog.add_style("Années 80", "Mon prompt rétro")
+        page, name_edit, prompt_edit = dialog.add_style("Rétro", "Premier prompt")
+        name_edit.setText("Années 80")
+        prompt_edit.setPlainText("Mon prompt rétro")
         dialog.key.setText("test-key")
         dialog.openai_model.setText("modele-test")
         next(b for b in page.findChildren(QPushButton) if b.text().startswith("Tester")).click()
-        tested, key = opened[0]
-        assert tested.prompt == "Mon prompt rétro"
-        assert tested.openai_model == "modele-test" and key == "test-key"
-        assert dialog.collect().prompt != tested.prompt
+        preview = opened[0]
+        assert any(label.text() == "Essai du style « Années 80 »" for label in preview.findChildren(QLabel))
+        assert preview.settings.openai_model == "modele-test" and preview.key == "test-key"
+        photo = tmp_path / "photo.jpg"
+        demo_photo().save(photo)
+        preview.set_photo(photo)
+        assert preview.generate_button.text() == "Lancer la transformation"
+        assert preview.generate_button.text() in preview.status.text()
+        preview.generate_button.click()
+        wait_until(qt_app, lambda: preview.job is None)
+        assert prompts == ["Mon prompt rétro"]
+        assert preview.session.transformed.exists()
     finally:
         dialog.close()
 
@@ -151,7 +167,7 @@ def test_test_style_ignores_other_unfinished_drafts(qt_app, monkeypatch):
     opened = []
 
     class FakeTest:
-        def __init__(self, settings, key, parent):
+        def __init__(self, settings, key, parent, *, style_name):
             opened.append((settings, key))
 
         def exec(self):
@@ -164,7 +180,7 @@ def test_test_style_ignores_other_unfinished_drafts(qt_app, monkeypatch):
         dialog.add_style("Brouillon", "")
         dialog.openai_quality.setCurrentIndex(dialog.openai_quality.findData("high"))
         dialog.prompt.setPlainText("Prompt Manga en cours")
-        dialog.open_ai_test(dialog.prompt)
+        dialog.open_ai_test(dialog.style_editors[0])
         tested, key = opened[0]
         assert tested.prompt == "Prompt Manga en cours"
         assert tested.openai_quality == "high" and key == "stored-test-key"

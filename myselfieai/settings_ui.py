@@ -345,7 +345,7 @@ class SettingsDialog(QDialog):
         form.addRow("Nom du style", name_edit)
         form.addRow("Prompt", prompt_edit)
         form.addRow(label("Utilise les réglages de Paramètres IA. Proposé aux invités après Enregistrer.", "muted"))
-        form.addRow(button("Tester ce style sur une photo", lambda: self.open_ai_test(prompt_edit)))
+        form.addRow(button("Tester ce style sur une photo", lambda: self.open_ai_test(row)))
         form.addRow(button("Supprimer ce style", lambda: self.remove_style(row), True))
         name_edit.textChanged.connect(lambda text: self.tabs.setTabText(self.tabs.indexOf(page), text.strip() or "Sans nom"))
         for control in page.findChildren(QPushButton):
@@ -392,12 +392,13 @@ class SettingsDialog(QDialog):
                 + '\nTraitement sur ce PC, sans clé API. Qualité et vitesse à tester sur la RX580.')
             self.local_status.setText(message)
 
-    def open_ai_test(self, prompt_edit=None):
+    def open_ai_test(self, row=None):
         if self.jobs:
             return
         try:
-            editor = prompt_edit if prompt_edit is not None else self.prompt
-            settings = self.collect(test_prompt=editor.toPlainText().strip())
+            _, name_edit, prompt_edit = self.style_editors[0] if row is None else row
+            style_name = name_edit.text().strip() or "Sans nom"
+            settings = self.collect(test_prompt=prompt_edit.toPlainText().strip())
             key = ""
             if settings.ai_provider == "local":
                 if not local_ready():
@@ -410,7 +411,7 @@ class SettingsDialog(QDialog):
                 if not key:
                     QMessageBox.information(self, "Clé API nécessaire", "Coller la clé OpenAI dans Paramètres IA avant de lancer le test.")
                     return
-            AITestDialog(settings, key, self).exec()
+            AITestDialog(settings, key, self, style_name=style_name).exec()
         except ValueError as exc:
             QMessageBox.warning(self, "Test IA", str(exc))
 

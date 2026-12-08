@@ -106,7 +106,7 @@ def test_settings_requires_openai_key_in_the_ai_panel(qt_app, monkeypatch):
 def test_settings_test_uses_current_field_key_and_prompt(qt_app, monkeypatch):
     opened = []
     class FakeTestDialog:
-        def __init__(self, settings, key, parent):
+        def __init__(self, settings, key, parent, *, style_name):
             opened.append((settings, key))
         def exec(self):
             return 0
