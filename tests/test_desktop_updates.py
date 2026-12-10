@@ -40,21 +40,24 @@ def release(version, *, name=None, digest=None, url=None, draft=False, prereleas
 
 def test_public_booth_channel_selects_the_latest_verified_release(monkeypatch):
     publications = [
-        release("0.6.1", draft=True),
-        release("0.6.0rc31", prerelease=True),
-        release("0.6.0rc30", url="https://invalid.example/update.exe"),
-        release("0.6.0rc29", digest="md5:0"),
-        release("0.6.0rc28"),
-        release("0.6.0rc27"),
+        release("0.6.7", draft=True),
+        release("0.6.6", prerelease=True),
+        release("0.6.5", url="https://invalid.example/update.exe"),
+        release("0.6.4", digest="md5:0"),
+        release("0.6.3rc1"),
+        release("0.6.2-beta.1"),
+        release("0.6.0rc33"),
+        release("0.6.0"),
+        release("0.6.1"),
     ]
     monkeypatch.setattr(desktop_updates, "open_url", lambda *args: io.BytesIO(json.dumps(publications).encode()))
-    assert desktop_updates.available_update("0.6.0rc27").version == "0.6.0rc28"
-    assert desktop_updates.available_update("0.6.0rc28") is None
-    assert desktop_updates.available_update("0.6.0") is None
+    assert desktop_updates.available_update("0.6.0rc32").version == "0.6.1"
+    assert desktop_updates.available_update("0.6.0rc33").version == "0.6.1"
+    assert desktop_updates.available_update("0.6.1") is None
 
 
 def test_download_verifies_bytes_and_cleans_failed_attempts(monkeypatch):
-    update = desktop_updates.release_update(release("0.6.0rc28"))
+    update = desktop_updates.release_update(release("0.6.1"))
     progress = []
     monkeypatch.setattr(desktop_updates, "open_url", lambda *args: io.BytesIO(INSTALLER))
     installer = desktop_updates.download_update(update, Event(), progress.append)
@@ -73,7 +76,7 @@ def test_offer_waits_for_home_and_installs_only_after_confirmation(qt_app, tmp_p
     window = BoothWindow(Settings())
     window.show()
     controller = DesktopUpdateController(window)
-    update = desktop_updates.release_update(release("0.6.0rc28"))
+    update = desktop_updates.release_update(release("0.6.1"))
     installer = tmp_path / "installer.exe"
     sent = []
     closed = []

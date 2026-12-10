@@ -15,13 +15,13 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .config import data_dir
+from .release_version import TAG_PREFIX, is_stable_version
 from .updater import REPOSITORY
 from . import platforms
 
 
 _REPOSITORY = REPOSITORY.removesuffix(".git")
 _API = "https://api.github.com/repos/" + _REPOSITORY.removeprefix("https://github.com/")
-_TAG_PREFIX = "booth-v"
 _DOWNLOAD_HOSTS = {
     "github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com",
 }
@@ -70,12 +70,10 @@ def release_update(release):
     if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
         return None
     tag = release.get("tag_name")
-    if not isinstance(tag, str) or not tag.startswith(_TAG_PREFIX):
+    if not isinstance(tag, str) or not tag.startswith(TAG_PREFIX):
         return None
-    version = tag.removeprefix(_TAG_PREFIX)
-    try:
-        version_order(version)
-    except ValueError:
+    version = tag.removeprefix(TAG_PREFIX)
+    if not is_stable_version(version):
         return None
     filename = ('MySelfieAI-Linux-amd64.deb' if platforms.is_linux()
                 else f'MySelfieAI-Mise-a-jour-{version}-Windows-x64.exe')

@@ -20,7 +20,7 @@ from .local_ai import local_ready
 from .instance import acquire_app_lock
 from .printing import print_image
 from .settings_ui import SettingsDialog
-from .widgets import (ElapsedTimeLabel, ImageView, Job, PrintCopiesDialog, STYLESHEET, StudioSurface, TappableHome, button,
+from .widgets import (ElapsedTimeLabel, HomeSurface, ImageView, Job, PrintCopiesDialog, STYLESHEET, StudioSurface, button,
                       label, load_brand_fonts, panel, restyle, show_diagnostic)
 from .workflow import create_session, finish_session, write_print_receipt
 from .windows_shortcuts import repair_update_shortcut
@@ -117,14 +117,12 @@ class BoothWindow(QMainWindow):
         self.start_button = button("Commencer", self.begin)
         self.start_button.setObjectName("guestButton")
         self.start_button.setFixedSize(540, 150)
-        surface = TappableHome(self.start_button)
-        page = self.page("home", surface)
+        page = self.page("home", HomeSurface(self.start_button))
         page.setContentsMargins(0, 10, 0, 20)
         self.gallery_button = button("Galerie", self.open_gallery, True)
         self.gallery_button.setFixedSize(248, 64)
         page.addSpacing(self.gallery_button.height() + page.spacing())
         page.addStretch()
-        surface.activated.connect(self.start_button.click)
         page.addWidget(self.start_button, 0, Qt.AlignmentFlag.AlignHCenter)
         self.home_notice = label("", "homeNotice", True)
         self.home_notice.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
