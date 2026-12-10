@@ -61,6 +61,15 @@ RETRO_PROMPT = (
 )
 
 
+MAISON_VISTA_PROMPT = """Transforme cette photo prise au photobooth en une affiche de cinéma italien des années 60, dans l’esprit Dolce Vita.
+
+Garde les visages reconnaissables, le nombre de personnes, leurs expressions et leurs poses d’origine. Conserve le cadrage de face et les invités debout, comme sur la photo prise par la borne.
+
+Crée un rendu illustré à la gouache, avec une texture de papier subtile, une lumière ambrée et une palette bordeaux, ivoire et brun espresso. Habille les invités en tenue de soirée rétro et ajoute des lunettes de soleil élégantes. Place derrière eux un rideau de velours bordeaux, dans l’ambiance d’une soirée privée italienne.
+
+Compose le tirage au format paysage 3:2 avec un fin cadre ivoire. Dans le bandeau inférieur, inscris « MAISON VISTA » et « LA DOLCE VITA » à gauche. À droite, place le logo MySelfieBooth fourni, s’il est disponible, et l’identifiant Instagram « @myselfiebooth_paris ». En l’absence du logo, laisse son emplacement libre."""
+
+
 def data_dir():
     default = Path.home() / '.local' / 'share'
     if platforms.is_linux():
@@ -310,7 +319,11 @@ class Settings:
         target = root / "settings.json"
         if not target.exists():
             value = cls(camera="auto" if sys.platform == "win32" or platforms.is_linux() else "simulation",
-                        style_prompts={"Manga": DEFAULT_PROMPT, "Années 80": RETRO_PROMPT})
+                        style_prompts={
+                            "Manga": DEFAULT_PROMPT,
+                            "Années 80": RETRO_PROMPT,
+                            "Maison Vista": MAISON_VISTA_PROMPT,
+                        })
             value.remember_event()
             return value
         raw = json.loads(target.read_text(encoding="utf-8"))
