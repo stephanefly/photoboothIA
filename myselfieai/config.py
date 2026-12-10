@@ -54,6 +54,13 @@ def current_ai_prompt(prompt):
     return DEFAULT_PROMPT if prompt == LEGACY_PROMPT else prompt
 
 
+RETRO_PROMPT = (
+    "Transforme la photo en un portrait de studio inspiré des années 80, avec un éclairage "
+    "néon rose et bleu et un grain argentique léger. Conserve les visages reconnaissables, "
+    "le nombre de personnes, leurs poses et la composition. Aucun texte ni logo."
+)
+
+
 GTA_PROMPT = (
     "Transforme cette photo de photobooth en une affiche illustrée inspirée de GTA VI, "
     "dans une ville côtière de Floride au coucher du soleil. Conserve le nombre de personnes, "
