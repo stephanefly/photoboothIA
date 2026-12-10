@@ -68,25 +68,23 @@ def test_compact_studio_keeps_touch_actions_visible(studio_app):
 
 
 @pytest.mark.parametrize("touch", [False, True])
-def test_guest_can_start_by_tapping_the_home_image(studio_app, touch):
+def test_home_ignores_taps_on_the_background_and_logo(studio_app, touch):
     window = BoothWindow(Settings())
     try:
         window.show()
         studio_app.processEvents()
         home = window.stack.currentWidget()
-        point = home.logo_rect().center().toPoint()
-        window.home_button.click()
-        assert window.page_name == "home"
-        QTest.mouseClick(home, Qt.MouseButton.RightButton, pos=point)
-        assert window.page_name == "home"
-        if touch:
-            device = QTest.createTouchDevice()
-            QTest.touchEvent(home, device).press(0, point, home).commit()
-            QTest.touchEvent(home, device).release(0, point, home).commit()
-        else:
-            QTest.mouseClick(home, Qt.MouseButton.LeftButton, pos=point)
-        studio_app.processEvents()
-        assert window.page_name == "choice" and window.camera_thread is None
+        handle = window.windowHandle()
+        device = QTest.createTouchDevice() if touch else None
+        for home_point in (home.logo_rect().center().toPoint(), QPoint(home.width() - 12, 12)):
+            point = home.mapTo(window, home_point)
+            if touch:
+                QTest.touchEvent(handle, device).press(0, point, handle).commit()
+                QTest.touchEvent(handle, device).release(0, point, handle).commit()
+            else:
+                QTest.mouseClick(handle, Qt.MouseButton.LeftButton, pos=point)
+            studio_app.processEvents()
+            assert window.page_name == "home" and window.camera_thread is None
     finally:
         window.close()
 
@@ -95,7 +93,8 @@ def test_guest_can_start_by_tapping_the_home_image(studio_app, touch):
     ("button_name", "expected_page"),
     [("gallery_button", "gallery"), ("start_button", "choice")],
 )
-def test_tapping_home_buttons_uses_their_own_action(studio_app, monkeypatch, button_name, expected_page):
+@pytest.mark.parametrize("touch", [False, True])
+def test_activating_home_buttons_uses_their_own_action(studio_app, monkeypatch, button_name, expected_page, touch):
     window = BoothWindow(Settings())
     gallery_loads = []
     monkeypatch.setattr(window.gallery, "load", gallery_loads.append)
@@ -105,11 +104,13 @@ def test_tapping_home_buttons_uses_their_own_action(studio_app, monkeypatch, but
         control = getattr(window, button_name)
         handle = window.windowHandle()
         point = control.mapTo(window, control.rect().center())
-        device = QTest.createTouchDevice()
-
-        QTest.touchEvent(handle, device).press(0, point, handle).commit()
-        assert window.page_name == "home"
-        QTest.touchEvent(handle, device).release(0, point, handle).commit()
+        if touch:
+            device = QTest.createTouchDevice()
+            QTest.touchEvent(handle, device).press(0, point, handle).commit()
+            assert window.page_name == "home"
+            QTest.touchEvent(handle, device).release(0, point, handle).commit()
+        else:
+            QTest.mouseClick(handle, Qt.MouseButton.LeftButton, pos=point)
         studio_app.processEvents()
 
         assert window.page_name == expected_page

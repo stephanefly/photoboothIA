@@ -31,16 +31,12 @@ def read_home_image(path):
     return image
 
 
-class TappableHome(QWidget):
-    activated = Signal()
-
+class HomeSurface(QWidget):
     def __init__(self, start_button):
         super().__init__()
         self.start_button = start_button
         self.logo = QImage(str(BRAND_ASSETS / "myselfiebooth.jpg"))
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents)
-        self.press_origin = None
         self.touch_origin = None
 
     def logo_rect(self):
@@ -73,18 +69,6 @@ class TappableHome(QWidget):
         return (origin is not None and self.rect().contains(point)
                 and (point - origin).manhattanLength() <= QApplication.startDragDistance())
 
-    def activate_tap(self, origin, point):
-        if not self.is_tap(origin, point):
-            return False
-        pressed = self.childAt(origin)
-        released = self.childAt(point)
-        if isinstance(pressed, QPushButton) or isinstance(released, QPushButton):
-            if pressed is released:
-                pressed.click()
-        else:
-            self.activated.emit()
-        return True
-
     def event(self, event):
         kind = event.type()
         if kind not in {QEvent.Type.TouchBegin, QEvent.Type.TouchUpdate, QEvent.Type.TouchEnd, QEvent.Type.TouchCancel}:
@@ -99,28 +83,13 @@ class TappableHome(QWidget):
                 self.touch_origin = point
             elif kind == QEvent.Type.TouchEnd:
                 origin, self.touch_origin = self.touch_origin, None
-                self.activate_tap(origin, point)
+                if self.is_tap(origin, point):
+                    pressed = self.childAt(origin)
+                    if isinstance(pressed, QPushButton) and pressed is self.childAt(point):
+                        pressed.click()
             elif not self.is_tap(self.touch_origin, point):
                 self.touch_origin = None
         return True
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.press_origin = event.position().toPoint()
-            event.accept()
-        else:
-            super().mousePressEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        if event.button() != Qt.MouseButton.LeftButton:
-            super().mouseReleaseEvent(event)
-            return
-        origin, self.press_origin = self.press_origin, None
-        point = event.position().toPoint()
-        if self.activate_tap(origin, point):
-            event.accept()
-        else:
-            super().mouseReleaseEvent(event)
 
 
 class StudioSurface(QWidget):
