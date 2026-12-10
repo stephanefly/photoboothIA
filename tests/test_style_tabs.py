@@ -232,3 +232,21 @@ def test_switching_engines_saves_selection_and_preserves_openai_fields(qt_app, t
         assert loaded.ai_provider == "local" and (tmp_path / "settings.json").read_bytes() == before
     finally:
         reopened.close()
+
+
+def test_fresh_install_includes_all_bundled_styles(tmp_path):
+    settings = Settings.load(tmp_path)
+    assert list(settings.available_styles()) == ["Manga", "GTA", "Maison Vista"]
+
+
+def test_upgrade_adds_missing_styles_and_preserves_custom_prompts(tmp_path):
+    existing = {"Manga": "Mon manga", "GTA VI": "Mon GTA", "Années 80": "Mon rétro"}
+    (tmp_path / "settings.json").write_text(json.dumps({"style_prompts": existing}))
+
+    settings = Settings.load(tmp_path)
+    assert list(settings.available_styles()) == [*existing, "Maison Vista"]
+    assert {name: settings.style_prompts[name] for name in existing} == existing
+
+    del settings.style_prompts["Maison Vista"]
+    settings.save(tmp_path)
+    assert Settings.load(tmp_path).available_styles() == existing
