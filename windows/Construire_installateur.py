@@ -118,8 +118,7 @@ def main():
     if output.suffix.casefold() != ".exe" or output.resolve().is_relative_to(base):
         parser.error("Choisir un fichier .exe de sortie en dehors de la distribution.")
     version = runpy.run_path(str(ROOT / "myselfieai" / "__init__.py"))["__version__"]
-    match = re.fullmatch(r"(\d+\.\d+\.\d+)(?:rc(\d+))?", version)
-    if not match:
+    if not re.fullmatch(r"[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}", version):
         raise ValueError(f"Version incompatible avec les ressources Windows : {version}")
     files = {PureWindowsPath("MySelfieAI.exe"): checked_file(base / "MySelfieAI.exe")}
     for name in ("_internal", "local_manga", "windows"):
@@ -139,7 +138,7 @@ def main():
         definitions = {
             "OUTPUT": candidate, "INSTALL_MANIFEST": install, "UNINSTALL_MANIFEST": uninstall,
             "APP_ICON": ROOT / "myselfieai" / "assets" / "MySelfieAI.ico",
-            "VERSION": version, "VERSION_RESOURCE": f"{match[1]}.{match[2] or 0}", "SIZE_KB": size_kb,
+            "VERSION": version, "VERSION_RESOURCE": f"{version}.0", "SIZE_KB": size_kb,
         }
         if args.mise_a_jour_publique:
             definitions["UPDATE_PACKAGE"] = 1

@@ -15,9 +15,7 @@ vendor="$stage/opt/myselfieai/vendor"
 install -d "$application" "$vendor" "$stage/DEBIAN"
 # Exporter les seules sources engagées pour exclure les données locales et les configurations privées.
 git -C "$root" archive HEAD myselfieai | tar -xf - -C "$application"
-version=$(cd "$application" && python3 -c 'from myselfieai import __version__; print(__version__)')
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?$ ]] || exit 1
-deb_version=${version/rc/\~rc}
+version=$(cd "$application" && python3 -m myselfieai.release_version)
 python3 -m pip --disable-pip-version-check install --only-binary=:all: --no-compile \
   --target "$vendor" -r "$root/requirements.txt"
 
@@ -32,7 +30,7 @@ PYTHONPATH="$vendor" python3 -c 'from PIL import Image; import sys; Image.open(s
 
 cat > "$stage/DEBIAN/control" <<EOF
 Package: myselfieai
-Version: $deb_version
+Version: $version
 Architecture: amd64
 Maintainer: MySelfieBooth <stephanefly@users.noreply.github.com>
 Section: graphics
