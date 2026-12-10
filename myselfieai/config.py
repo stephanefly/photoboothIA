@@ -61,6 +61,32 @@ RETRO_PROMPT = (
 )
 
 
+GTA_PROMPT = (
+    "Transforme cette photo de photobooth en une affiche illustrée inspirée de GTA VI, "
+    "dans une ville côtière de Floride au coucher du soleil. Conserve le nombre de personnes, "
+    "leurs visages reconnaissables, leurs expressions, leurs poses et le cadrage d’origine. "
+    "Utilise des contours nets, des ombres marquées et une palette rose, orange et turquoise. "
+    "Ajoute des palmiers, des néons et une architecture Art déco en arrière-plan. "
+    "Garde les invités au premier plan et n’ajoute ni texte ni logo."
+)
+
+
+MAISON_VISTA_PROMPT = """Transforme cette photo prise au photobooth en une affiche de cinéma italien des années 60, dans l’esprit Dolce Vita.
+
+Garde les visages reconnaissables, le nombre de personnes, leurs expressions et leurs poses d’origine. Conserve le cadrage de face et les invités debout, comme sur la photo prise par la borne.
+
+Crée un rendu illustré à la gouache, avec une texture de papier subtile, une lumière ambrée et une palette bordeaux, ivoire et brun espresso. Habille les invités en tenue de soirée rétro et ajoute des lunettes de soleil élégantes. Place derrière eux un rideau de velours bordeaux, dans l’ambiance d’une soirée privée italienne.
+
+Compose le tirage au format paysage 3:2 avec un fin cadre ivoire. Dans le bandeau inférieur, inscris « MAISON VISTA » et « LA DOLCE VITA » à gauche. À droite, place le logo MySelfieBooth fourni, s’il est disponible, et l’identifiant Instagram « @myselfiebooth_paris ». En l’absence du logo, laisse son emplacement libre."""
+
+
+DEFAULT_STYLE_PROMPTS = {
+    "Manga": DEFAULT_PROMPT,
+    "GTA": GTA_PROMPT,
+    "Maison Vista": MAISON_VISTA_PROMPT,
+}
+
+
 def data_dir():
     default = Path.home() / '.local' / 'share'
     if platforms.is_linux():
@@ -197,6 +223,7 @@ class Settings:
     local_steps: int = 20
     prompt: str = DEFAULT_PROMPT
     style_prompts: dict = field(default_factory=dict)
+    bundled_styles_version: int = 1
     mode: str = "choix"
     template: str = ""
     orientation: str = "paysage"
@@ -310,7 +337,7 @@ class Settings:
         target = root / "settings.json"
         if not target.exists():
             value = cls(camera="auto" if sys.platform == "win32" or platforms.is_linux() else "simulation",
-                        style_prompts={"Manga": DEFAULT_PROMPT, "Années 80": RETRO_PROMPT})
+                        style_prompts=dict(DEFAULT_STYLE_PROMPTS))
             value.remember_event()
             return value
         raw = json.loads(target.read_text(encoding="utf-8"))
@@ -347,6 +374,17 @@ class Settings:
         if not value.style_prompts:
             value.prompt = current_ai_prompt(value.prompt)
         value.validate()
+        if raw.get("bundled_styles_version", 0) == 0:
+            styles = value.available_styles()
+            names = {name.strip().casefold() for name in styles}
+            for name, prompt in DEFAULT_STYLE_PROMPTS.items():
+                aliases = {name.casefold()}
+                if name == "GTA":
+                    aliases.update({"gta 6", "gta6", "gta vi", "gtavi"})
+                if names.isdisjoint(aliases):
+                    styles[name] = prompt
+            value.style_prompts = styles
+            value.bundled_styles_version = 1
         if raw.get("frame_layout_version", 0) == 0:
             # Les anciens placements automatiques pouvaient enregistrer la valeur par défaut.
             for placement in value.frame_layouts.values():
