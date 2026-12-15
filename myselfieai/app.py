@@ -264,7 +264,7 @@ class BoothWindow(QMainWindow):
                 self.choice_grid.addWidget(control, index // 2, index % 2)
                 self.style_buttons.append(control)
             self._choice_styles = list(styles)
-            self.manga_button = self.style_buttons[0]
+            self.manga_button = next(iter(self.style_buttons), None)
         for control in self.style_buttons:
             control.setEnabled(key_available)
         self.choice_note.setText(
@@ -275,7 +275,7 @@ class BoothWindow(QMainWindow):
             "Manga indisponible · styles IA : voir les paramètres"
         )
         testing = self.settings.camera == "simulation" or (
-            self.settings.mode != "classique" and self.settings.ai_provider == "simulation")
+            bool(styles) and self.settings.mode != "classique" and self.settings.ai_provider == "simulation")
         self.home_notice.setText("Mode test" if testing else "")
         self.home_notice.setVisible(testing)
 
@@ -285,7 +285,7 @@ class BoothWindow(QMainWindow):
         self.refresh_settings()  # Actualiser la disponibilité de la clé avant la session.
         self.session = None
         self.print_state = "idle"
-        if self.settings.mode == "classique":
+        if self.settings.mode == "classique" or not self.style_buttons:
             self.start_camera(False)
         else:
             self.classic_button.setVisible(self.settings.mode != "manga")
@@ -294,6 +294,14 @@ class BoothWindow(QMainWindow):
     def start_camera(self, manga, style=None):
         if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
             return
+        prompt = self.settings.prompt
+        if manga:
+            styles = self.settings.available_styles()
+            if style is None:
+                style = next(iter(styles), None)
+            if style not in styles:
+                return
+            prompt = styles[style]
         if manga and self.settings.ai_provider == "local" and not local_ready():
             message = ('IA locale indisponible sur Linux. Sélectionner OpenAI.' if platforms.is_linux() else
                        'Lancer windows/Installer_IA_locale.cmd avant de choisir le mode manga.')
@@ -303,7 +311,7 @@ class BoothWindow(QMainWindow):
             QMessageBox.warning(self, "Manga indisponible", "Ajouter une clé API dans les paramètres. Le mode classique reste disponible.")
             return
         self.manga = manga
-        self.session_prompt = self.settings.available_styles().get(style, self.settings.prompt)
+        self.session_prompt = prompt
         self.shutter_button.setEnabled(False)
         self.shutter_button.setToolTip("")
         self.live.placeholder = ("Aperçu désactivé" if self.settings.camera == "canon"

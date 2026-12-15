@@ -132,8 +132,9 @@ def test_operator_can_paste_and_reveal_key_without_saving(studio_app, monkeypatc
     dialog = SettingsDialog(Settings(ai_provider="openai"))
     try:
         assert [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())] == [
-            "Général", "Caméra", "Impression", "Templates", "Paramètres IA", "À propos", "Manga",
+            "Général", "Caméra", "Impression", "Templates", "Paramètres IA", "À propos",
         ]
+        assert [dialog.ai_tabs.tabText(i) for i in range(dialog.ai_tabs.count())] == ["Moteur", "Manga"]
         assert dialog.findChildren(QTextEdit) == [dialog.prompt]
         assert "animation japonaise des années 1990" in dialog.prompt.toPlainText()
         dialog.key_paste.click()

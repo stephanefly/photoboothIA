@@ -223,6 +223,7 @@ class Settings:
     local_steps: int = 20
     prompt: str = DEFAULT_PROMPT
     style_prompts: dict = field(default_factory=dict)
+    disabled_styles: list[str] = field(default_factory=list)
     bundled_styles_version: int = 1
     mode: str = "choix"
     template: str = ""
@@ -266,9 +267,13 @@ class Settings:
                 raise ValueError("Chaque événement doit avoir un nom différent.")
             names.add(name)
 
-    def available_styles(self):
+    def configured_styles(self):
         # Les réglages antérieurs conservent leur prompt personnalisé.
         return dict(self.style_prompts) if self.style_prompts else {"Manga": self.prompt}
+
+    def available_styles(self):
+        return {name: prompt for name, prompt in self.configured_styles().items()
+                if name not in self.disabled_styles}
 
     def validate(self):
         if not isinstance(self.home_image, str):
@@ -316,6 +321,11 @@ class Settings:
             names.add(name.strip().casefold())
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError("Le prompt IA du style « " + name + " » ne doit pas être vide.")
+        styles = self.configured_styles()
+        if not isinstance(self.disabled_styles, list) or any(
+            not isinstance(name, str) or name not in styles for name in self.disabled_styles
+        ):
+            raise ValueError("La liste des styles IA désactivés est invalide.")
 
     def save(self, root=None):
         self.openai_model = current_openai_model(self.openai_model)
@@ -375,7 +385,7 @@ class Settings:
             value.prompt = current_ai_prompt(value.prompt)
         value.validate()
         if raw.get("bundled_styles_version", 0) == 0:
-            styles = value.available_styles()
+            styles = value.configured_styles()
             names = {name.strip().casefold() for name in styles}
             for name, prompt in DEFAULT_STYLE_PROMPTS.items():
                 aliases = {name.casefold()}

@@ -97,12 +97,12 @@ Source : https://github.com/microsoft/DirectML/issues/602
 Après la mise à jour, relancer le logiciel et refaire un test manuel. Ce changement
 de code ne demande pas de retélécharger le modèle ni de compiler le logiciel.
 
-## Onglets et styles personnalisés — version 0.3.1
+## Onglets et styles personnalisés
 
 Les paramètres séparent **Général** (événement et dossier des photos),
 **Caméra**, **Impression** (imprimante, copies et format),
-**Templates** (cadre PNG et placement) et **Paramètres IA**. Ce dernier propose
-exactement deux moteurs, communs à tous les styles :
+**Templates** (cadre PNG et placement) et **Paramètres IA**. Dans **Paramètres IA**,
+le sous-onglet **Moteur** donne accès aux deux moteurs, communs à tous les styles :
 
 | Moteur | Paramètres et fonctionnement |
 | --- | --- |
@@ -114,7 +114,7 @@ OpenAI et le prompt Manga. **Enregistrer** conserve le moteur choisi ; **Annuler
 abandonne le changement. Gemini et Simulation restent compatibles dans les anciens
 profils et les tests, sans apparaître dans ce sélecteur.
 
-Chaque style a son propre onglet avec un nom, un prompt et un bouton de test.
+Chaque style a son propre sous-onglet avec un nom, un prompt et un bouton de test.
 **+ Ajouter un style** permet de créer par exemple « Années 80 ». Le nom est
 modifiable ; **Supprimer ce style** retire l’onglet après confirmation. Il faut
 conserver au moins un style, avec des noms uniques et des prompts non vides.
@@ -122,7 +122,11 @@ conserver au moins un style, avec des noms uniques et des prompts non vides.
 **Annuler** abandonne les changements. L’ancien prompt personnalisé est repris
 sans modification dans le premier onglet **Manga**.
 
-Les styles enregistrés apparaissent dans le choix invité, à côté de **Classique**.
+Dans chaque sous-onglet, **Pour les invités** permet d’activer ou de désactiver
+le style. Après **Enregistrer**, seuls les styles activés apparaissent dans le
+choix invité, à côté de **Classique**. Le prompt d’un style désactivé reste
+modifiable et disponible pour les essais opérateur. Si tous les styles sont
+désactivés, la borne utilise le mode classique.
 La liste défile lorsque nécessaire. Chaque bouton applique uniquement son prompt,
 y compris lors d’un nouvel essai après une erreur. Les tests de styles utilisent
 les réglages saisis, sans nécessiter un enregistrement préalable.
@@ -363,7 +367,8 @@ Avec OpenAI sélectionné, une capture simulée depuis une photo importée produ
 une vraie génération API : le fournisseur peut donc la facturer.
 Pour imprimer sur papier ensuite, sélectionner la file DNP DS620 dans **Impression**.
 
-La roue dentée ouvre Caméra, Impression, Paramètres IA puis un onglet par style.
+La roue dentée ouvre les paramètres opérateur. **Paramètres IA** regroupe le
+sous-onglet **Moteur** et les sous-onglets des styles.
 Elle est disponible à l’accueil et sur le résultat. Pendant la capture et le traitement,
 les changements de réglages sont désactivés.
 

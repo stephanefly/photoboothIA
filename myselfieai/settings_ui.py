@@ -8,7 +8,7 @@ from PySide6.QtCore import QSignalBlocker, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QImage
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                               QHBoxLayout, QInputDialog, QLineEdit, QMessageBox, QScrollArea,
-                              QPushButton, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
+                              QPushButton, QSizePolicy, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from . import __version__
 from .config import (EventSettings, MAX_PRINT_COPIES, MIN_PRINT_COPIES, PAPER_FORMATS, PRINT_ORIENTATIONS, RETRO_PROMPT,
@@ -46,7 +46,7 @@ class SettingsDialog(QDialog):
         self.tabs.setUsesScrollButtons(True)
         layout.addWidget(self.tabs)
         self.style_editors = []
-        general_form = self.tab("Général")
+        general_form = self.tab(self.tabs, "Général", "Événements")
         self.event_picker = QComboBox()
         general_form.addRow("Événement actif", self.event_picker)
         event_actions = QHBoxLayout()
@@ -84,7 +84,7 @@ class SettingsDialog(QDialog):
                                   ("Webcam USB", "webcam"), ("Simulation", "simulation")], settings.camera)
         self.webcam = self.spin(settings.webcam_index, 0, 20)
         self.photo = QLineEdit(settings.simulation_image)
-        camera_form = self.tab("Caméra")
+        camera_form = self.tab(self.tabs, "Caméra", "Caméra et déclenchement")
         camera_form.setVerticalSpacing(12)
         camera_form.addRow("Source", self.camera)
         canon_capture_options = QWidget()
@@ -160,7 +160,16 @@ class SettingsDialog(QDialog):
         camera_form.addRow("Compte à rebours (s)", self.countdown)
         camera_form.addRow("Retour à l’accueil (s)", self.return_seconds)
 
-        ai_form = self.tab("Paramètres IA")
+        ai_page = QWidget()
+        ai_layout = QVBoxLayout(ai_page)
+        ai_layout.setContentsMargins(12, 16, 12, 12)
+        self.tabs.addTab(ai_page, "Paramètres IA")
+        self.ai_tabs = QTabWidget()
+        self.ai_tabs.setUsesScrollButtons(True)
+        ai_layout.addWidget(self.ai_tabs, 1)
+        self.add_style_button = button("+ Ajouter un style", self.ask_add_style, True)
+        ai_layout.addWidget(self.add_style_button, 0, Qt.AlignmentFlag.AlignLeft)
+        ai_form = self.tab(self.ai_tabs, "Moteur", "Moteur IA", "OpenAI ou Local · commun à tous les styles.")
         self.provider = self.combo([("OpenAI — API", "openai"), ("Local — sur ce PC", "local")], settings.ai_provider)
         if platforms.is_linux():
             local_item = self.provider.model().item(self.provider.findData('local'))
@@ -209,7 +218,8 @@ class SettingsDialog(QDialog):
         ai_form.addRow(button('Tester le moteur IA', lambda: self.open_ai_test(), True))
         self.provider.currentIndexChanged.connect(self.update_ai_provider)
         self.update_ai_provider()
-        output_form = self.tab("Impression")
+        output_form = self.tab(self.tabs, "Impression", "Impression",
+                               "Le format et l’orientation sont enregistrés pour l’événement actif.")
         self.orientation = self.combo(PRINT_ORIENTATIONS, settings.orientation)
         self.paper_format = self.combo(PAPER_FORMATS, settings.paper_format)
         self.printer = QComboBox()
@@ -237,7 +247,8 @@ class SettingsDialog(QDialog):
         self.test_status = label("", "muted")
         output_form.addRow(self.test_status)
 
-        template_form = self.tab("Templates")
+        template_form = self.tab(self.tabs, "Templates", "Cadre de l’événement",
+                                 "Le placement est mémorisé pour chaque cadre de cet événement.")
         self.template_tab = self.tabs.widget(self.tabs.count() - 1)
         self.template = QLineEdit(settings.template)
         self.template.setClearButtonEnabled(True)
@@ -259,10 +270,9 @@ class SettingsDialog(QDialog):
         frame_actions.addWidget(button("Aperçu du cadre", self.update_preview, True))
         template_form.addRow(frame_actions)
         template_form.addRow(self.preview)
-        # Onglets fixes en premier, puis un onglet par prompt utilisateur.
         self.tabs.tabBar().moveTab(3, 2)
         self.tabs.tabBar().moveTab(4, 3)
-        about_form = self.tab("À propos")
+        about_form = self.tab(self.tabs, "À propos", "MySelfieAI")
         self.installed_version = label(__version__, "tileValue")
         self.installed_version.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         about_form.addRow("Version installée", self.installed_version)
@@ -276,10 +286,8 @@ class SettingsDialog(QDialog):
         about_form.addRow(self.update_status)
         self.refresh_events()
         self.event_picker.currentIndexChanged.connect(self.switch_event)
-        for name, prompt in settings.available_styles().items():
-            self.add_style(name, prompt)
-        self.add_style_button = button("+ Ajouter un style", self.ask_add_style, True)
-        layout.addWidget(self.add_style_button)
+        for name, prompt in settings.configured_styles().items():
+            self.add_style(name, prompt, enabled=name not in settings.disabled_styles)
         actions = QHBoxLayout()
         actions.addWidget(button("Annuler", self.reject, True))
         actions.addWidget(button("Enregistrer", self.save))
@@ -287,7 +295,7 @@ class SettingsDialog(QDialog):
         for control in self.findChildren(QPushButton):
             control.setMinimumHeight(44)
 
-    def tab(self, title):
+    def tab(self, tabs, title, heading="", description=""):
         content = QWidget()
         form = QFormLayout(content)
         form.setContentsMargins(22, 24, 22, 22)
@@ -295,22 +303,14 @@ class SettingsDialog(QDialog):
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-        headings = {
-            "Général": ("Événements", ""),
-            "Caméra": ("Caméra et déclenchement", ""),
-            "Paramètres IA": ("Moteur IA", "OpenAI ou Local · commun à tous les styles."),
-            "Impression": ("Impression", "Le format et l’orientation sont enregistrés pour l’événement actif."),
-            "Templates": ("Cadre de l’événement", "Le placement est mémorisé pour chaque cadre de cet événement."),
-            "À propos": ("MySelfieAI", ""),
-        }
-        heading, description = headings.get(title, (title, ""))
-        form.addRow(label(heading, "tileValue"))
+        if heading:
+            form.addRow(label(heading, "tileValue"))
         if description:
             form.addRow(label(description, "muted"))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(content)
-        self.tabs.addTab(scroll, title)
+        tabs.addTab(scroll, title)
         return form
 
     def show_update_status(self, message, *, checking=False):
@@ -327,27 +327,41 @@ class SettingsDialog(QDialog):
                 QMessageBox.warning(self, "Nom du style", "Choisir un nom unique de 1 à 60 caractères.")
                 return
             self.add_style(name, RETRO_PROMPT if name.casefold() == "années 80" else "")
-            self.tabs.setCurrentIndex(self.tabs.count() - 1)
+            self.ai_tabs.setCurrentIndex(self.ai_tabs.count() - 1)
 
-    def add_style(self, name, prompt):
-        form = self.tab(name)
-        page = self.tabs.widget(self.tabs.count() - 1)
+    def add_style(self, name, prompt, *, enabled=True):
+        form = self.tab(self.ai_tabs, name)
+        page = self.ai_tabs.widget(self.ai_tabs.count() - 1)
         name_edit = QLineEdit(name)
         name_edit.setMaxLength(60)
+        availability = QPushButton("Activé" if enabled else "Désactivé")
+        availability.setObjectName("styleAvailability")
+        availability.setAccessibleName("Proposer ce style aux invités")
+        availability.setCursor(Qt.CursorShape.PointingHandCursor)
+        availability.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        availability.setMinimumWidth(140)
+        availability.setMinimumHeight(44)
+        availability.setAutoDefault(False)
+        availability.setCheckable(True)
+        availability.setChecked(enabled)
+        availability.toggled.connect(lambda checked: availability.setText("Activé" if checked else "Désactivé"))
         prompt_edit = QTextEdit()
         prompt_edit.setAcceptRichText(False)
         prompt_edit.setPlainText(prompt)
         prompt_edit.setMinimumHeight(190)
         prompt_edit.setPlaceholderText("Décrivez la transformation à appliquer à la photo…")
-        row = (page, name_edit, prompt_edit)
+        row = (page, name_edit, prompt_edit, availability)
         self.style_editors.append(row)
         self.prompt = self.style_editors[0][2]
         form.addRow("Nom du style", name_edit)
+        form.addRow("Pour les invités", availability)
+        form.addRow(label("Si tous les styles sont désactivés, la borne utilise le mode classique.", "muted"))
         form.addRow("Prompt", prompt_edit)
-        form.addRow(label("Utilise les réglages de Paramètres IA. Proposé aux invités après Enregistrer.", "muted"))
         form.addRow(button("Tester ce style sur une photo", lambda: self.open_ai_test(row)))
         form.addRow(button("Supprimer ce style", lambda: self.remove_style(row), True))
-        name_edit.textChanged.connect(lambda text: self.tabs.setTabText(self.tabs.indexOf(page), text.strip() or "Sans nom"))
+        name_edit.textChanged.connect(
+            lambda text: self.ai_tabs.setTabText(self.ai_tabs.indexOf(page), text.strip() or "Sans nom")
+        )
         for control in page.findChildren(QPushButton):
             control.setMinimumHeight(44)
         return row
@@ -359,7 +373,7 @@ class SettingsDialog(QDialog):
         if QMessageBox.question(self, "Supprimer le style", "Supprimer « " + row[1].text() + " » ?") != QMessageBox.StandardButton.Yes:
             return
         self.style_editors.remove(row)
-        self.tabs.removeTab(self.tabs.indexOf(row[0]))
+        self.ai_tabs.removeTab(self.ai_tabs.indexOf(row[0]))
         row[0].deleteLater()
         self.prompt = self.style_editors[0][2]
 
@@ -396,7 +410,7 @@ class SettingsDialog(QDialog):
         if self.jobs:
             return
         try:
-            _, name_edit, prompt_edit = self.style_editors[0] if row is None else row
+            _, name_edit, prompt_edit, _ = self.style_editors[0] if row is None else row
             style_name = name_edit.text().strip() or "Sans nom"
             settings = self.collect(test_prompt=prompt_edit.toPlainText().strip())
             key = ""
@@ -558,16 +572,19 @@ class SettingsDialog(QDialog):
         value.local_resolution = self.local_resolution.currentData()
         value.local_steps = self.local_steps.value()
         value.style_prompts = {}
+        value.disabled_styles = []
         if test_prompt is not None:
             value.prompt = test_prompt
         else:
             names = set()
-            for _, name_edit, prompt_edit in self.style_editors:
+            for _, name_edit, prompt_edit, availability in self.style_editors:
                 name = name_edit.text().strip()
                 if name.casefold() in names:
                     raise ValueError("Chaque style doit avoir un nom différent.")
                 names.add(name.casefold())
                 value.style_prompts[name] = prompt_edit.toPlainText().strip()
+                if not availability.isChecked():
+                    value.disabled_styles.append(name)
             value.prompt = next(iter(value.style_prompts.values()))
         self.read_event_controls(value)
         value.printer = self.printer.currentData()

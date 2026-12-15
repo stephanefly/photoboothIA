@@ -449,6 +449,9 @@ QTabBar::tab { background: #201b14; color: #dec38d; padding: 13px 18px; margin-r
 QTabBar::tab:selected { background: #dfbd74; color: #17120a; }
 QTabBar::tab:!selected:hover { color: #f4e3ba; background: #302719; }
 QDialog#operatorDialog QPushButton, QDialog#aiTestDialog QPushButton { font-size: 15px; padding: 9px 16px; }
+QDialog#operatorDialog QPushButton#styleAvailability { background: #292116; color: #dec38d; border: 1px solid #806538; }
+QDialog#operatorDialog QPushButton#styleAvailability:checked { background: #dfbd74; color: #17120a; border-color: #efcd87; }
+QDialog#operatorDialog QPushButton#styleAvailability:hover, QDialog#operatorDialog QPushButton#styleAvailability:focus { border-color: #fff0c8; }
 QCheckBox { spacing: 12px; color: #e4d5b9; }
 QCheckBox::indicator { width: 23px; height: 23px; }
 QProgressBar { background: #342818; border: 0; border-radius: 5px; height: 8px; }
