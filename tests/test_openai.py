@@ -25,7 +25,12 @@ def image_response():
     ("gpt-image-2", "gpt-image-2"),
     ("gpt-image-1.5", "gpt-image-2.6-sunburst"),
 ])
-def test_openai_edit_multipart_contract(model, expected):
+@pytest.mark.parametrize("size,expected_size,expected_quality", [
+    ("auto", "1024x1536", "medium"),
+    ("fast", "720x1088", "low"),
+    ("1024x1024", "1024x1024", "medium"),
+])
+def test_openai_edit_multipart_contract(model, expected, size, expected_size, expected_quality):
     def opener(req, timeout):
         assert req.full_url == "https://api.openai.com/v1/images/edits"
         assert req.get_header("Authorization") == "Bearer test-only"
@@ -35,8 +40,8 @@ def test_openai_edit_multipart_contract(model, expected):
         parts = {p.get_param("name", header="content-disposition"): p for p in message.iter_parts()}
         fields = {k: v.get_payload(decode=True).decode() for k, v in parts.items() if k != "image[]"}
         assert fields["model"] == expected
-        assert fields["n"] == "1" and fields["quality"] == "medium"
-        assert fields["size"] == "1024x1536"
+        assert fields["n"] == "1" and fields["quality"] == expected_quality
+        assert fields["size"] == expected_size
         assert fields["output_format"] == "jpeg" and fields["output_compression"] == "95"
         assert "response_format" not in fields
         assert "input_fidelity" not in fields
@@ -47,7 +52,7 @@ def test_openai_edit_multipart_contract(model, expected):
             assert image.format == "JPEG" and image.size == (853, 1280)
         return image_response()
     photo = Image.new("RGB", (1800, 2700), "blue")
-    result = OpenAIProvider("test-only", model, opener=opener).transform(photo, "Manga français")
+    result = OpenAIProvider("test-only", model, opener=opener, size=size).transform(photo, "Manga français")
     assert result.size == (40, 60)
     assert photo.size == (1800, 2700)
 
@@ -100,14 +105,17 @@ def test_openai_workflow_from_original_to_template(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("size", [(800, 600), (600, 800), (1000, 1000), (12000, 100), (100, 12000)])
-def test_output_dimensions_follow_input_ratio_within_api_limits(size):
+@pytest.mark.parametrize("fast", [False, True])
+def test_output_dimensions_follow_input_ratio_within_api_limits(size, fast):
     photo = Image.new("RGB", size)
-    width, height = map(int, openai_output_size(photo, "gpt-image-2.6-sunburst").split("x"))
+    width, height = map(int, openai_output_size(photo, "gpt-image-2.6-sunburst", fast=fast).split("x"))
     assert width % 16 == 0 and height % 16 == 0
     assert 655360 <= width * height <= 8294400
     assert 1 / 3 <= width / height <= 3
     expected_ratio = min(3, max(1 / 3, size[0] / size[1]))
     assert abs(width / height - expected_ratio) < 0.03
+    if fast:
+        assert width * height < 850000
 
 
 @pytest.mark.parametrize("stage", ["input", "output", "unknown"])

@@ -19,12 +19,13 @@ def ai_upload_jpeg(photo):
     return jpeg_bytes(upload, quality=86, optimize=True)
 
 
-def openai_output_size(photo, model):
+def openai_output_size(photo, model, *, fast=False):
     """Format proche de l’original, dans les limites documentées de GPT Image 2."""
     if model.startswith("gpt-image-2"):
-        # Multiples de 16, ratio 1:3 à 3:1 ; environ 1,5 Mpx, bord maximal 1536.
+        # Multiples de 16 et ratio de 1:3 à 3:1, avec un budget réduit en mode Rapide.
+        pixels = 768 * 1024 if fast else 1536 * 1024
         ratio = min(3, max(1 / 3, photo.width / photo.height))
-        height = min(1536, 1536 / ratio, (1536 * 1024 / ratio) ** 0.5)
+        height = min(1536, 1536 / ratio, (pixels / ratio) ** 0.5)
         width = height * ratio
         return f"{round(width / 16) * 16}x{round(height / 16) * 16}"
     return "1536x1024" if photo.width >= photo.height else "1024x1536"
@@ -57,11 +58,13 @@ class OpenAIProvider:
         self.opener = opener or request.urlopen
 
     def transform(self, photo, prompt):
+        fast = self.size == "fast"
+        size = openai_output_size(photo, self.model, fast=fast) if self.size in {"auto", "fast"} else self.size
         fields = {
             "model": self.model, "prompt": prompt,
-            "quality": self.quality, "n": "1", "output_format": "jpeg",
+            "quality": "low" if fast else self.quality, "n": "1", "output_format": "jpeg",
             "output_compression": "95",
-            "size": openai_output_size(photo, self.model) if self.size == "auto" else self.size,
+            "size": size,
         }
         boundary = "MySelfieAI_" + uuid4().hex
         parts = []

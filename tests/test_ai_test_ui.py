@@ -112,10 +112,16 @@ def test_settings_test_uses_current_field_key_and_prompt(qt_app, monkeypatch):
             return 0
     monkeypatch.setattr("myselfieai.settings_ui.AITestDialog", FakeTestDialog)
     monkeypatch.setattr("myselfieai.settings_ui.get_api_key", lambda provider: "vault-example")
-    dialog = SettingsDialog(Settings(ai_provider="openai"))
+    dialog = SettingsDialog(Settings(ai_provider="openai", openai_quality="high"))
     dialog.key.setText("field-example")
     dialog.prompt.setPlainText("My custom manga style")
+    dialog.openai_size.setCurrentIndex(dialog.openai_size.findData("fast"))
+    assert not dialog.openai_quality.isEnabled()
     dialog.open_ai_test()
     assert opened[0][1] == "field-example"
     assert opened[0][0].prompt == "My custom manga style"
+    assert opened[0][0].openai_size == "fast"
+    dialog.openai_size.setCurrentIndex(dialog.openai_size.findData("auto"))
+    assert dialog.openai_quality.isEnabled()
+    assert dialog.collect().openai_quality == "high"
     dialog.close()

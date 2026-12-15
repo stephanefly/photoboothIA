@@ -63,6 +63,18 @@ Le lanceur `windows/Aide_materiel.cmd` ouvre les sites fabricants.
 Les aperçus [Caméra](exemples/apercu_camera.png) et
 [Impression](exemples/apercu_impression.png) proviennent de l’interface Qt réelle.
 
+## Réglage OpenAI Rapide
+
+Dans **Paramètres IA → Résolution OpenAI**, choisir **Rapide · qualité basse**.
+Le réglage demande environ 0,8 mégapixel avec GPT Image 2, en conservant
+l’orientation de la photo. Les anciens modèles utilisent leur résolution
+portrait ou paysage habituelle, avec la qualité basse. Revenir à
+**Selon la photo** rétablit la qualité sélectionnée précédemment.
+
+Dans **Tester le moteur IA**, comparer la même photo et le même style entre
+les deux réglages. Vérifier le temps affiché et les détails du visage à la
+taille du tirage. Le délai dépend du service OpenAI et de la connexion.
+
 ## Compteur de traitement — version 0.3.3
 
 Un compteur tourne pendant la préparation de la photo, puis reste affiché sous
