@@ -171,9 +171,12 @@ class SettingsDialog(QDialog):
         ai_form.addRow("Modèle OpenAI", self.openai_model)
         self.openai_quality = self.combo([("Basse qualité", "low"), ("Standard", "medium"), ("Haute qualité", "high")], settings.openai_quality)
         ai_form.addRow("Qualité OpenAI", self.openai_quality)
-        self.openai_size = self.combo([('Selon la photo', 'auto'), ('Carré · 1024 × 1024', '1024x1024'),
+        self.openai_size = self.combo([('Selon la photo', 'auto'), ('Rapide · qualité basse', 'fast'),
+                                      ('Carré · 1024 × 1024', '1024x1024'),
                                       ('Paysage · 1536 × 1024', '1536x1024'), ('Portrait · 1024 × 1536', '1024x1536')],
                                      settings.openai_size)
+        self.openai_size.currentIndexChanged.connect(self.update_openai_quality)
+        self.update_openai_quality()
         ai_form.addRow('Résolution OpenAI', self.openai_size)
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.EchoMode.Password)
@@ -367,6 +370,9 @@ class SettingsDialog(QDialog):
         visible = self.key.echoMode() == QLineEdit.EchoMode.Password
         self.key.setEchoMode(QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password)
         self.key_reveal.setText("Masquer" if visible else "Afficher")
+
+    def update_openai_quality(self):
+        self.openai_quality.setEnabled(self.openai_size.currentData() != "fast")
 
     def update_ai_provider(self):
         online = self.provider.currentData() == "openai"

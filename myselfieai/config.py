@@ -285,7 +285,7 @@ class Settings:
             raise ValueError("Fournisseur IA inconnu.")
         if self.openai_quality not in {"low", "medium", "high"}:
             raise ValueError("Qualité OpenAI incorrecte.")
-        if self.openai_size not in {"auto", "1024x1024", "1536x1024", "1024x1536"}:
+        if self.openai_size not in {"auto", "fast", "1024x1024", "1536x1024", "1024x1536"}:
             raise ValueError("Résolution OpenAI incorrecte.")
         if (type(self.local_resolution) is not int or self.local_resolution not in {256, 384, 512}
                 or type(self.local_steps) is not int or not 8 <= self.local_steps <= 32):
