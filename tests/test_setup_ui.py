@@ -31,7 +31,7 @@ def ready_dialog(qt_app, monkeypatch, settings=None):
 
 def test_detection_is_read_only_until_apply(qt_app, monkeypatch):
     settings = Settings(camera='webcam', ai_provider='openai', copies=3, auto_print=True,
-                        style_prompts={'Manga': 'Mon portrait personnalisé'})
+                        style_prompts={'Portrait personnel': 'Mon portrait personnalisé'})
     before = copy.deepcopy(settings)
     dialog = ready_dialog(qt_app, monkeypatch, settings)
     assert dialog.value == before and settings == before

@@ -2,39 +2,45 @@
 import json
 
 import pytest
-from PySide6.QtWidgets import QInputDialog, QLabel, QMessageBox, QPushButton
+from PySide6.QtWidgets import QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTextEdit
 
 from myselfieai.ai_test_ui import AITestDialog
 from myselfieai.app import BoothWindow
-from myselfieai.config import LEGACY_PROMPT, Settings
+from myselfieai.config import Settings
 from myselfieai.images import demo_photo
 from myselfieai.settings_ui import SettingsDialog
+from myselfieai.style_catalog import FIXED_STYLE_PROMPTS
 from test_app import wait_until
 
 
-def test_legacy_prompt_is_preserved_in_first_style(qt_app, tmp_path):
+def test_legacy_prompt_is_preserved_as_a_personal_style(qt_app, tmp_path):
     (tmp_path / "settings.json").write_text(json.dumps({"prompt": "Mon manga personnalisé"}))
     settings = Settings.load(tmp_path)
     dialog = SettingsDialog(settings)
     try:
-        assert dialog.style_editors[0][1].text() == "Manga"
-        assert dialog.style_editors[0][2].toPlainText() == "Mon manga personnalisé"
+        assert settings.configured_styles()["Manga"] == FIXED_STYLE_PROMPTS["Manga"]
+        row = dialog.style_editors[0]
+        assert row.name.text() == "Manga (personnalisé)"
+        assert row.prompt.toPlainText() == "Mon manga personnalisé"
+        assert not row.availability.isChecked()
     finally:
         dialog.close()
 
 
-def test_add_rename_save_reload_remove_and_cancel(qt_app, tmp_path, monkeypatch):
+def test_personal_group_and_style_can_be_added_edited_and_reloaded(qt_app, tmp_path, monkeypatch):
     monkeypatch.setattr("myselfieai.settings_ui.data_dir", lambda: tmp_path)
     monkeypatch.setattr("myselfieai.config.data_dir", lambda: tmp_path)
     settings = Settings(output_dir=str(tmp_path / "photos"))
     dialog = SettingsDialog(settings)
-    monkeypatch.setattr(QInputDialog, "getText", lambda *args: ("Rétro", True))
+    names = iter(("Mariages", "Rétro"))
+    monkeypatch.setattr(QInputDialog, "getText", lambda *args: (next(names), True))
+    dialog.add_group_button.click()
+    assert dialog.personal_group_picker.currentText() == "Mariages"
     dialog.add_style_button.click()
     row = dialog.style_editors[-1]
-    row[1].setText("Années 80")
-    row[2].setPlainText("Portrait rétro avec couleurs néon.")
-    assert dialog.tabs.indexOf(row[0]) == -1
-    assert dialog.ai_tabs.tabText(dialog.ai_tabs.indexOf(row[0])) == "Années 80"
+    row.name.setText("Années 80")
+    row.prompt.setPlainText("Portrait rétro avec couleurs néon.")
+    assert dialog.personal_groups["Mariages"].tabText(0) == "Années 80"
     dialog.copies.setValue(3)
     dialog.openai_model.setText("modele-choisi")
     dialog.openai_quality.setCurrentIndex(dialog.openai_quality.findData("high"))
@@ -42,6 +48,7 @@ def test_add_rename_save_reload_remove_and_cancel(qt_app, tmp_path, monkeypatch)
     assert dialog.result() == dialog.DialogCode.Accepted
     loaded = Settings.load(tmp_path)
     assert loaded.style_prompts["Années 80"] == "Portrait rétro avec couleurs néon."
+    assert loaded.style_groups == {"Mes styles": [], "Mariages": ["Années 80"]}
     assert loaded.openai_model == "modele-choisi" and loaded.openai_quality == "high"
     assert loaded.copies == 3 and loaded.output_dir == settings.output_dir
     assert not settings.style_prompts  # La copie originale n’a pas été modifiée.
@@ -49,13 +56,13 @@ def test_add_rename_save_reload_remove_and_cancel(qt_app, tmp_path, monkeypatch)
     reopened = SettingsDialog(loaded)
     monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
     reopened.remove_style(reopened.style_editors[0])
-    assert list(reopened.collect().style_prompts) == ["Années 80"]
+    assert reopened.collect().configured_styles() == dict(FIXED_STYLE_PROMPTS)
     reopened.reject()
     assert (tmp_path / "settings.json").read_bytes() == before
-    assert list(loaded.style_prompts) == ["Manga", "Années 80"]
+    assert list(loaded.style_prompts) == ["Années 80"]
 
 
-@pytest.mark.parametrize("name,prompt", [("MANGA", "ok"), ("", "ok"), ("Rétro", " ")])
+@pytest.mark.parametrize("name,prompt", [("MANGA", "ok"), ("GTA VI", "ok"), ("", "ok"), ("Rétro", " ")])
 def test_invalid_styles_cannot_be_collected(qt_app, name, prompt):
     dialog = SettingsDialog(Settings())
     try:
@@ -84,13 +91,13 @@ def test_test_button_uses_its_style_and_shared_unsaved_openai_settings(qt_app, t
     monkeypatch.setattr("myselfieai.workflow.make_provider", lambda *args: FakeProvider())
     dialog = SettingsDialog(Settings(ai_provider="openai", output_dir=str(tmp_path / "photos")))
     try:
-        page, name_edit, prompt_edit, availability = dialog.add_style("Rétro", "Premier prompt")
-        name_edit.setText("Années 80")
-        prompt_edit.setPlainText("Mon prompt rétro")
-        availability.setChecked(False)
+        row = dialog.add_style("Rétro", "Premier prompt")
+        row.name.setText("Années 80")
+        row.prompt.setPlainText("Mon prompt rétro")
+        row.availability.setChecked(False)
         dialog.key.setText("test-key")
         dialog.openai_model.setText("modele-test")
-        next(b for b in page.findChildren(QPushButton) if b.text().startswith("Tester")).click()
+        next(b for b in row.page.findChildren(QPushButton) if b.text().startswith("Tester")).click()
         preview = opened[0]
         assert any(label.text() == "Essai du style « Années 80 »" for label in preview.findChildren(QLabel))
         assert preview.settings.openai_model == "modele-test" and preview.key == "test-key"
@@ -119,11 +126,11 @@ def test_guest_style_reaches_transformation_and_manual_retry(qt_app, tmp_path, m
 
     monkeypatch.setattr("myselfieai.workflow.make_provider", lambda *args: FakeProvider())
     window = BoothWindow(Settings(output_dir=str(tmp_path), auto_transform=True,
-                                  style_prompts={"Manga": "anime", "Années 80": "rétro"}))
+                                  style_prompts={"Années 80": "rétro"}))
     try:
         window.show()
         window.begin()
-        window.style_buttons[1].click()
+        next(control for control in window.style_buttons if control.accessibleName() == "Années 80").click()
         wait_until(qt_app, lambda: window.shutter_button.isEnabled())
         # Déclenchement immédiat sans attendre le compte à rebours.
         window.camera_thread.shutter.set()
@@ -147,7 +154,7 @@ def test_many_guest_styles_are_scrollable(qt_app):
         window.show()
         window.begin()
         qt_app.processEvents()
-        assert len(window.style_buttons) == 12
+        assert len(window.style_buttons) == 12 + len(FIXED_STYLE_PROMPTS)
         assert window.choice_scroll.verticalScrollBar().maximum() > 0
     finally:
         window.close()
@@ -156,36 +163,33 @@ def test_many_guest_styles_are_scrollable(qt_app):
 def test_style_activation_is_saved_and_filters_guest_choices(qt_app, tmp_path, monkeypatch):
     monkeypatch.setattr("myselfieai.settings_ui.data_dir", lambda: tmp_path)
     monkeypatch.setattr("myselfieai.config.data_dir", lambda: tmp_path)
-    (tmp_path / "settings.json").write_text(json.dumps({
-        "style_prompts": {"Manga": "Prompt manga", "GTA 6": "Prompt personnalisé"},
-        "bundled_styles_version": 1,
-    }))
-    dialog = SettingsDialog(Settings.load(tmp_path))
-    assert [dialog.ai_tabs.tabText(i) for i in range(dialog.ai_tabs.count())] == ["Moteur", "Manga", "GTA 6"]
-    _, name, _, availability = dialog.style_editors[1]
+    dialog = SettingsDialog(Settings())
+    assert [dialog.ai_tabs.tabText(i) for i in range(dialog.ai_tabs.count())] == [
+        "Moteur", "Styles fixes", "Styles personnels",
+    ]
+    availability = dialog.fixed_availability["GTA 6"]
     assert availability.isChecked()
     availability.click()
-    name.setText("GTA")
     dialog.save()
     assert dialog.result() == dialog.DialogCode.Accepted
 
     loaded = Settings.load(tmp_path)
-    assert loaded.disabled_styles == ["GTA"]
-    assert loaded.configured_styles()["GTA"] == "Prompt personnalisé"
+    assert loaded.disabled_styles == ["GTA 6"]
+    assert loaded.configured_styles()["GTA 6"] == FIXED_STYLE_PROMPTS["GTA 6"]
     window = BoothWindow(loaded)
     reopened = SettingsDialog(loaded)
     try:
-        assert [control.accessibleName() for control in window.style_buttons] == ["Manga"]
-        window.start_camera(True, "GTA")
+        assert [control.accessibleName() for control in window.style_buttons] == ["Manga", "Voguebooth"]
+        window.start_camera(True, "GTA 6")
         assert window.camera_thread is None
 
-        availability = reopened.style_editors[1][3]
+        availability = reopened.fixed_availability["GTA 6"]
         assert availability.text() == "Désactivé"
         availability.click()
         reopened.save()
         window.settings = Settings.load(tmp_path)
         window.refresh_settings()
-        assert [control.accessibleName() for control in window.style_buttons] == ["Manga", "GTA"]
+        assert [control.accessibleName() for control in window.style_buttons] == list(FIXED_STYLE_PROMPTS)
     finally:
         reopened.close()
         window.close()
@@ -193,7 +197,7 @@ def test_style_activation_is_saved_and_filters_guest_choices(qt_app, tmp_path, m
 
 @pytest.mark.parametrize("mode", ["choix", "manga"])
 def test_disabling_all_styles_falls_back_to_classic(qt_app, monkeypatch, mode):
-    settings = Settings(mode=mode, disabled_styles=["Manga"])
+    settings = Settings(mode=mode, disabled_styles=list(FIXED_STYLE_PROMPTS))
     settings.validate()
     window = BoothWindow(settings)
     started = []
@@ -206,15 +210,19 @@ def test_disabling_all_styles_falls_back_to_classic(qt_app, monkeypatch, mode):
         window.close()
 
 
-def test_last_style_cannot_be_removed(qt_app, monkeypatch):
-    messages = []
-    monkeypatch.setattr(QMessageBox, "information", lambda *args: messages.append(args[2]))
+def test_fixed_styles_show_exact_names_and_read_only_prompts(qt_app):
     dialog = SettingsDialog(Settings())
     try:
-        dialog.remove_style(dialog.style_editors[0])
-        assert len(dialog.style_editors) == 1
-        assert list(dialog.collect().style_prompts) == ["Manga"]
-        assert "au moins un style" in messages[0]
+        assert dialog.fixed_style_tabs.count() == 3
+        for index, (name, prompt) in enumerate(FIXED_STYLE_PROMPTS.items()):
+            page = dialog.fixed_style_tabs.widget(index)
+            field = page.findChild(QLineEdit)
+            text = page.findChild(QTextEdit)
+            assert dialog.fixed_style_tabs.tabText(index) == field.text() == name
+            assert field.isReadOnly() and text.isReadOnly() and text.toPlainText() == prompt
+            assert not any("Supprimer" in button.text() for button in page.findChildren(QPushButton))
+            text.setPlainText("Modification forcée hors interface")
+        assert dialog.collect().configured_styles() == dict(FIXED_STYLE_PROMPTS)
     finally:
         dialog.close()
 
@@ -235,10 +243,9 @@ def test_test_style_ignores_other_unfinished_drafts(qt_app, monkeypatch):
     try:
         dialog.add_style("Brouillon", "")
         dialog.openai_quality.setCurrentIndex(dialog.openai_quality.findData("high"))
-        dialog.prompt.setPlainText("Prompt Manga en cours")
-        dialog.open_ai_test(dialog.style_editors[0])
+        dialog.open_ai_test("Voguebooth")
         tested, key = opened[0]
-        assert tested.prompt == "Prompt Manga en cours"
+        assert tested.prompt == FIXED_STYLE_PROMPTS["Voguebooth"]
         assert tested.openai_quality == "high" and key == "stored-test-key"
         with pytest.raises(ValueError):
             dialog.collect()  # Enregistrer exige toujours la validité de tous les styles.
@@ -247,12 +254,12 @@ def test_test_style_ignores_other_unfinished_drafts(qt_app, monkeypatch):
 
 
 def test_explicit_saved_styles_are_authoritative(tmp_path):
-    styles = {"Manga": LEGACY_PROMPT, "Années 80": "Mon style rétro"}
+    styles = {"Années 80": "Mon style rétro"}
     settings = Settings(style_prompts=styles, prompt="Ancien champ compatible", ai_provider="local",
                         webcam_index=2, copies=4, openai_quality="high")
     settings.save(tmp_path)
     loaded = Settings.load(tmp_path)
-    assert loaded.available_styles() == styles
+    assert loaded.available_styles() == {**FIXED_STYLE_PROMPTS, **styles}
     assert loaded.prompt == "Ancien champ compatible" and loaded.ai_provider == "local"
     assert loaded.webcam_index == 2 and loaded.copies == 4 and loaded.openai_quality == "high"
 
@@ -292,17 +299,21 @@ def test_switching_engines_saves_selection_and_preserves_openai_fields(qt_app, t
 
 def test_fresh_install_includes_all_bundled_styles(tmp_path):
     settings = Settings.load(tmp_path)
-    assert list(settings.available_styles()) == ["Manga", "GTA", "Maison Vista"]
+    assert settings.available_styles() == dict(FIXED_STYLE_PROMPTS)
 
 
 def test_upgrade_adds_missing_styles_and_preserves_custom_prompts(tmp_path):
-    existing = {"Manga": "Mon manga", "GTA VI": "Mon GTA", "Années 80": "Mon rétro"}
-    (tmp_path / "settings.json").write_text(json.dumps({"style_prompts": existing}))
+    existing = {"Manga": "Mon manga", "GTA VI": "Mon GTA", "Maison Vista": "Mon style cinéma"}
+    (tmp_path / "settings.json").write_text(json.dumps({
+        "style_prompts": existing, "disabled_styles": ["GTA VI"], "bundled_styles_version": 1,
+    }))
 
     settings = Settings.load(tmp_path)
-    assert list(settings.available_styles()) == [*existing, "Maison Vista"]
-    assert {name: settings.style_prompts[name] for name in existing} == existing
-
-    del settings.style_prompts["Maison Vista"]
+    assert settings.style_prompts == {
+        "Maison Vista": "Mon style cinéma", "Manga (personnalisé)": "Mon manga", "GTA 6 (personnalisé)": "Mon GTA",
+    }
+    assert settings.disabled_styles == ["GTA 6", "Manga (personnalisé)", "GTA 6 (personnalisé)"]
     settings.save(tmp_path)
-    assert Settings.load(tmp_path).available_styles() == existing
+    reloaded = Settings.load(tmp_path)
+    assert list(reloaded.available_styles()) == ["Manga", "Voguebooth", "Maison Vista"]
+    assert reloaded.style_prompts == settings.style_prompts

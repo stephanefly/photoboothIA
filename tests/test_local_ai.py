@@ -133,8 +133,7 @@ def test_local_operator_backend_works_without_key(qt_app, fake_worker, tmp_path)
     demo_photo().save(photo)
     operator = SettingsDialog(Settings(ai_provider='openai', output_dir=str(tmp_path / 'output')))
     operator.provider.setCurrentIndex(operator.provider.findData('local'))
-    operator.prompt.setPlainText('Portrait aquarelle, même pose.')
-    dialog = AITestDialog(operator.collect(test_prompt=operator.prompt.toPlainText()), '')
+    dialog = AITestDialog(operator.collect(test_prompt='Portrait aquarelle, même pose.'), '')
     try:
         dialog.set_photo(photo)
         dialog.generate_button.click()
@@ -154,7 +153,7 @@ def test_local_style_test_checks_installation_without_reading_any_key(qt_app, mo
 
     class FakeTest:
         def __init__(self, settings, key, parent, *, style_name):
-            assert style_name == 'Manga'
+            assert style_name == 'Mon style'
             opened.append((settings, key))
 
         def exec(self):
@@ -176,8 +175,7 @@ def test_local_style_test_checks_installation_without_reading_any_key(qt_app, mo
         assert not operator.key.isVisible() and not operator.key.isEnabled()
         assert not operator.openai_model.isVisible() and not operator.openai_quality.isVisible()
         assert operator.local_status.isVisible()
-        operator.prompt.setPlainText('Mon prompt local non enregistré')
-        operator.open_ai_test()
+        operator.open_ai_test('Mon style', 'Mon prompt local non enregistré')
         if installed:
             tested, key = opened[0]
             assert tested.ai_provider == 'local' and key == ''
@@ -191,13 +189,13 @@ def test_local_style_test_checks_installation_without_reading_any_key(qt_app, mo
 def test_local_touch_flow_and_pdf_without_api_key(qt_app, fake_worker, tmp_path, monkeypatch, print_to_test_pdf):
     monkeypatch.setattr('myselfieai.app.local_ready', lambda: True)
     settings = Settings(ai_provider='local', countdown=1, auto_transform=True, output_dir=str(tmp_path / 'output'),
-                        style_prompts={'Manga': 'Premier style', 'Aquarelle': 'Portrait aquarelle, même pose.'})
+                        style_prompts={'Aquarelle': 'Portrait aquarelle, même pose.'})
     window = BoothWindow(settings)
     window.show()
     assert window.manga_button.isEnabled()
     assert 'sur ce PC' in window.choice_note.text()
     window.start_button.click()
-    window.style_buttons[1].click()
+    next(control for control in window.style_buttons if control.accessibleName() == 'Aquarelle').click()
     wait_until(qt_app, lambda: window.shutter_button.isEnabled())
     window.shutter_button.click()
     wait_until(qt_app, lambda: window.page_name == 'result' and not window.jobs)

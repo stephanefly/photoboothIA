@@ -159,7 +159,7 @@ def test_usb_presence_without_edsdk_recognition_does_not_replace_webcam(monkeypa
 
 def test_apply_preserves_all_existing_preferences_and_ambiguous_choices():
     settings = Settings(camera='webcam', ai_provider='local', copies=4, auto_print=True,
-                        style_prompts={'Manga': 'personnalisé'}, output_dir='D:/mes photos')
+                        style_prompts={'Portrait personnel': 'personnalisé'}, output_dir='D:/mes photos')
     before = copy.deepcopy(settings)
     value = setup.apply_discovery(settings, {'sdk': 'C:/sdk', 'cameras': ['Canon EOS 600D', 'Canon EOS R6'],
                                              'camera_source': 'edsdk', 'printers': ['DP-DS620']})
