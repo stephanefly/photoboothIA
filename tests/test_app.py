@@ -100,7 +100,7 @@ def test_ai_photo_review_allows_retake_and_waits_for_validation(qt_app, tmp_path
     overlay = Image.new("RGBA", (1500, 1000))
     overlay.paste((255, 0, 0, 255), (0, 0, 750, 1000))
     overlay.save(frame)
-    settings = Settings(output_dir=str(tmp_path), countdown=1, auto_transform=False, auto_print=True,
+    settings = Settings(output_dir=str(tmp_path), countdown=1, auto_print=True,
                         template=str(frame),
                         style_prompts={"Manga": "Portrait manga", "BD": "Portrait de bande dessinée"})
     window = BoothWindow(settings)
@@ -369,7 +369,7 @@ def test_settings_save_imports_frame_and_preserves_single_prompt(qt_app, tmp_pat
     root.mkdir()
     (root / "settings.json").write_text('{"bundled_styles_version": 1}', encoding="utf-8")
     dialog = SettingsDialog(Settings.load(root))
-    assert dialog.auto_transform.isChecked()
+    assert not dialog.auto_transform.isChecked()
     dialog.auto_transform.click()
     dialog.template.setText(str(frame))
     dialog.countdown.setValue(6)
@@ -377,7 +377,7 @@ def test_settings_save_imports_frame_and_preserves_single_prompt(qt_app, tmp_pat
     dialog.save()
     loaded = Settings.load(root)
     assert loaded.countdown == 6
-    assert loaded.auto_transform is False
+    assert loaded.auto_transform is True
     assert loaded.prompt == "My custom manga prompt"
     assert loaded.template != str(frame)
     assert loaded.template.startswith(str(root / "assets"))

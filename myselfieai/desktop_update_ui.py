@@ -5,7 +5,7 @@ import shutil
 from threading import Event
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QProgressDialog
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QProgressBar, QProgressDialog
 
 from . import __version__
 from .desktop_updates import available_update, download_update, schedule_update
@@ -100,14 +100,19 @@ class DesktopUpdateController(QObject):
     def begin_download(self):
         self.cancelled.clear()
         self.window.busy = True
-        self.dialog = QProgressDialog("Téléchargement de la mise à jour…", "Annuler", 0, 100, self.window)
+        self.dialog = QProgressDialog("", "Annuler", 0, 100, self.window)
         self.dialog.setWindowTitle("Mise à jour MySelfieAI")
         self.dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        self.dialog.setMinimumWidth(440)
+        bar = QProgressBar()
+        bar.setStyleSheet("QProgressBar { min-height: 18px; max-height: 18px; height: 18px; }")
+        bar.setTextVisible(False)
+        self.dialog.setBar(bar)
         self.dialog.setMinimumDuration(0)
         self.dialog.setAutoClose(False)
         self.dialog.setAutoReset(False)
         self.dialog.canceled.connect(self.cancelled.set)
-        self.dialog.setValue(0)
+        self.show_progress(0)
         self.dialog.show()
         update = self.update
         self.window.run_job(lambda: download_update(update, self.cancelled, self.progress.emit),
@@ -115,6 +120,7 @@ class DesktopUpdateController(QObject):
 
     def show_progress(self, value):
         if self.dialog is not None and not self.cancelled.is_set():
+            self.dialog.setLabelText(f"Téléchargement de la mise à jour… {value} %")
             self.dialog.setValue(value)
 
     def finish_download(self):

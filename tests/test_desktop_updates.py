@@ -4,7 +4,7 @@ import json
 from threading import Event
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QProgressBar, QPushButton
 import pytest
 
 from myselfieai import __version__, desktop_updates
@@ -70,6 +70,28 @@ def test_download_verifies_bytes_and_cleans_failed_attempts(monkeypatch):
     with pytest.raises(desktop_updates.DownloadCancelled):
         desktop_updates.download_update(update, cancelled, lambda value: None)
     assert list((data_dir() / "updates").iterdir()) == [installer.parent]
+
+
+def test_download_percentage_stays_readable_outside_the_progress_bar(qt_app, monkeypatch):
+    window = BoothWindow(Settings())
+    controller = DesktopUpdateController(window)
+    monkeypatch.setattr(window, "run_job", lambda *_: None)
+    try:
+        controller.begin_download()
+        dialog = controller.dialog
+        bar = dialog.findChild(QProgressBar)
+        cancel = dialog.findChild(QPushButton)
+        assert dialog.width() >= 440 and bar.height() >= 18
+        assert bar.geometry().bottom() < cancel.geometry().top()
+        assert not bar.isTextVisible() and dialog.labelText().endswith("0 %")
+        for value in (18, 100):
+            controller.show_progress(value)
+            assert bar.value() == value and dialog.labelText().endswith(f"{value} %")
+        cancel.click()
+        assert controller.cancelled.is_set()
+    finally:
+        controller.finish_download()
+        window.close()
 
 
 def test_offer_waits_for_home_and_installs_only_after_confirmation(qt_app, tmp_path, monkeypatch):

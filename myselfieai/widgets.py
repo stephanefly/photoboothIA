@@ -466,7 +466,11 @@ QDialog#operatorDialog QPushButton#styleAvailability:hover, QDialog#operatorDial
 QCheckBox { spacing: 12px; color: #e4d5b9; }
 QCheckBox::indicator { width: 23px; height: 23px; }
 QCheckBox#autoTransform::indicator:unchecked { background: #10100f; border: 1px solid #806538; border-radius: 4px; }
-QCheckBox#autoTransform::indicator:unchecked:hover { border-color: #e4c78d; }
+QCheckBox#autoTransform::indicator:checked {
+    background: #292116; border: 1px solid #dfbd74; border-radius: 4px;
+    image: url(:/qt-project.org/styles/commonstyle/images/standardbutton-apply-16.png);
+}
+QCheckBox#autoTransform::indicator:hover { border-color: #fff0c8; }
 QProgressBar { background: #342818; border: 0; border-radius: 5px; height: 8px; }
 QProgressBar::chunk { background: #dfbd74; border-radius: 5px; }
 QScrollArea { border: 0; background: transparent; }
