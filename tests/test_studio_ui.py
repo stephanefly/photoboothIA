@@ -8,6 +8,7 @@ from myselfieai.app import BoothWindow
 from myselfieai.config import Settings
 from myselfieai.images import demo_photo, jpeg_bytes
 from myselfieai.settings_ui import SettingsDialog
+from myselfieai.style_catalog import FIXED_STYLE_PROMPTS
 from myselfieai.widgets import PrintCopiesDialog, STYLESHEET
 from myselfieai.workflow import create_session, finish_session
 
@@ -164,9 +165,11 @@ def test_operator_can_paste_and_reveal_key_without_saving(studio_app, monkeypatc
         assert [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())] == [
             "Général", "Caméra", "Impression", "Templates", "Paramètres IA", "À propos",
         ]
-        assert [dialog.ai_tabs.tabText(i) for i in range(dialog.ai_tabs.count())] == ["Moteur", "Manga"]
-        assert dialog.findChildren(QTextEdit) == [dialog.prompt]
-        assert "animation japonaise des années 1990" in dialog.prompt.toPlainText()
+        assert [dialog.ai_tabs.tabText(i) for i in range(dialog.ai_tabs.count())] == [
+            "Moteur", "Styles fixes", "Styles personnels",
+        ]
+        manga = dialog.fixed_style_tabs.widget(0).findChild(QTextEdit)
+        assert manga.toPlainText() == FIXED_STYLE_PROMPTS["Manga"]
         dialog.key_paste.click()
         assert dialog.key.text() == "fake-openai-test-key"
         assert dialog.key.echoMode() == QLineEdit.EchoMode.Password

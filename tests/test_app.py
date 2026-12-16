@@ -102,13 +102,13 @@ def test_ai_photo_review_allows_retake_and_waits_for_validation(qt_app, tmp_path
     overlay.save(frame)
     settings = Settings(output_dir=str(tmp_path), countdown=1, auto_print=True,
                         template=str(frame),
-                        style_prompts={"Manga": "Portrait manga", "BD": "Portrait de bande dessinée"})
+                        style_prompts={"BD": "Portrait de bande dessinée"})
     window = BoothWindow(settings)
     window.resize(900, 650)
     window.show()
     try:
         window.start_button.click()
-        window.style_buttons[1].click()
+        next(control for control in window.style_buttons if control.accessibleName() == "BD").click()
 
         def capture_for_review():
             wait_until(qt_app, lambda: window.shutter_button.isEnabled())
@@ -373,12 +373,12 @@ def test_settings_save_imports_frame_and_preserves_single_prompt(qt_app, tmp_pat
     dialog.auto_transform.click()
     dialog.template.setText(str(frame))
     dialog.countdown.setValue(6)
-    dialog.prompt.setPlainText("My custom manga prompt")
+    dialog.add_style("Mon style", "My custom manga prompt")
     dialog.save()
     loaded = Settings.load(root)
     assert loaded.countdown == 6
     assert loaded.auto_transform is True
-    assert loaded.prompt == "My custom manga prompt"
+    assert loaded.style_prompts == {"Mon style": "My custom manga prompt"}
     assert loaded.template != str(frame)
     assert loaded.template.startswith(str(root / "assets"))
     assert loaded.template.endswith(".png")

@@ -10,6 +10,7 @@ from hashlib import sha256
 from pathlib import Path, PureWindowsPath
 
 from . import platforms
+from .style_catalog import DEFAULT_STYLE_GROUP, FIXED_STYLE_PROMPTS, fixed_style_name
 
 
 # Successeur officiel de GPT Image 1.5, arrêté le 1er décembre 2026.
@@ -71,19 +72,9 @@ GTA_PROMPT = (
 )
 
 
-MAISON_VISTA_PROMPT = """Transforme cette photo prise au photobooth en une affiche de cinéma italien des années 60, dans l’esprit Dolce Vita.
-
-Garde les visages reconnaissables, le nombre de personnes, leurs expressions et leurs poses d’origine. Conserve le cadrage de face et les invités debout, comme sur la photo prise par la borne.
-
-Crée un rendu illustré à la gouache, avec une texture de papier subtile, une lumière ambrée et une palette bordeaux, ivoire et brun espresso. Habille les invités en tenue de soirée rétro et ajoute des lunettes de soleil élégantes. Place derrière eux un rideau de velours bordeaux, dans l’ambiance d’une soirée privée italienne.
-
-Compose le tirage au format paysage 3:2 avec un fin cadre ivoire. Dans le bandeau inférieur, inscris « MAISON VISTA » et « LA DOLCE VITA » à gauche. À droite, place le logo MySelfieBooth fourni, s’il est disponible, et l’identifiant Instagram « @myselfiebooth_paris ». En l’absence du logo, laisse son emplacement libre."""
-
-
-DEFAULT_STYLE_PROMPTS = {
-    "Manga": DEFAULT_PROMPT,
-    "GTA": GTA_PROMPT,
-    "Maison Vista": MAISON_VISTA_PROMPT,
+_PREVIOUS_FIXED_PROMPTS = {
+    "Manga": (DEFAULT_PROMPT, LEGACY_PROMPT),
+    "GTA 6": (GTA_PROMPT,),
 }
 
 
@@ -223,9 +214,10 @@ class Settings:
     local_steps: int = 20
     prompt: str = DEFAULT_PROMPT
     style_prompts: dict = field(default_factory=dict)
+    style_groups: dict[str, list[str]] = field(default_factory=dict)
     disabled_styles: list[str] = field(default_factory=list)
     auto_transform: bool = False
-    bundled_styles_version: int = 1
+    bundled_styles_version: int = 2
     mode: str = "choix"
     template: str = ""
     orientation: str = "paysage"
@@ -269,12 +261,44 @@ class Settings:
             names.add(name)
 
     def configured_styles(self):
-        # Les réglages antérieurs conservent leur prompt personnalisé.
-        return dict(self.style_prompts) if self.style_prompts else {"Manga": self.prompt}
+        personal = {name: prompt for name, prompt in self.style_prompts.items() if not fixed_style_name(name)}
+        return {**FIXED_STYLE_PROMPTS, **personal}
 
     def available_styles(self):
-        return {name: prompt for name, prompt in self.configured_styles().items()
-                if name not in self.disabled_styles}
+        disabled = {fixed_style_name(name) or name for name in self.disabled_styles}
+        return {name: prompt for name, prompt in self.configured_styles().items() if name not in disabled}
+
+    def personal_style_groups(self):
+        groups = {name: list(styles) for name, styles in self.style_groups.items()}
+        grouped = {name for styles in groups.values() for name in styles}
+        ungrouped = [name for name in self.style_prompts if name not in grouped]
+        if not groups or ungrouped:
+            default = next((name for name in groups if name.strip().casefold() == DEFAULT_STYLE_GROUP.casefold()),
+                           DEFAULT_STYLE_GROUP)
+            groups.setdefault(default, []).extend(ungrouped)
+        return groups
+
+    def upgrade_style_catalog(self):
+        previous = self.style_prompts
+        if not previous and self.prompt != DEFAULT_PROMPT:
+            previous = {"Manga": self.prompt}
+        personal = {name: prompt for name, prompt in previous.items() if not fixed_style_name(name)}
+        names = {name.strip().casefold() for name in personal}
+        disabled = [fixed_style_name(name) or name for name in self.disabled_styles]
+        for name, prompt in previous.items():
+            fixed = fixed_style_name(name)
+            if fixed and prompt.strip() not in (FIXED_STYLE_PROMPTS[fixed], *_PREVIOUS_FIXED_PROMPTS.get(fixed, ())):
+                copy_name = base = f"{fixed} (personnalisé)"
+                index = 2
+                while copy_name.casefold() in names:
+                    copy_name = f"{base} {index}"
+                    index += 1
+                personal[copy_name] = prompt
+                names.add(copy_name.casefold())
+                disabled.append(copy_name)
+        self.style_prompts = personal
+        self.disabled_styles = list(dict.fromkeys(disabled))
+        self.bundled_styles_version = 2
 
     def validate(self):
         if not isinstance(self.home_image, str):
@@ -315,26 +339,43 @@ class Settings:
             raise ValueError("Le prompt IA ne doit pas être vide.")
         if not isinstance(self.style_prompts, dict):
             raise ValueError("Les styles IA doivent associer un nom à un prompt.")
+        if type(self.bundled_styles_version) is not int or self.bundled_styles_version < 0:
+            raise ValueError("La version du catalogue de styles est invalide.")
         names = set()
         for name, prompt in self.style_prompts.items():
             if not isinstance(name, str) or not name.strip() or len(name) > 60:
                 raise ValueError("Chaque style doit avoir un nom de 1 à 60 caractères.")
             if name.strip().casefold() in names:
                 raise ValueError("Chaque style doit avoir un nom différent.")
+            if self.bundled_styles_version >= 2 and fixed_style_name(name):
+                raise ValueError("Ce nom est réservé à un style fixe.")
             names.add(name.strip().casefold())
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError("Le prompt IA du style « " + name + " » ne doit pas être vide.")
         styles = self.configured_styles()
         if not isinstance(self.disabled_styles, list) or any(
-            not isinstance(name, str) or name not in styles for name in self.disabled_styles
+            not isinstance(name, str) or (fixed_style_name(name) or name) not in styles for name in self.disabled_styles
         ):
             raise ValueError("La liste des styles IA désactivés est invalide.")
+        if not isinstance(self.style_groups, dict):
+            raise ValueError("Les groupes de styles personnels sont invalides.")
+        group_names, grouped = set(), set()
+        for name, members in self.style_groups.items():
+            if (not isinstance(name, str) or not name.strip() or len(name) > 60
+                    or name.strip().casefold() in group_names or not isinstance(members, list)):
+                raise ValueError("Chaque groupe doit avoir un nom unique de 1 à 60 caractères.")
+            group_names.add(name.strip().casefold())
+            for style in members:
+                if not isinstance(style, str) or style not in self.style_prompts or style in grouped:
+                    raise ValueError("Un style personnel ne peut appartenir qu’à un groupe.")
+                grouped.add(style)
 
     def save(self, root=None):
         self.openai_model = current_openai_model(self.openai_model)
         if not self.style_prompts:
             self.prompt = current_ai_prompt(self.prompt)
         self.validate()
+        self.style_groups = self.personal_style_groups()
         self.remember_event()
         self.validate_events()
         root = Path(root or data_dir())
@@ -349,13 +390,13 @@ class Settings:
         root = Path(root or data_dir())
         target = root / "settings.json"
         if not target.exists():
-            value = cls(camera="auto" if sys.platform == "win32" or platforms.is_linux() else "simulation",
-                        style_prompts=dict(DEFAULT_STYLE_PROMPTS))
+            value = cls(camera="auto" if sys.platform == "win32" or platforms.is_linux() else "simulation")
             value.remember_event()
             return value
         raw = json.loads(target.read_text(encoding="utf-8"))
         known = {f.name for f in fields(cls)}
         value = cls(**{k: v for k, v in raw.items() if k in known})
+        value.bundled_styles_version = raw.get("bundled_styles_version", 0)
         if value.printer == "PDF (test)":
             value.printer = ""
             value.auto_print = False
@@ -387,17 +428,9 @@ class Settings:
         if not value.style_prompts:
             value.prompt = current_ai_prompt(value.prompt)
         value.validate()
-        if raw.get("bundled_styles_version", 0) == 0:
-            styles = value.configured_styles()
-            names = {name.strip().casefold() for name in styles}
-            for name, prompt in DEFAULT_STYLE_PROMPTS.items():
-                aliases = {name.casefold()}
-                if name == "GTA":
-                    aliases.update({"gta 6", "gta6", "gta vi", "gtavi"})
-                if names.isdisjoint(aliases):
-                    styles[name] = prompt
-            value.style_prompts = styles
-            value.bundled_styles_version = 1
+        if value.bundled_styles_version < 2:
+            value.upgrade_style_catalog()
+            value.validate()
         if raw.get("frame_layout_version", 0) == 0:
             # Les anciens placements automatiques pouvaient enregistrer la valeur par défaut.
             for placement in value.frame_layouts.values():

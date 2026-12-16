@@ -2,19 +2,22 @@ import copy
 import re
 import shutil
 from pathlib import Path
+from typing import NamedTuple
 from uuid import uuid4
 
 from PySide6.QtCore import QSignalBlocker, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QImage
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                               QHBoxLayout, QInputDialog, QLineEdit, QMessageBox, QScrollArea,
-                              QPushButton, QSizePolicy, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
+                              QPushButton, QSizePolicy, QSpinBox, QStackedWidget, QTabWidget, QTextEdit, QVBoxLayout,
+                              QWidget)
 
 from . import __version__
 from .config import (EventSettings, MAX_PRINT_COPIES, MIN_PRINT_COPIES, PAPER_FORMATS, PRINT_ORIENTATIONS, RETRO_PROMPT,
                      create_event_folders, data_dir, event_output_path, get_api_key, save_api_key)
 from .images import compose, demo_photo, load_print_frame, open_photo, rotate_photo
 from .ai_test_ui import AITestDialog
+from .style_catalog import DEFAULT_STYLE_GROUP, FIXED_STYLE_PROMPTS, fixed_style_name
 from .frame_editor import FrameEditor
 from .local_ai import local_ready
 from .printing import print_image, printer_diagnostic, printer_names
@@ -23,6 +26,14 @@ from .camera import open_canon
 from . import platforms
 from .widgets import ImageView, Job, button, label, pil_qimage, read_home_image
 from .workflow import create_session
+
+
+class StyleEditor(NamedTuple):
+    page: QWidget
+    name: QLineEdit
+    prompt: QTextEdit
+    availability: QPushButton
+    group: str
 
 
 class SettingsDialog(QDialog):
@@ -167,8 +178,6 @@ class SettingsDialog(QDialog):
         self.ai_tabs = QTabWidget()
         self.ai_tabs.setUsesScrollButtons(True)
         ai_layout.addWidget(self.ai_tabs, 1)
-        self.add_style_button = button("+ Ajouter un style", self.ask_add_style, True)
-        ai_layout.addWidget(self.add_style_button, 0, Qt.AlignmentFlag.AlignLeft)
         ai_form = self.tab(self.ai_tabs, "Moteur", "Moteur IA", "OpenAI ou Local · commun à tous les styles.")
         self.auto_transform = QCheckBox("Transformer automatiquement après la prise")
         self.auto_transform.setObjectName("autoTransform")
@@ -290,8 +299,35 @@ class SettingsDialog(QDialog):
         about_form.addRow(self.update_status)
         self.refresh_events()
         self.event_picker.currentIndexChanged.connect(self.switch_event)
-        for name, prompt in settings.configured_styles().items():
-            self.add_style(name, prompt, enabled=name not in settings.disabled_styles)
+        self.fixed_style_tabs = QTabWidget()
+        self.fixed_style_tabs.setUsesScrollButtons(True)
+        self.ai_tabs.addTab(self.fixed_style_tabs, "Styles fixes")
+        self.fixed_availability = {}
+        for name, prompt in FIXED_STYLE_PROMPTS.items():
+            self.add_style(name, prompt, enabled=name not in settings.disabled_styles, group=None)
+
+        personal_page = QWidget()
+        personal_layout = QVBoxLayout(personal_page)
+        group_actions = QHBoxLayout()
+        group_actions.addWidget(label("Groupe"))
+        self.personal_group_picker = QComboBox()
+        self.personal_group_picker.setAccessibleName("Groupe de styles personnels")
+        self.personal_group_picker.setMinimumHeight(44)
+        group_actions.addWidget(self.personal_group_picker, 1)
+        self.add_group_button = button("+ Ajouter un groupe", self.ask_add_style_group, True)
+        group_actions.addWidget(self.add_group_button)
+        self.add_style_button = button("+ Ajouter un style", self.ask_add_style, True)
+        group_actions.addWidget(self.add_style_button)
+        personal_layout.addLayout(group_actions)
+        self.personal_group_stack = QStackedWidget()
+        personal_layout.addWidget(self.personal_group_stack, 1)
+        self.personal_group_picker.currentIndexChanged.connect(self.personal_group_stack.setCurrentIndex)
+        self.ai_tabs.addTab(personal_page, "Styles personnels")
+        self.personal_groups = {}
+        for group, styles in settings.personal_style_groups().items():
+            self.add_style_group(group)
+            for name in styles:
+                self.add_style(name, settings.style_prompts[name], enabled=name not in settings.disabled_styles, group=group)
         actions = QHBoxLayout()
         actions.addWidget(button("Annuler", self.reject, True))
         actions.addWidget(button("Enregistrer", self.save))
@@ -321,23 +357,45 @@ class SettingsDialog(QDialog):
         self.update_status.setText(message)
         self.update_button.setEnabled(not checking)
 
+    def ask_add_style_group(self):
+        name, accepted = QInputDialog.getText(self, "Ajouter un groupe", "Nom du groupe")
+        if not accepted:
+            return
+        name = name.strip()
+        if not name or len(name) > 60 or any(group.casefold() == name.casefold() for group in self.personal_groups):
+            QMessageBox.warning(self, "Nom du groupe", "Choisir un nom unique de 1 à 60 caractères.")
+            return
+        self.add_style_group(name)
+        self.personal_group_picker.setCurrentText(name)
+
+    def add_style_group(self, name):
+        tabs = QTabWidget()
+        tabs.setUsesScrollButtons(True)
+        self.personal_groups[name] = tabs
+        self.personal_group_stack.addWidget(tabs)
+        self.personal_group_picker.addItem(name)
+
     def ask_add_style(self):
+        group = self.personal_group_picker.currentText()
         name, accepted = QInputDialog.getText(self, "Ajouter un style", "Nom du style (ex. Années 80) :")
         if accepted:
             name = name.strip()
-            if not name or len(name) > 60 or any(
-                row[1].text().strip().casefold() == name.casefold() for row in self.style_editors
+            if not name or len(name) > 60 or fixed_style_name(name) or any(
+                row.name.text().strip().casefold() == name.casefold() for row in self.style_editors
             ):
-                QMessageBox.warning(self, "Nom du style", "Choisir un nom unique de 1 à 60 caractères.")
+                QMessageBox.warning(self, "Nom du style", "Choisir un nom unique de 1 à 60 caractères, non réservé.")
                 return
-            self.add_style(name, RETRO_PROMPT if name.casefold() == "années 80" else "")
-            self.ai_tabs.setCurrentIndex(self.ai_tabs.count() - 1)
+            editor = self.add_style(name, RETRO_PROMPT if name.casefold() == "années 80" else "", group=group)
+            self.personal_groups[group].setCurrentWidget(editor.page)
 
-    def add_style(self, name, prompt, *, enabled=True):
-        form = self.tab(self.ai_tabs, name)
-        page = self.ai_tabs.widget(self.ai_tabs.count() - 1)
+    def add_style(self, name, prompt, *, enabled=True, group=DEFAULT_STYLE_GROUP):
+        fixed = group is None
+        tabs = self.fixed_style_tabs if fixed else self.personal_groups[group]
+        form = self.tab(tabs, name)
+        page = tabs.widget(tabs.count() - 1)
         name_edit = QLineEdit(name)
         name_edit.setMaxLength(60)
+        name_edit.setReadOnly(fixed)
         availability = QPushButton("Activé" if enabled else "Désactivé")
         availability.setObjectName("styleAvailability")
         availability.setAccessibleName("Proposer ce style aux invités")
@@ -353,33 +411,38 @@ class SettingsDialog(QDialog):
         prompt_edit.setAcceptRichText(False)
         prompt_edit.setPlainText(prompt)
         prompt_edit.setMinimumHeight(190)
+        prompt_edit.setReadOnly(fixed)
         prompt_edit.setPlaceholderText("Décrivez la transformation à appliquer à la photo…")
-        row = (page, name_edit, prompt_edit, availability)
-        self.style_editors.append(row)
-        self.prompt = self.style_editors[0][2]
         form.addRow("Nom du style", name_edit)
-        form.addRow("Pour les invités", availability)
-        form.addRow(label("Si tous les styles sont désactivés, la borne utilise le mode classique.", "muted"))
+        actions = QHBoxLayout()
+        actions.addWidget(availability)
+        actions.addStretch()
+        form.addRow("Pour les invités", actions)
+        if fixed:
+            self.fixed_availability[name] = availability
+            actions.addWidget(button("Tester sur une photo", lambda: self.open_ai_test(name)))
+            form.addRow("Prompt verrouillé", prompt_edit)
+            return
+        row = StyleEditor(page, name_edit, prompt_edit, availability, group)
+        self.style_editors.append(row)
+        actions.addWidget(button("Tester sur une photo", lambda: self.open_ai_test(
+            name_edit.text().strip() or "Sans nom", prompt_edit.toPlainText().strip())))
+        actions.addWidget(button("Supprimer ce style", lambda: self.remove_style(row), True))
         form.addRow("Prompt", prompt_edit)
-        form.addRow(button("Tester ce style sur une photo", lambda: self.open_ai_test(row)))
-        form.addRow(button("Supprimer ce style", lambda: self.remove_style(row), True))
-        name_edit.textChanged.connect(
-            lambda text: self.ai_tabs.setTabText(self.ai_tabs.indexOf(page), text.strip() or "Sans nom")
-        )
+        name_edit.textChanged.connect(lambda text: tabs.setTabText(tabs.indexOf(page), text.strip() or "Sans nom"))
         for control in page.findChildren(QPushButton):
             control.setMinimumHeight(44)
         return row
 
     def remove_style(self, row):
-        if len(self.style_editors) == 1:
-            QMessageBox.information(self, "Styles IA", "Conserver au moins un style IA.")
+        if row not in self.style_editors:
             return
-        if QMessageBox.question(self, "Supprimer le style", "Supprimer « " + row[1].text() + " » ?") != QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self, "Supprimer le style", "Supprimer « " + row.name.text() + " » ?") != QMessageBox.StandardButton.Yes:
             return
         self.style_editors.remove(row)
-        self.ai_tabs.removeTab(self.ai_tabs.indexOf(row[0]))
-        row[0].deleteLater()
-        self.prompt = self.style_editors[0][2]
+        tabs = self.personal_groups[row.group]
+        tabs.removeTab(tabs.indexOf(row.page))
+        row.page.deleteLater()
 
     def toggle_key_visibility(self):
         visible = self.key.echoMode() == QLineEdit.EchoMode.Password
@@ -410,13 +473,13 @@ class SettingsDialog(QDialog):
                 + '\nTraitement sur ce PC, sans clé API. Qualité et vitesse à tester sur la RX580.')
             self.local_status.setText(message)
 
-    def open_ai_test(self, row=None):
+    def open_ai_test(self, style_name="Manga", prompt=None):
         if self.jobs:
             return
         try:
-            _, name_edit, prompt_edit, _ = self.style_editors[0] if row is None else row
-            style_name = name_edit.text().strip() or "Sans nom"
-            settings = self.collect(test_prompt=prompt_edit.toPlainText().strip())
+            if prompt is not None and fixed_style_name(style_name):
+                raise ValueError("Ce nom est réservé à un style fixe.")
+            settings = self.collect(test_prompt=FIXED_STYLE_PROMPTS[style_name] if prompt is None else prompt)
             key = ""
             if settings.ai_provider == "local":
                 if not local_ready():
@@ -576,21 +639,24 @@ class SettingsDialog(QDialog):
         value.openai_size = self.openai_size.currentData()
         value.local_resolution = self.local_resolution.currentData()
         value.local_steps = self.local_steps.value()
-        value.style_prompts = {}
-        value.disabled_styles = []
         if test_prompt is not None:
             value.prompt = test_prompt
         else:
+            value.style_prompts = {}
+            value.style_groups = {group: [] for group in self.personal_groups}
+            value.disabled_styles = [name for name, control in self.fixed_availability.items() if not control.isChecked()]
             names = set()
-            for _, name_edit, prompt_edit, availability in self.style_editors:
-                name = name_edit.text().strip()
+            for row in self.style_editors:
+                name = row.name.text().strip()
                 if name.casefold() in names:
                     raise ValueError("Chaque style doit avoir un nom différent.")
+                if fixed_style_name(name):
+                    raise ValueError("Ce nom est réservé à un style fixe.")
                 names.add(name.casefold())
-                value.style_prompts[name] = prompt_edit.toPlainText().strip()
-                if not availability.isChecked():
+                value.style_prompts[name] = row.prompt.toPlainText().strip()
+                value.style_groups[row.group].append(name)
+                if not row.availability.isChecked():
                     value.disabled_styles.append(name)
-            value.prompt = next(iter(value.style_prompts.values()))
         self.read_event_controls(value)
         value.printer = self.printer.currentData()
         value.printer_profile = "dnp_ds620"

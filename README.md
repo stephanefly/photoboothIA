@@ -122,19 +122,22 @@ même style ou **Valider et transformer** pour poursuivre vers le résultat et
 l’impression. Une photo reprise ou laissée sans validation n’est pas ajoutée
 à la galerie.
 
-Chaque style a son propre sous-onglet avec un nom, un prompt et un bouton de test.
-**+ Ajouter un style** permet de créer par exemple « Années 80 ». Le nom est
-modifiable ; **Supprimer ce style** retire l’onglet après confirmation. Il faut
-conserver au moins un style, avec des noms uniques et des prompts non vides.
-**Enregistrer** conserve tous les onglets et réglages entre les lancements ;
-**Annuler** abandonne les changements. L’ancien prompt personnalisé est repris
-sans modification dans le premier onglet **Manga**.
+MySelfieAI livre **Manga**, **GTA 6** et **Voguebooth** dans **Styles fixes**.
+Leurs noms et prompts sont en lecture seule. Chaque style fixe peut être testé
+depuis son sous-onglet.
+
+Dans **Styles personnels**, **+ Ajouter un groupe** crée un nouveau groupe sur
+cette borne. Dans le groupe choisi, **+ Ajouter un style** crée un style dont
+le nom et le prompt sont modifiables. Chaque style personnel peut être testé
+ou supprimé. **Enregistrer** mémorise les groupes et leurs styles.
+Après une mise à jour, les anciens prompts personnalisés portant le nom d’un
+style fixe sont conservés comme copies personnelles désactivées.
 
 Dans chaque sous-onglet, **Pour les invités** permet d’activer ou de désactiver
 le style. Après **Enregistrer**, seuls les styles activés apparaissent dans le
-choix invité, à côté de **Classique**. Le prompt d’un style désactivé reste
-modifiable et disponible pour les essais opérateur. Si tous les styles sont
-désactivés, la borne utilise le mode classique.
+choix invité, à côté de **Classique**. Les essais opérateur restent disponibles
+pour les styles désactivés. Si tous les styles sont désactivés, la borne utilise
+le mode classique.
 La liste défile lorsque nécessaire. Chaque bouton applique uniquement son prompt,
 y compris lors d’un nouvel essai après une erreur. Les tests de styles utilisent
 les réglages saisis, sans nécessiter un enregistrement préalable.
@@ -287,7 +290,7 @@ plus la clé de l’interface et reste exclu de Git et des archives source.
 
 1. Mettre à jour le logiciel, puis ouvrir **Paramètres → Paramètres IA**.
 2. Renseigner la clé OpenAI, le modèle et la qualité.
-3. Ouvrir **Manga** (ou un autre style), puis **Tester ce style sur une photo**.
+3. Ouvrir **Manga** (ou un autre style), puis **Tester sur une photo**.
 4. Choisir une photo JPG/PNG puis cliquer sur **Lancer la transformation**.
 
 L’essai utilise le véritable connecteur d’édition d’image, avec les paramètres et
