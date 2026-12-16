@@ -117,7 +117,8 @@ class BoothWindow(QMainWindow):
         self.start_button = button("Commencer", self.begin)
         self.start_button.setObjectName("guestButton")
         self.start_button.setFixedSize(540, 150)
-        page = self.page("home", HomeSurface(self.start_button))
+        self.home_surface = HomeSurface(self.start_button)
+        page = self.page("home", self.home_surface)
         page.setContentsMargins(0, 10, 0, 20)
         self.gallery_button = button("Galerie", self.open_gallery, True)
         self.gallery_button.setFixedSize(248, 64)
@@ -244,7 +245,9 @@ class BoothWindow(QMainWindow):
         self.home_button.setEnabled(not self.busy)
 
     def refresh_settings(self):
-        self.centralWidget().set_home_image(self.settings.home_image)
+        studio = self.centralWidget()
+        studio.set_home_image(self.settings.home_image)
+        self.home_surface.set_logo_visible(studio.home_image.isNull())
         key_available = (local_ready() if self.settings.ai_provider == "local" else
                          self.settings.ai_provider == "simulation" or bool(get_api_key(self.settings.ai_provider)))
         styles = self.settings.available_styles()

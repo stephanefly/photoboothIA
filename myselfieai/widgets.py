@@ -36,10 +36,18 @@ class HomeSurface(QWidget):
         super().__init__()
         self.start_button = start_button
         self.logo = QImage(str(BRAND_ASSETS / "myselfiebooth.jpg"))
+        self.logo_visible = True
         self.setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents)
         self.touch_origin = None
 
+    def set_logo_visible(self, visible):
+        if self.logo_visible != visible:
+            self.logo_visible = visible
+            self.update()
+
     def logo_rect(self):
+        if not self.logo_visible:
+            return QRectF()
         start = QRectF(self.start_button.geometry())
         margin = max(24, self.width() * 0.03)
         gap = max(18, self.width() * 0.018)

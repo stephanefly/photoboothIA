@@ -247,9 +247,9 @@ Les sessions précédentes restent dans leurs dossiers.
 Retirer un événement de la liste conserve ses fichiers sur le disque.
 
 L’**Image d’accueil** accepte un PNG, un JPEG ou un WebP. Elle est affichée
-sans recadrage et s’enregistre avec l’événement. Effacer le champ rétablit
-le visuel MySelfieBooth. Sur l’accueil, toucher l’image ou le bouton
-**Commencer** suit le même parcours.
+sans recadrage et s’enregistre avec l’événement. Le logo MySelfieBooth
+apparaît avec le visuel d’accueil par défaut. Effacer le champ rétablit ce
+visuel. Pour lancer une session, appuyer sur **Commencer**.
 
 ## Mises à jour sans recompilation
 

@@ -67,6 +67,31 @@ def test_compact_studio_keeps_touch_actions_visible(studio_app):
         window.close()
 
 
+def test_custom_home_image_hides_logo_until_default_background_returns(studio_app, tmp_path):
+    photo = tmp_path / "accueil.jpg"
+    demo_photo().save(photo)
+    window = BoothWindow(Settings(home_image=str(photo)))
+    try:
+        window.show()
+        studio_app.processEvents()
+        home = window.stack.currentWidget()
+        assert not window.centralWidget().home_image.isNull()
+        assert home.logo_rect().isEmpty()
+
+        for fallback in ("", str(tmp_path / "introuvable.jpg")):
+            window.settings.home_image = fallback
+            window.refresh_settings()
+            assert window.centralWidget().home_image.isNull()
+            assert not home.logo_rect().isEmpty()
+
+            window.settings.home_image = str(photo)
+            window.refresh_settings()
+            assert not window.centralWidget().home_image.isNull()
+            assert home.logo_rect().isEmpty()
+    finally:
+        window.close()
+
+
 @pytest.mark.parametrize("touch", [False, True])
 def test_home_ignores_taps_on_the_background_and_logo(studio_app, touch):
     window = BoothWindow(Settings())
