@@ -207,10 +207,11 @@ class ElapsedTimeLabel(QLabel):
 
 
 class ImageView(QWidget):
-    def __init__(self, placeholder="Ouverture de la caméra…"):
+    def __init__(self, placeholder="Ouverture de la caméra…", *, framed=True):
         super().__init__()
         self.image = QImage()
         self.placeholder = placeholder
+        self.framed = framed
         self.setMinimumSize(220, 160)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
@@ -235,9 +236,10 @@ class ImageView(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         bounds = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        painter.setPen(QPen(QColor("#b79c62"), 1))
-        painter.setBrush(QColor("#141312"))
-        painter.drawRoundedRect(bounds, 16, 16)
+        if self.framed:
+            painter.setPen(QPen(QColor("#b79c62"), 1))
+            painter.setBrush(QColor("#141312"))
+            painter.drawRoundedRect(bounds, 16, 16)
         if self.image.isNull():
             center = bounds.center()
             icon = QRectF(center.x() - 28, center.y() - 45, 56, 42)
@@ -250,9 +252,10 @@ class ImageView(QWidget):
             painter.drawText(text, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, self.placeholder)
             return
         target = self.image_rect()
-        clip = QPainterPath()
-        clip.addRoundedRect(target, 10, 10)
-        painter.setClipPath(clip)
+        if self.framed:
+            clip = QPainterPath()
+            clip.addRoundedRect(target, 10, 10)
+            painter.setClipPath(clip)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.drawImage(target, self.image)
 
@@ -462,6 +465,8 @@ QDialog#operatorDialog QPushButton#styleAvailability:checked { background: #dfbd
 QDialog#operatorDialog QPushButton#styleAvailability:hover, QDialog#operatorDialog QPushButton#styleAvailability:focus { border-color: #fff0c8; }
 QCheckBox { spacing: 12px; color: #e4d5b9; }
 QCheckBox::indicator { width: 23px; height: 23px; }
+QCheckBox#autoTransform::indicator:unchecked { background: #10100f; border: 1px solid #806538; border-radius: 4px; }
+QCheckBox#autoTransform::indicator:unchecked:hover { border-color: #e4c78d; }
 QProgressBar { background: #342818; border: 0; border-radius: 5px; height: 8px; }
 QProgressBar::chunk { background: #dfbd74; border-radius: 5px; }
 QScrollArea { border: 0; background: transparent; }

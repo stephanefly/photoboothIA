@@ -1,16 +1,17 @@
 import time
 
 from PySide6.QtCore import QTimer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
 import pytest
 
 from myselfieai.app import BoothWindow
 from myselfieai.camera import CanonCamera
-from myselfieai.config import EventSettings, Settings
-from myselfieai.images import demo_photo, jpeg_bytes
+from myselfieai.config import EventSettings, ORIGINALS_FOLDER, PRINTS_FOLDER, Settings
+from myselfieai.images import demo_photo, jpeg_bytes, open_photo
 from myselfieai.printing import print_image
 from myselfieai.settings_ui import SettingsDialog
-from myselfieai.widgets import Job
+from myselfieai.widgets import Job, pil_qimage
 from myselfieai.workflow import create_session, finish_session
 
 
@@ -33,11 +34,11 @@ def interact_with_print_dialog(window, interaction):
     window.print_button.click()
 
 
-@pytest.mark.parametrize("manga", [False, True])
-def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga, print_to_test_pdf):
+@pytest.mark.parametrize("manga, auto_transform", [(False, True), (True, True), (False, False)])
+def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga, auto_transform, print_to_test_pdf):
     from pypdf import PdfReader
 
-    settings = Settings(output_dir=str(tmp_path), countdown=1, copies=2)
+    settings = Settings(output_dir=str(tmp_path), countdown=1, copies=2, auto_transform=auto_transform)
     window = BoothWindow(settings)
     window.show()
     window.start_button.click()
@@ -77,6 +78,87 @@ def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga, print_to_te
     window.on_processed(finish_session(session, settings))
     assert window.print_copies == 2
     assert window.close()
+
+
+def test_ai_photo_review_allows_retake_and_waits_for_validation(qt_app, tmp_path, monkeypatch):
+    from PIL import Image
+
+    calls = []
+
+    class FakeProvider:
+        def transform(self, photo, prompt):
+            calls.append(("transform", prompt))
+            return photo
+
+    def submit(path, settings):
+        calls.append(("print", path))
+        return "Envoyé"
+
+    monkeypatch.setattr("myselfieai.workflow.make_provider", lambda *_: FakeProvider())
+    monkeypatch.setattr("myselfieai.app.print_image", submit)
+    frame = tmp_path / "frame.png"
+    overlay = Image.new("RGBA", (1500, 1000))
+    overlay.paste((255, 0, 0, 255), (0, 0, 750, 1000))
+    overlay.save(frame)
+    settings = Settings(output_dir=str(tmp_path), countdown=1, auto_transform=False, auto_print=True,
+                        template=str(frame),
+                        style_prompts={"Manga": "Portrait manga", "BD": "Portrait de bande dessinée"})
+    window = BoothWindow(settings)
+    window.resize(900, 650)
+    window.show()
+    try:
+        window.start_button.click()
+        window.style_buttons[1].click()
+
+        def capture_for_review():
+            wait_until(qt_app, lambda: window.shutter_button.isEnabled())
+            window.shutter_button.click()
+            wait_until(qt_app, lambda: window.page_name == "photo_review" and window.retake_button.isEnabled())
+            assert window.original_preview.image == pil_qimage(open_photo(jpeg_bytes(demo_photo())))
+            assert window.original_preview.height() > 300
+            assert window.retake_button.height() >= 100 and window.transform_button.height() >= 100
+            assert window.session is None and window.return_timer.isActive()
+            assert not list((settings.output_path() / ORIGINALS_FOLDER).glob("*.jpg"))
+            assert not list((settings.output_path() / PRINTS_FOLDER).glob("*.jpg"))
+            window.submit_print()
+            assert not calls
+
+        capture_for_review()
+        window.retake_button.click()
+        assert window.page_name == "capture" and window.pending_photo is None
+        assert not window.return_timer.isActive()
+        capture_for_review()
+
+        control = window.transform_button
+        handle = window.windowHandle()
+        device = QTest.createTouchDevice()
+        point = control.mapTo(window, control.rect().center())
+        QTest.touchEvent(handle, device).press(0, point, handle).commit()
+        QTest.touchEvent(handle, device).release(0, point, handle).commit()
+        wait_until(qt_app, lambda: window.page_name in {"processing", "result"})
+        window.transform_button.click()  # Deuxième activation, même si le premier appui a déjà changé de page.
+        wait_until(qt_app, lambda: window.print_state == "submitted" and not window.jobs)
+        assert window.page_name == "result" and window.pending_photo is None
+        assert calls == [("transform", "Portrait de bande dessinée"), ("print", window.session.final)]
+        assert list((settings.output_path() / ORIGINALS_FOLDER).glob("*.jpg")) == [window.session.original]
+    finally:
+        window.close()
+
+
+def test_ai_photo_review_timeout_discards_unvalidated_photo(qt_app, tmp_path):
+    settings = Settings(output_dir=str(tmp_path), auto_transform=False)
+    window = BoothWindow(settings)
+    try:
+        window.start_camera(True)
+        wait_until(qt_app, lambda: window.shutter_button.isEnabled())
+        window.camera_thread.shutter.set()
+        wait_until(qt_app, lambda: window.page_name == "photo_review" and window.camera_thread is None)
+        window.return_timer.start(20)
+        wait_until(qt_app, lambda: window.page_name == "home" and not window.jobs)
+        assert window.pending_photo is None and window.original_preview.image.isNull()
+        assert not list(tmp_path.rglob("*.jpg"))
+    finally:
+        window.close()
 
 
 def test_ai_failure_retry_and_keep_original(qt_app, tmp_path, monkeypatch):
@@ -284,13 +366,18 @@ def test_settings_save_imports_frame_and_preserves_single_prompt(qt_app, tmp_pat
     monkeypatch.setattr("myselfieai.config.data_dir", lambda: root)
     frame = tmp_path / "frame.png"
     Image.new("RGBA", (1500, 1000), (0, 0, 0, 0)).save(frame)
-    dialog = SettingsDialog(Settings())
+    root.mkdir()
+    (root / "settings.json").write_text('{"bundled_styles_version": 1}', encoding="utf-8")
+    dialog = SettingsDialog(Settings.load(root))
+    assert dialog.auto_transform.isChecked()
+    dialog.auto_transform.click()
     dialog.template.setText(str(frame))
     dialog.countdown.setValue(6)
     dialog.prompt.setPlainText("My custom manga prompt")
     dialog.save()
     loaded = Settings.load(root)
     assert loaded.countdown == 6
+    assert loaded.auto_transform is False
     assert loaded.prompt == "My custom manga prompt"
     assert loaded.template != str(frame)
     assert loaded.template.startswith(str(root / "assets"))

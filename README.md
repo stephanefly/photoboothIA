@@ -114,6 +114,13 @@ OpenAI et le prompt Manga. **Enregistrer** conserve le moteur choisi ; **Annuler
 abandonne le changement. Gemini et Simulation restent compatibles dans les anciens
 profils et les tests, sans apparaître dans ce sélecteur.
 
+Dans **Paramètres IA → Moteur**, **Transformer automatiquement après la prise**
+est coché par défaut. Décochez cette option pour afficher la photo originale
+avant de lancer la transformation. L’invité peut **Reprendre la photo** avec le
+même style ou **Valider et transformer** pour poursuivre vers le résultat et
+l’impression. Une photo reprise ou laissée sans validation n’est pas ajoutée
+à la galerie.
+
 Chaque style a son propre sous-onglet avec un nom, un prompt et un bouton de test.
 **+ Ajouter un style** permet de créer par exemple « Années 80 ». Le nom est
 modifiable ; **Supprimer ce style** retire l’onglet après confirmation. Il faut

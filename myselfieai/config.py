@@ -224,6 +224,7 @@ class Settings:
     prompt: str = DEFAULT_PROMPT
     style_prompts: dict = field(default_factory=dict)
     disabled_styles: list[str] = field(default_factory=list)
+    auto_transform: bool = True
     bundled_styles_version: int = 1
     mode: str = "choix"
     template: str = ""
@@ -278,6 +279,8 @@ class Settings:
     def validate(self):
         if not isinstance(self.home_image, str):
             raise ValueError("Le chemin de l’image d’accueil doit être du texte.")
+        if not isinstance(self.auto_transform, bool):
+            raise ValueError("Le lancement automatique de la transformation IA doit être activé ou désactivé.")
         if not isinstance(self.printer, str):
             raise ValueError("File d’impression invalide.")
         if self.printer_profile not in {"auto", "standard", "dnp_ds620"}:
