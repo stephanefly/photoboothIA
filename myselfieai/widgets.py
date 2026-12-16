@@ -1,11 +1,12 @@
 """Quelques composants Qt, sans logique métier."""
 import logging
+from math import cos, radians, sin
 from pathlib import Path
 from time import perf_counter
 
-from PySide6.QtCore import QEvent, QRectF, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import (QColor, QFontDatabase, QImage, QImageReader, QLinearGradient,
-                           QPainter, QPainterPath, QPen, QTransform)
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import (QColor, QFontDatabase, QIcon, QImage, QImageReader, QLinearGradient,
+                           QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QTransform)
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
                               QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -287,6 +288,57 @@ def button(text, callback, secondary=False):
     return value
 
 
+def header_icon(symbol):
+    pixmap = QPixmap(128, 128)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.scale(4, 4)
+    painter.setPen(QPen(QColor("#ffffff"), 2.3, Qt.PenStyle.SolidLine,
+                        Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+
+    def line(*points):
+        painter.drawPolyline(QPolygonF([QPointF(x, y) for x, y in points]))
+
+    match symbol:
+        case "home":
+            line((3, 14), (16, 3), (29, 14))
+            line((6, 12), (6, 28), (13, 28), (13, 19), (19, 19), (19, 28), (26, 28), (26, 12))
+        case "settings":
+            teeth = QPolygonF()
+            for tooth in range(8):
+                for offset, radius in ((-22.5, 10.5), (-13, 10.5), (-8, 13.5), (8, 13.5), (13, 10.5)):
+                    angle = radians(45 * tooth + offset)
+                    teeth.append(QPointF(16 + radius * cos(angle), 16 + radius * sin(angle)))
+            painter.drawPolygon(teeth)
+            painter.drawEllipse(QRectF(11.5, 11.5, 9, 9))
+        case "fullscreen":
+            painter.drawRoundedRect(QRectF(3, 5, 26, 22), 2, 2)
+            line((3, 11), (29, 11))
+        case "window":
+            line((10, 4), (28, 4), (28, 21))
+            painter.drawRoundedRect(QRectF(4, 9, 19, 19), 2, 2)
+            line((4, 14), (23, 14))
+        case "minimize":
+            line((5, 16), (27, 16))
+        case "close":
+            line((6, 6), (26, 26))
+            line((26, 6), (6, 26))
+    painter.end()
+    return QIcon(pixmap)
+
+
+def header_button(symbol, name, callback):
+    control = button("", callback)
+    control.setObjectName("headerButton")
+    control.setAccessibleName(name)
+    control.setToolTip(name)
+    control.setIcon(header_icon(symbol))
+    control.setIconSize(QSize(42, 42))
+    control.setFixedSize(96, 64)
+    return control
+
+
 def label(text, name="", center=False):
     value = QLabel(text)
     value.setWordWrap(True)
@@ -433,15 +485,16 @@ QPushButton[secondary="true"] { background: #bc9a5d; border-color: #d0ad6c; colo
 QPushButton[secondary="true"]:hover { background: #d8b475; border-color: #e9c88d; }
 QPushButton:pressed, QPushButton[secondary="true"]:pressed { background: #ae8849; border-color: #bd9859; }
 QPushButton:disabled, QPushButton[secondary="true"]:disabled { background: #211c15; border-color: #524126; color: #a69270; }
-QPushButton#chromeButton, QPushButton#quitButton { background: #292116; border: 1px solid #806538; border-radius: 9px; color: #e6c785; padding: 7px 12px; font-size: 13px; font-weight: 500; }
-QPushButton#chromeButton[headerAction="true"], QPushButton#quitButton[headerAction="true"] {
-    background: #be9d61; border: 1px solid #d5b275; border-radius: 12px; color: #17120a; padding: 10px 18px; font-size: 17px; font-weight: 600;
-}
-QPushButton#chromeButton[iconOnly="true"] { font-size: 24px; padding: 10px; }
-QPushButton#chromeButton:hover, QPushButton#quitButton:hover { background: #d9b677; color: #17120a; }
-QPushButton#chromeButton:pressed, QPushButton#quitButton:pressed { background: #ae8849; color: #17120a; }
-QPushButton#chromeButton:focus, QPushButton#quitButton:focus { border-color: #fff0c8; }
-QPushButton#chromeButton:disabled, QPushButton#quitButton:disabled { background: #211c15; color: #a69270; border-color: #524126; }
+QPushButton#chromeButton { background: #292116; border: 1px solid #806538; border-radius: 9px; color: #e6c785; padding: 7px 12px; font-size: 13px; font-weight: 500; }
+QPushButton#chromeButton:hover { background: #d9b677; color: #17120a; }
+QPushButton#chromeButton:pressed { background: #ae8849; color: #17120a; }
+QPushButton#chromeButton:focus { border-color: #fff0c8; }
+QPushButton#chromeButton:disabled { background: #211c15; color: #a69270; border-color: #524126; }
+QPushButton#headerButton { background: #101010; border: 1px solid #686868; border-radius: 12px; color: #fff; padding: 4px; font-size: 15px; font-weight: 600; }
+QPushButton#headerButton:hover { background: #262626; border-color: #aaa; }
+QPushButton#headerButton:pressed { background: #3a3a3a; border-color: #ddd; }
+QPushButton#headerButton:focus { border: 2px solid #fff; }
+QPushButton#headerButton:disabled { background: #171717; border-color: #3a3a3a; color: #b6b6b6; }
 QPushButton#guestButton { font-size: 32px; border-radius: 24px; padding: 16px 24px; }
 QPushButton#guestButton[compact="true"] { font-size: 20px; }
 QPushButton#galleryPageButton { font-size: 15px; padding: 8px 12px; }

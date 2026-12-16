@@ -324,12 +324,13 @@ ni configuration de capture pour cette première génération.
    dans le dossier de l’événement. L’impression est une action séparée.
 
 Le raccourci lance une application de bureau Python/Qt, sans navigateur.
-En haut à droite, **Réduire** place l’application dans la barre des tâches sans
-l’arrêter. **Fenêtre** permet de quitter le plein écran et de redimensionner la
-fenêtre ; le bouton devient alors **Plein écran** pour revenir au mode tactile.
+En haut à droite, la maison ouvre l’**Accueil** et la roue dentée les
+**Paramètres**. La barre horizontale **Réduire** place l’application dans la
+barre des tâches sans l’arrêter. L’icône **Fenêtre** permet de basculer entre
+le plein écran et une fenêtre redimensionnable.
 Ces deux commandes restent disponibles pendant un traitement photo ou IA.
-**F11** bascule entre fenêtre et plein écran. Le bouton **Quitter**, en haut à droite,
-ferme l’application après confirmation. Si un traitement ou un envoi à l’imprimante
+**F11** fait aussi basculer l’affichage. La croix **Quitter** ferme l’application
+après confirmation. Si un traitement ou un envoi à l’imprimante
 est en cours, il se termine avant la fermeture ; aucune nouvelle impression automatique
 n’est lancée ensuite. Un compte à rebours peut être annulé pour quitter.
 **Alt+F4** fonctionne aussi lorsque aucune opération n’est en cours.

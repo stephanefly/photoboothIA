@@ -491,10 +491,12 @@ def test_window_button_exits_fullscreen_and_allows_resize(qt_app):
     window = BoothWindow(Settings())
     window.showFullScreen()
     qt_app.processEvents()
-    assert window.window_button.text() == "Fenêtre"
+    assert window.window_button.accessibleName() == "Fenêtre"
+    restore_icon = window.window_button.icon().pixmap(window.window_button.iconSize()).toImage()
     window.window_button.click()
     qt_app.processEvents()
-    assert not window.isFullScreen() and window.window_button.text() == "Plein écran"
+    assert not window.isFullScreen() and window.window_button.accessibleName() == "Plein écran"
+    assert window.window_button.icon().pixmap(window.window_button.iconSize()).toImage() != restore_icon
     window.resize(1150, 780)
     qt_app.processEvents()
     assert window.width() == 1150 and window.height() == 780
