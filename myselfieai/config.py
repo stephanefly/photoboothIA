@@ -125,12 +125,15 @@ class Settings:
     copies: int = 1
     auto_print: bool = False
     output_dir: str = ""
+    auto_transform: bool = True
 
     def available_styles(self):
         # Les réglages antérieurs conservent leur prompt personnalisé.
         return dict(self.style_prompts) if self.style_prompts else {"Manga": self.prompt}
 
     def validate(self):
+        if not isinstance(self.auto_transform, bool):
+            raise ValueError("Le lancement automatique de la transformation IA doit être activé ou désactivé.")
         if self.printer_profile not in {"auto", "standard", "dnp_ds620"}:
             raise ValueError("Profil imprimante inconnu.")
         if self.camera not in {"simulation", "webcam", "canon"}:

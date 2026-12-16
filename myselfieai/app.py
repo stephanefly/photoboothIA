@@ -88,6 +88,7 @@ class BoothWindow(QMainWindow):
         self.build_home()
         self.build_choice()
         self.build_capture()
+        self.build_photo_review()
         self.build_processing()
         self.build_result()
         QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
@@ -148,6 +149,21 @@ class BoothWindow(QMainWindow):
         self.shutter_button.setFixedSize(540, 100)
         page.addWidget(self.shutter_button, 0, Qt.AlignmentFlag.AlignHCenter)
 
+    def build_photo_review(self):
+        page = self.page("photo_review")
+        self.original_preview = ImageView()
+        page.addWidget(self.original_preview, 1)
+        actions = QHBoxLayout()
+        actions.setSpacing(18)
+        self.retake_button = button("Reprendre la photo", self.open_camera, True)
+        self.transform_button = button("Valider et transformer", lambda: self.process_existing(False))
+        for control in (self.retake_button, self.transform_button):
+            control.setObjectName("guestButton")
+            control.setProperty("compact", True)
+            control.setMinimumHeight(100)
+            actions.addWidget(control, 1)
+        page.addLayout(actions)
+
     def build_processing(self):
         page = self.page("processing")
         page.addStretch()
@@ -204,9 +220,11 @@ class BoothWindow(QMainWindow):
         page.addWidget(controls, 0, Qt.AlignmentFlag.AlignHCenter)
 
     def show_page(self, name):
+        if self.page_name == "photo_review" and name != "photo_review":
+            self.original_preview.set_image(QImage())
         self.page_name = name
         self.stack.setCurrentIndex(self.pages[name])
-        self.gear.setEnabled(not self.busy and name not in {"capture", "processing"})
+        self.gear.setEnabled(not self.busy and name not in {"capture", "photo_review", "processing"})
         self.home_button.setEnabled(not self.busy)
 
     def refresh_settings(self):
@@ -257,7 +275,7 @@ class BoothWindow(QMainWindow):
             self.show_page("choice")
 
     def start_camera(self, manga, style=None):
-        if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
+        if self.busy or self.quitting or self.camera_thread is not None:
             return
         if manga and self.settings.ai_provider == "local" and not local_ready():
             QMessageBox.warning(self, "Moteur local absent", "Lancer windows/Installer_IA_locale.cmd avant de choisir le mode manga.")
@@ -267,6 +285,13 @@ class BoothWindow(QMainWindow):
             return
         self.manga = manga
         self.session_prompt = self.settings.available_styles().get(style, self.settings.prompt)
+        self.open_camera()
+
+    def open_camera(self):
+        if self.busy or self.quitting or self.camera_thread is not None:
+            return
+        self.return_timer.stop()
+        self.session = None
         self.shutter_button.setEnabled(False)
         self.live.set_image(QImage())
         self.count_label.hide()
@@ -288,19 +313,21 @@ class BoothWindow(QMainWindow):
     def camera_finished(self, thread):
         if self.camera_thread is thread:
             self.camera_thread = None
+            self.retake_button.setEnabled(True)
         self.start_button.setEnabled(True)
         thread.deleteLater()
 
     def camera_failed(self, message):
-        self.countdown_timer.stop()
-        self.busy = False
         if self.quitting:
             return
-        self.shutter_button.setEnabled(False)
-        self.count_label.setText("Caméra indisponible")
-        restyle(self.count_label, "counting", False)
-        self.count_label.show()
-        self.show_page(self.page_name)
+        if self.page_name == "capture":
+            self.countdown_timer.stop()
+            self.busy = False
+            self.shutter_button.setEnabled(False)
+            self.count_label.setText("Caméra indisponible")
+            restyle(self.count_label, "counting", False)
+            self.count_label.show()
+            self.show_page("capture")
         QMessageBox.warning(self, "Caméra", message)
 
     def start_countdown(self):
@@ -335,6 +362,15 @@ class BoothWindow(QMainWindow):
             settings = copy.deepcopy(self.settings)
             self.run_job(lambda: create_session(photo_bytes, settings), self.on_processed, self.processing_failed)
             return
+        if self.manga and not self.settings.auto_transform:
+            self.busy = True
+            settings = copy.deepcopy(self.settings)
+            self.processing_title.setText("Préparation de l’aperçu…")
+            self.processing_note.hide()
+            self.processing_clock.reset()
+            self.show_page("processing")
+            self.run_job(lambda: create_session(photo_bytes, settings), self.show_photo_review, self.processing_failed)
+            return
         self.start_processing()
         settings = copy.deepcopy(self.settings)
         settings.prompt = self.session_prompt
@@ -345,6 +381,16 @@ class BoothWindow(QMainWindow):
             return finish_session(session, settings, manga=self.manga, key=key)
 
         self.run_job(work, self.on_processed, self.processing_failed)
+
+    def show_photo_review(self, session):
+        self.busy = False
+        if self.quitting:
+            return
+        self.session = session
+        self.original_preview.set_image(session.original)
+        self.retake_button.setEnabled(self.camera_thread is None)
+        self.show_page("photo_review")
+        self.arm_return()
 
     def start_processing(self):
         self.return_timer.stop()
@@ -360,7 +406,7 @@ class BoothWindow(QMainWindow):
         self.show_page("processing")
 
     def process_existing(self, keep_original):
-        if self.busy or not self.session:
+        if self.busy or self.quitting or not self.session:
             return
         self.start_processing()
         settings = copy.deepcopy(self.settings)
@@ -492,7 +538,7 @@ class BoothWindow(QMainWindow):
         self.session = None
 
     def open_settings(self):
-        if self.busy or self.page_name in {"capture", "processing"}:
+        if self.busy or self.page_name in {"capture", "photo_review", "processing"}:
             return
         self.return_timer.stop()
         dialog = SettingsDialog(self.settings, self)
@@ -527,7 +573,7 @@ class BoothWindow(QMainWindow):
                                       QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                       QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
-            if was_returning and self.page_name == "result" and not self.busy:
+            if was_returning and self.page_name in {"photo_review", "result"} and not self.busy:
                 self.arm_return()
             if was_counting and self.page_name == "capture" and self.camera_thread and self.camera_thread.isRunning():
                 self.countdown_timer.start(1000)

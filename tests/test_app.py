@@ -24,9 +24,9 @@ def wait_until(qt_app, condition, seconds=10):
     qt_app.processEvents()
 
 
-@pytest.mark.parametrize("manga", [False, True])
-def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga):
-    settings = Settings(output_dir=str(tmp_path), countdown=1, copies=2)
+@pytest.mark.parametrize("manga, auto_transform", [(False, True), (True, True), (False, False)])
+def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga, auto_transform):
+    settings = Settings(output_dir=str(tmp_path), countdown=1, copies=2, auto_transform=auto_transform)
     window = BoothWindow(settings)
     window.show()
     window.start_button.click()
@@ -45,6 +45,45 @@ def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga):
     wait_until(qt_app, lambda: not window.jobs)
     window.restart_button.click()
     assert window.page_name == "home"
+    assert window.close()
+
+
+def test_ai_photo_review_allows_retake_and_waits_for_validation(qt_app, tmp_path, monkeypatch):
+    transforms = []
+    prints = []
+
+    def transform(session, settings, **kwargs):
+        transforms.append((session.original, settings.prompt))
+        return finish_session(session, settings, **kwargs)
+
+    monkeypatch.setattr("myselfieai.app.finish_session", transform)
+    monkeypatch.setattr("myselfieai.app.print_image", lambda path, settings: prints.append(path))
+    settings = Settings(output_dir=str(tmp_path), countdown=1, auto_transform=False, auto_print=True,
+                        style_prompts={"BD": "Portrait de bande dessinée", "Manga": "Portrait manga"})
+    window = BoothWindow(settings)
+    window.show()
+    window.start_button.click()
+    window.style_buttons[0].click()
+
+    def capture_for_review():
+        wait_until(qt_app, lambda: window.shutter_button.isEnabled())
+        window.shutter_button.click()
+        wait_until(qt_app, lambda: window.page_name == "photo_review" and window.retake_button.isEnabled())
+        assert not window.original_preview.image.isNull()
+        assert window.session.final is None
+        assert not transforms and not prints
+
+    capture_for_review()
+    first_original = window.session.original
+    window.retake_button.click()
+    capture_for_review()
+    second_original = window.session.original
+    assert second_original != first_original
+    window.transform_button.click()
+    window.transform_button.click()
+    wait_until(qt_app, lambda: window.print_state == "submitted" and not window.jobs)
+    assert transforms == [(second_original, "Portrait de bande dessinée")]
+    assert prints == [window.session.final]
     assert window.close()
 
 
@@ -178,10 +217,12 @@ def test_settings_save_imports_frame_and_preserves_single_prompt(qt_app, tmp_pat
     dialog = SettingsDialog(Settings())
     dialog.template.setText(str(frame))
     dialog.countdown.setValue(6)
+    dialog.auto_transform.setChecked(False)
     dialog.prompt.setPlainText("My custom manga prompt")
     dialog.save()
     loaded = Settings.load(root)
     assert loaded.countdown == 6
+    assert loaded.auto_transform is False
     assert loaded.prompt == "My custom manga prompt"
     assert loaded.template != str(frame)
     assert loaded.template.startswith(str(root / "assets"))

@@ -80,6 +80,10 @@ class SettingsDialog(QDialog):
         camera_form.addRow("Retour à l’accueil (s)", self.return_seconds)
 
         ai_form = self.tab("Paramètres IA")
+        self.auto_transform = QCheckBox("Transformer automatiquement après la prise")
+        self.auto_transform.setChecked(settings.auto_transform)
+        self.auto_transform.setToolTip("Décochez pour afficher la photo originale et attendre la validation de l’invité.")
+        ai_form.addRow(self.auto_transform)
         self.provider = self.combo([("OpenAI — API", "openai"), ("Local — sur ce PC", "local")], settings.ai_provider)
         ai_form.addRow("Moteur", self.provider)
         self.openai_model = QLineEdit(settings.openai_model)
@@ -318,6 +322,7 @@ class SettingsDialog(QDialog):
         value.mode = self.mode.currentData()
         value.countdown = self.countdown.value()
         value.return_seconds = self.return_seconds.value()
+        value.auto_transform = self.auto_transform.isChecked()
         value.ai_provider = self.provider.currentData()
         value.openai_model = self.openai_model.text().strip()
         value.openai_quality = self.openai_quality.currentData()
