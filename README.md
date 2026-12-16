@@ -1,12 +1,25 @@
-# MySelfieAI — prototype Windows 11
+# MySelfieAI — Windows et Ubuntu
+
+MySelfieAI partage la même interface tactile et le même traitement sur les deux plateformes.
+
+- **Windows 11 x64** · [installation, EDSDK, DNP et DirectML](MATERIEL.md).
+- **Ubuntu 24.04 LTS amd64** · [installation du paquet, libgphoto2, CUPS et OpenAI](linux/README.md).
+- [État des validations logicielles et matérielles](COMPATIBILITE.md).
+- [Branches, construction et publication des deux distributions](GITHUB.md).
 
 Application tactile de prise de vue pour MySelfieBooth. Une photo par session,
 classique ou manga, cadre PNG importé et impression. Pas de gestion d’événements.
 
-## Installation rapide — version 0.5.0
+## Préparation matérielle et version Windows
+
+Le guide [matériel](MATERIEL.md) détaille les réglages Canon, les formats DNP,
+le diagnostic Windows et le banc de validation. Le dossier construit contient
+un exécutable autonome et le script `windows/Creer_raccourci_EXE.cmd`.
+
+## Installation rapide
 
 Au premier lancement, l'assistant **Préparons votre photobooth** recherche le
-Canon USB, les DLL Canon déjà présentes et les files DS620 avec un format 4 × 6.
+Canon reconnu par EDSDK, les DLL Canon déjà présentes et les files DS620 avec un format 4 × 6.
 **Utiliser le matériel trouvé** applique les propositions ; **Garder mes réglages**
 continue sans les appliquer. Les styles, clés, copies et options d'impression
 existants sont conservés. Une file Windows détectée ne prouve pas une connexion
@@ -19,7 +32,7 @@ USB ni une sortie papier.
 | Préparer le Canon | Importer ou déposer le ZIP officiel : sélection des DLL compatibles et copie dans un dossier local durable |
 | Préparer la DS620 | **Installer le pilote DS620** télécharge le paquet officiel vérifié puis ouvre son installateur avec la confirmation administrateur Windows |
 | Vérifier le Canon | **Tester l'aperçu Canon** ouvre le live view sans prendre de photo |
-| Refaire la préparation | **Paramètres → Installation rapide** ou `windows/Configurer.cmd` |
+| Refaire la préparation | `windows/Configurer.cmd` |
 
 Le téléchargement du SDK nécessite toujours l'accès développeur Canon. Aucun
 pilote, prise de photo, impression ou appel IA n'est lancé à la simple détection.
@@ -30,23 +43,22 @@ DNP vérifié. Si le fabricant change son paquet, utiliser son site ou mettre l'
 
 ![Assistant de préparation Qt](exemples/apercu_installation.png)
 
-## Canon 550D et DNP DS620
+## Canon EOS et DNP DS620
 
 | Matériel | Ajout dans le logiciel | Préparation sur le PC |
 | --- | --- | --- |
-| Canon EOS 550D | Session EDSDK, live view, déclenchement AF selon le boîtier et téléchargement du JPEG ; test opérateur sans déclencher | SDK Canon Windows x64 officiel, DLL et dépendances du même paquet, USB, mode photo/JPEG ; fermer EOS Utility/dslrBooth |
+| Canon EOS | Détection du modèle par EDSDK, Live View selon le boîtier, déclenchement, autofocus et transfert JPEG selon les fonctions disponibles | SDK Canon Windows x64 officiel, DLL et dépendances du même paquet, USB, mode photo/JPEG ; fermer EOS Utility/dslrBooth |
 | DNP DS620 | Profil 4 × 6, vérification du papier déclaré par le pilote, diagnostic sans imprimer, copies gérées une fois | Pilote DS620 Windows 11 officiel, papier/ruban, choix de la file et du profil dans Impression |
 
-Utiliser d'abord **Installation rapide**. Les réglages manuels restent disponibles :
-dans **Caméra**, choisir **Canon EOS 550D — EDSDK**, sélectionner le dossier
-contenant `EDSDK.dll`, puis tester l’aperçu et Enregistrer. Dans **Impression**,
+Le SDK officiel peut aussi être déposé dans `sdk/canon/` à la racine du projet ou à côté de `MySelfieAI.exe` (`sdk/canon/EDSDK.dll` et les DLL dépendantes du même paquet). La détection vérifie l'architecture et conserve les anciens chemins compatibles. Aucun binaire Canon n'est fourni ; utiliser les DLL officielles autorisées.
+
+Sous Windows, un profil neuf utilise **Canon EOS automatique**. Brancher et allumer le Canon suffit si le SDK compatible est déjà installé. Sans SDK, ce mode démarre en simulation avec une indication à l’écran. **Canon EOS — EDSDK** force la source Canon et affiche le diagnostic si la liaison échoue. **Webcam USB** reste une source distincte et les profils existants gardent leur sélection.
+
+À chaque session Canon, MySelfieAI affiche le modèle réellement connecté et donne la priorité aux **550D**, puis aux **600D** si plusieurs appareils sont reconnus. Dans **Impression**,
 **Actualiser les imprimantes**, sélectionner la DS620 et vérifier le papier.
 Le test d’impression réel consomme une feuille.
 
-Le code est fourni et testé avec des interfaces SDK/pilote simulées. Les DLL
-Canon et les pilotes propriétaires ne sont pas inclus dans les sources. Leur
-installation sur Windows reste une action opérateur. Aucun essai physique n’a été réalisé ici. Procédure complète,
-sources officielles, limites et version EXE : [MATERIEL.md](MATERIEL.md).
+Le 550D, le 600D et certains hybrides sont couverts par des tests automatisés avec un double du SDK. La reconnaissance par EDSDK, un aperçu reçu et une capture JPEG validée sur une borne sont trois résultats distincts. Voir la procédure de validation physique et les limites dans [MATERIEL.md](MATERIEL.md).
 Le lanceur `windows/Aide_materiel.cmd` ouvre les sites fabricants.
 Les aperçus [Caméra](exemples/apercu_camera.png) et
 [Impression](exemples/apercu_impression.png) proviennent de l’interface Qt réelle.
@@ -58,7 +70,7 @@ le résultat : **Traitement : 6,4 s** (exemple). Il mesure le délai de récepti
 de la capture au résultat du traitement : sauvegarde, chargement local ou appel
 API, transformation et composition. Le compte à rebours photo et l’impression
 se font en dehors de cette mesure. En cas d’échec, la durée de la tentative reste
-visible ; Réessayer repart de zéro. Recommencer réinitialise l’affichage.
+visible ; Réessayer repart de zéro. Terminer ramène à l’accueil.
 Le même compteur est disponible dans l’essai sur photo de l’opérateur.
 
 Ce temps réel permet de comparer les essais à l’objectif de 5 à 7 secondes ;
@@ -71,7 +83,7 @@ En cas d’erreur Local, **Détails** ouvre une fenêtre défilante avec **Copie
 indique l’étape, le type d’erreur, le code de sortie, les versions Python/torch/
 DirectML/diffusers/transformers et le GPU quand le worker les communique.
 Une trace limitée aux fichiers, fonctions et numéros de ligne facilite le dépannage.
-Le texte est conservé dans `diagnostic_ia.txt`, à côté de l’original ; le prompt,
+Le texte est conservé dans `diagnostic_ia.txt` dans les données locales de la session ; le prompt,
 les chemins complets et les sorties brutes du processus n’y sont pas recopiés.
 Copier ou Fermer ne déclenche aucun nouveau calcul ni aucune impression.
 
@@ -85,11 +97,12 @@ Source : https://github.com/microsoft/DirectML/issues/602
 Après la mise à jour, relancer le logiciel et refaire un test manuel. Ce changement
 de code ne demande pas de retélécharger le modèle ni de compiler le logiciel.
 
-## Onglets et styles personnalisés — version 0.3.1
+## Onglets et styles personnalisés
 
-Les paramètres séparent **Caméra**, **Impression** (imprimante, copies,
-format, cadre et dossier de sauvegarde) et **Paramètres IA**. Ce dernier propose
-exactement deux moteurs, communs à tous les styles :
+Les paramètres séparent **Général** (événement et dossier des photos),
+**Caméra**, **Impression** (imprimante, copies et format),
+**Templates** (cadre PNG et placement) et **Paramètres IA**. Dans **Paramètres IA**,
+le sous-onglet **Moteur** donne accès aux deux moteurs, communs à tous les styles :
 
 | Moteur | Paramètres et fonctionnement |
 | --- | --- |
@@ -101,7 +114,7 @@ OpenAI et le prompt Manga. **Enregistrer** conserve le moteur choisi ; **Annuler
 abandonne le changement. Gemini et Simulation restent compatibles dans les anciens
 profils et les tests, sans apparaître dans ce sélecteur.
 
-Chaque style a son propre onglet avec un nom, un prompt et un bouton de test.
+Chaque style a son propre sous-onglet avec un nom, un prompt et un bouton de test.
 **+ Ajouter un style** permet de créer par exemple « Années 80 ». Le nom est
 modifiable ; **Supprimer ce style** retire l’onglet après confirmation. Il faut
 conserver au moins un style, avec des noms uniques et des prompts non vides.
@@ -109,7 +122,11 @@ conserver au moins un style, avec des noms uniques et des prompts non vides.
 **Annuler** abandonne les changements. L’ancien prompt personnalisé est repris
 sans modification dans le premier onglet **Manga**.
 
-Les styles enregistrés apparaissent dans le choix invité, à côté de **Classique**.
+Dans chaque sous-onglet, **Pour les invités** permet d’activer ou de désactiver
+le style. Après **Enregistrer**, seuls les styles activés apparaissent dans le
+choix invité, à côté de **Classique**. Le prompt d’un style désactivé reste
+modifiable et disponible pour les essais opérateur. Si tous les styles sont
+désactivés, la borne utilise le mode classique.
 La liste défile lorsque nécessaire. Chaque bouton applique uniquement son prompt,
 y compris lors d’un nouvel essai après une erreur. Les tests de styles utilisent
 les réglages saisis, sans nécessiter un enregistrement préalable.
@@ -150,17 +167,17 @@ les textes personnalisés et les styles déjà enregistrés restent conservés.
 Chaque style possède un seul prompt, modifiable et envoyé tel quel.
 Ce changement ne garantit pas l’acceptation d’une demande par la modération.
 
-**Aucun recadrage logiciel :** `manga.png` garde la largeur et la hauteur de
-`original.jpg` après correction de l’orientation EXIF. La résolution native de
+**Aucun recadrage logiciel :** `manga.jpg` garde la largeur et la hauteur de
+la photo dans **Originals** après correction de l’orientation EXIF. La résolution native de
 génération dépend du modèle ; son résultat est ajusté sans étirement ni découpe,
 avec des marges blanches si les proportions diffèrent. La taille demandée à
 OpenAI suit au plus près le ratio d’origine dans les limites documentées.
 
-Sans cadre, `impression.jpg` garde aussi ces dimensions. Avec un cadre importé,
-seule la composition d’impression utilise le format papier choisi ; la photo
-entière est placée dans la zone prévue, avec des marges si nécessaire. Les anciens
-points de recadrage sont ignorés. Le pilote adapte la photo au papier 10 × 15 cm
-sans découpe logicielle ; les marges matérielles restent à vérifier sur la DNP.
+Sans cadre, le JPEG dans **Prints** est réduit si nécessaire à la taille du papier à
+300 dpi, en conservant ses proportions. Avec un cadre importé,
+la composition d’impression utilise le format papier choisi et remplit la zone photo
+par défaut avec un recadrage centré au besoin. Le pilote adapte le résultat au papier
+10 × 15 cm. Les marges matérielles restent à vérifier sur la DNP.
 
 Le diagnostic de modération indique l’étape (entrée ou résultat) et les catégories
 publiques quand OpenAI les fournit. La cause exacte peut rester inconnue. Aucun
@@ -188,7 +205,7 @@ le paramètre refusé, le modèle et la référence de requête lorsqu’ils son
 Le logiciel distingue notamment crédit/plafond API, vérification de l’organisation,
 modèle, image et paramètre refusés. Un motif non reconnu est signalé sans supposer
 une cause. Le diagnostic reste accessible dans l’essai IA des paramètres et est
-enregistré dans `diagnostic_ia.txt`, à côté de l’original de la session.
+enregistré dans `diagnostic_ia.txt` dans les données locales de la session.
 Le corps HTTP brut, la clé, la photo et le prompt ne sont pas inclus. Aucun nouvel
 appel n’est déclenché par Détails ou Copier ; Réessayer reste une action manuelle.
 Un refus antérieur à cette version ne peut pas être reconstitué : faire un nouvel
@@ -198,7 +215,7 @@ essai explicite après la mise à jour pour obtenir le diagnostic.
 
 Accueil avec un seul bouton **Commencer** au centre. Choix **Classique / Manga**
 en grands boutons, compte à rebours superposé à la photo,
-puis grands boutons **Imprimer / Recommencer** sous le résultat. Les slogans,
+puis grands boutons **Imprimer / Terminer** sous le résultat. Les slogans,
 paragraphes, indicateurs techniques et étapes ont été retirés des écrans invités.
 Le bouton Commencer mesure 540 × 150 pixels logiques ; les actions de capture et
 de résultat ont une hauteur de 100 pixels. La disposition est vérifiée à 900 × 650.
@@ -215,6 +232,24 @@ Les aperçus du [choix du portrait](exemples/apercu_choix.png), du
 [mode local](exemples/apercu_ia_locale.png), du
 [prompt Manga](exemples/apercu_style_manga.png) et de
 [l’essai IA](exemples/apercu_test_ia.png) proviennent des vraies fenêtres Qt.
+
+## Préparer un événement
+
+Dans **Paramètres → Général**, créer ou sélectionner un événement, puis vérifier
+son **Dossier parent**. L’application crée un dossier au nom de l’événement avec
+**Originals** et **Prints**. Un nouvel événement commence sans cadre.
+Le bouton **Configurer le template** ouvre **Templates**,
+où l’on choisit le PNG et règle le placement de la photo. Le format et
+l’orientation choisis dans **Impression** sont mémorisés avec l’événement.
+**Enregistrer** applique la sélection aux prochaines prises. Le premier
+événement reprend les réglages existants et utilise un sous-dossier à son nom.
+Les sessions précédentes restent dans leurs dossiers.
+Retirer un événement de la liste conserve ses fichiers sur le disque.
+
+L’**Image d’accueil** accepte un PNG, un JPEG ou un WebP. Elle est affichée
+sans recadrage et s’enregistre avec l’événement. Le logo MySelfieBooth
+apparaît avec le visuel d’accueil par défaut. Effacer le champ rétablit ce
+visuel. Pour lancer une session, appuyer sur **Commencer**.
 
 ## Mises à jour sans recompilation
 
@@ -277,8 +312,8 @@ ni configuration de capture pour cette première génération.
    choisis explicitement d’enregistrer sur le NAS).
 4. L'assistant propose le matériel détecté. Pour tester sans matériel, cliquer
    **Garder mes réglages**, puis **Commencer**, classique ou manga et prendre une photo.
-   Les réglages initiaux utilisent une illustration locale et le mode **PDF (test)**.
-   Aucun crédit API ni papier n’est consommé.
+   Les réglages initiaux utilisent une illustration locale. La photo est enregistrée
+   dans le dossier de l’événement. L’impression est une action séparée.
 
 Le raccourci lance une application de bureau Python/Qt, sans navigateur.
 En haut à droite, **Réduire** place l’application dans la barre des tâches sans
@@ -323,16 +358,17 @@ le Bureau Windows puis de lancer `windows/Installer_et_lancer.cmd` depuis cette 
 | Paramètres IA | Clé API | Ta clé OpenAI, à saisir ici uniquement |
 | Paramètres IA | Qualité | Standard |
 | Manga | Prompt | Animation japonaise / aquarelle, prérempli et modifiable |
-| Impression | Cadre PNG | Laisser vide pour le premier essai |
-| Impression | Imprimante | PDF (test) |
+| Templates | Cadre PNG | Laisser vide pour le premier essai |
+| Impression | Imprimante | DNP DS620, si un tirage est souhaité |
 | Impression | Impression automatique | Désactivée pour le premier essai |
 
 Enregistrer, puis **Commencer → Manga → Prendre la photo**.
 Avec OpenAI sélectionné, une capture simulée depuis une photo importée produit
 une vraie génération API : le fournisseur peut donc la facturer.
-Pour imprimer sur papier ensuite, sélectionner l’imprimante Windows installée.
+Pour imprimer sur papier ensuite, sélectionner la file DNP DS620 dans **Impression**.
 
-La roue dentée ouvre Caméra, Impression, Paramètres IA puis un onglet par style.
+La roue dentée ouvre les paramètres opérateur. **Paramètres IA** regroupe le
+sous-onglet **Moteur** et les sous-onglets des styles.
 Elle est disponible à l’accueil et sur le résultat. Pendant la capture et le traitement,
 les changements de réglages sont désactivés.
 
@@ -340,13 +376,13 @@ les changements de réglages sont désactivés.
 | --- | --- |
 | Simulation | Photo importée ou illustration fournie ; aucun appareil requis |
 | Webcam USB | Aperçu et capture via OpenCV ; essayer les index 0, 1, 2… |
-| Canon 550D | Connecteur EDSDK live view + JPEG, DLL externes ; validation matérielle Windows nécessaire |
+| Canon EOS | Détection et pilotage selon les possibilités du SDK ; validation matérielle par modèle |
 | IA simulation (ancien profil / tests) | Filtre local de démonstration ; **ce n’est pas du manga généré par IA** |
 | IA OpenAI | Transformation réelle par l’API Images avec ta clé OpenAI |
 | IA Gemini (ancien profil) | Connecteur conservé, absent du panneau de configuration courant |
 | Classique / manga / choix | Limiter le parcours ou laisser l’invité choisir |
 | Impression automatique | Envoie le résultat final après capture ou après génération IA |
-| PDF (test) | Écrit le PDF à côté de la composition finale, sans imprimante |
+| DNP DS620 | Sélectionne une file Windows dont le pilote correspond à la DS620 |
 
 Le compte à rebours et le délai de retour sont réglables. Le retour à l’accueil
 intervient après l’affichage du résultat, et se suspend pendant l’impression ou les
@@ -354,14 +390,24 @@ paramètres. Un incident d’impression reste affiché pour intervention opérat
 
 ### Importer un cadre
 
+Si le PNG possède une seule ouverture rectangulaire transparente, la photo est centrée
+dans cette ouverture. Si la scène est couchée dès l’aperçu Canon, sélectionner
+**Paramètres → Caméra → Rotation du Canon**. La rotation s’applique à l’aperçu et au
+résultat. Le JPEG original reste disponible dans le dossier de session.
+
+Dans **Paramètres → Templates → Régler la zone photo**, tracer le rectangle dans
+l’aperçu. Glisser le rectangle pour le déplacer et tirer un coin pour le redimensionner.
+Essayer le placement avec une photo locale. **Remplir avec recadrage** est activé
+par défaut. Décocher cette option pour conserver la photo entière. Cliquer sur **Appliquer**, puis
+**Enregistrer**. Le placement est retrouvé quand le même PNG est sélectionné à nouveau.
+
 - Créer le cadre dans Canva, Photoshop ou un autre outil et l’exporter en **PNG transparent**.
 - Format paysage **3:2**, idéalement 1772 × 1181 pixels ; portrait **2:3**,
   idéalement 1181 × 1772 pixels (100 × 150 mm à 300 dpi).
 - Un cadre non transparent ou de mauvaises proportions est refusé pour éviter
   de masquer la photo ou de déformer les textes.
-- Importer le PNG et choisir le format dans **Impression**.
-- Cliquer sur **Aperçu**, puis enregistrer. La photo entière est centrée dans
-  la zone du cadre ; des marges peuvent apparaître si les proportions diffèrent.
+- Importer le PNG dans **Templates** et choisir le format dans **Impression**.
+- Cliquer sur **Aperçu du cadre**, puis enregistrer.
 - Les cadres importés sont copiés dans les données locales de l’application.
 - Effacer le chemin du cadre pour imprimer sans cadre. Aucun éditeur n’est intégré.
 
@@ -409,7 +455,7 @@ Enregistrer conserve le moteur sélectionné ; Annuler conserve le profil charg�
 Si le coffre Windows échoue, l’application signale l’erreur sans écrire la clé
 dans un fichier en clair.
 
-### Canon EOS 550D
+### Canon EOS
 
 `myselfieai/canon.py` expose `read()`, `capture()` et `close()` via le SDK Canon
 officiel. Toute la session s’exécute dans le thread caméra, avec transfert du
@@ -422,10 +468,15 @@ Préparation des DLL, USB, objectif et tests matériels : [MATERIEL.md](MATERIEL
 
 Installer le pilote Windows du modèle DNP, puis choisir l’imprimante et le papier
 10 × 15 cm / 4 × 6 pouces dans ses préférences. Cliquer **Actualiser les imprimantes**
-si elle vient d’être installée. Les copies vont de 1 à 5. **Tester l’impression** utilise une
-illustration de test ; avec une imprimante réelle, cela consomme du papier.
+si elle vient d’être installée. Sur l’écran du résultat, **Imprimer** ouvre le
+choix de 1 à 5 copies. Confirmer pour envoyer le tirage. **Copies par défaut**
+initialise le choix et fixe la quantité en impression automatique. **Tester l’impression**
+utilise une illustration de test ; avec une imprimante réelle, cela consomme du papier.
 
-L’application compose un JPEG à 300 dpi et imprime via Qt/Windows sans boîte de dialogue.
+L’application compose un JPEG à 300 dpi et transmet le travail au pilote via Qt/Windows.
+Quand une seule DS620 est disponible, elle est utilisée automatiquement pour le 10 × 15.
+Avec plusieurs files, choisir la DS620 voulue. Le format bandes avec coupe 2 pouces
+demande toujours de sélectionner la file dédiée.
 Elle choisit un format 100 × 150 mm ou un format 4 × 6 compatible exposé par le pilote.
 Le profil **DNP DS620** privilégie le 101,6 × 152,4 mm déclaré par le pilote et
 refuse l’envoi si aucun papier photo compatible n’est proposé. Les préférences
@@ -439,6 +490,13 @@ par Windows. En cas d’échec ou d’incertitude, vérifier la file avant de r�
 éviter une copie supplémentaire. La composition reste accessible pour une réimpression
 manuelle depuis Windows, même après redémarrage de l’application.
 
+Sur l’accueil, **Galerie** permet de parcourir les prises de vue par événement
+ou d’afficher **Tous les événements**, avec les anciennes sessions encore sur
+le disque. La galerie affiche l’original et le tirage quand ces fichiers sont
+disponibles. **Réimprimer** ouvre le choix des copies et envoie le JPEG déjà composé
+à la DNP DS620, sans relancer l’IA ni appliquer à nouveau le template. Les anciens
+tirages proposent de vérifier le format et l’orientation avant l’envoi.
+
 ## Fichiers et journaux
 
 Par défaut, données dans `%LOCALAPPDATA%\MySelfieAI` :
@@ -447,11 +505,15 @@ Par défaut, données dans `%LOCALAPPDATA%\MySelfieAI` :
 - `assets` : cadres et images de simulation importés.
 - `myselfieai.log` : journal tournant (1 Mo × 3 fichiers au maximum).
 - `tests` : compositions et PDF des tests opérateur.
-- `photos` ou dossier choisi : un sous-dossier horodaté et unique par session.
+- `photos` ou dossier parent choisi : un dossier par événement avec `Originals` et `Prints`.
+- `sessions` : les fichiers de travail `manga.jpg`, de diagnostic et les reçus `impression.json`.
 
-Une session conserve `original.jpg`, `manga.png` si généré, `impression.jpg`,
-éventuellement `impression.pdf`, et `impression.json` après un envoi.
-L’original est enregistré avant l’appel API. Il n’y a pas de suppression automatique.
+Pour chaque prise, **Originals** contient le JPEG envoyé par le Canon. **Prints**
+contient la composition JPEG destinée au tirage DNP, avec le même nom horodaté
+que l’original.
+L’original est enregistré avant l’appel API.
+L’IA en ligne reçoit un JPEG de 1 280 px maximum sur le côté le plus long.
+OpenAI renvoie un JPEG. Le moteur local traite un PNG temporaire à la résolution de calcul choisie.
 Les journaux ne contiennent ni clé, ni requête API, ni contenu des photos.
 
 ## Construire une version .exe
@@ -463,6 +525,17 @@ Il crée `dist\MySelfieAI\MySelfieAI.exe` dans la copie locale sous
 **Distribuer tout le dossier `dist\MySelfieAI`**, pas seulement le `.exe`.
 Python n’est plus requis sur les autres PC recevant ce dossier complet.
 
+L’installation Windows vérifie au démarrage les versions publiques MySelfieAI
+sur GitHub. Si une version plus récente est disponible, **Mettre à jour**
+télécharge le paquet, contrôle son empreinte et redémarre la borne. **Plus tard**
+permet de poursuivre la session normalement. L’installation réutilise le SDK
+Canon déjà présent et les données de l’utilisateur.
+
+Pour les versions destinées aux bornes, construire le paquet avec
+`windows/Construire_installateur.py --mise-a-jour-publique`. Publier le fichier
+`MySelfieAI-Mise-a-jour-<version>-Windows-x64.exe` dans une Release publique
+avec la balise `booth-v<version>`. Les brouillons et les préversions GitHub
+ne sont pas proposés sur les bornes.
 La construction doit se faire sous Windows. Aucun `.exe` Windows n’est fourni dans
 cette archive : il ne peut pas être compilé/validé nativement dans l’environnement Linux
 utilisé ici. Le script est livré, mais sa réussite sous Windows reste à vérifier.
@@ -480,7 +553,7 @@ Voir **VERIFICATION.md** pour les résultats réellement obtenus et les limites 
 | `settings_ui.py` | Paramètres opérateur |
 | `camera.py` | Sources caméra et thread d’acquisition |
 | `ai.py` | Connecteurs OpenAI, Gemini et simulation |
-| `canon.py` | Liaison ctypes EDSDK Canon 550D ; DLL fournies séparément |
+| `canon.py` | Liaison ctypes EDSDK Canon EOS ; DLL fournies séparément |
 | `images.py` | Conservation des dimensions, simulation et superposition du cadre |
 | `printing.py` | Pilote Windows/Qt et PDF |
 | `workflow.py` | Sauvegarde des sessions et traitement |

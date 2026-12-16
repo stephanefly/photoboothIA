@@ -7,6 +7,11 @@ from myselfieai.config import (Settings, ensure_yaml_config, get_api_key,
                               read_yaml_api_key)
 
 
+@pytest.fixture(autouse=True)
+def windows_adapter(monkeypatch):
+    monkeypatch.setattr("myselfieai.platforms.is_linux", lambda: False)
+
+
 @pytest.fixture
 def yaml_file(tmp_path, monkeypatch):
     path = tmp_path / "config.yaml"

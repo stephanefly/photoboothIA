@@ -2,28 +2,36 @@ import argparse
 import copy
 import logging
 from logging.handlers import RotatingFileHandler
+import os
+from pathlib import Path
 import sys
 
 from PySide6.QtCore import QEvent, QTimer, Qt
-from PySide6.QtGui import QImage, QKeySequence, QShortcut
+from PySide6.QtGui import QIcon, QImage, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QMainWindow,
                               QMessageBox, QProgressBar, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from .camera import CameraThread
 from .config import Settings, data_dir, get_api_key
+from .desktop_update_ui import DesktopUpdateController
+from .desktop_updates import installed_app
+from .gallery_ui import GalleryPage
 from .local_ai import local_ready
 from .instance import acquire_app_lock
-from .printing import PDF_PRINTER, print_image
+from .printing import print_image
 from .settings_ui import SettingsDialog
-from .widgets import ElapsedTimeLabel, ImageView, Job, STYLESHEET, button, label, panel, restyle, show_diagnostic
+from .widgets import (ElapsedTimeLabel, HomeSurface, ImageView, Job, PrintCopiesDialog, STYLESHEET, StudioSurface, button,
+                      label, load_brand_fonts, panel, restyle, show_diagnostic)
 from .workflow import create_session, finish_session, write_print_receipt
 from .windows_shortcuts import repair_update_shortcut
+from . import platforms
 
 
 class BoothWindow(QMainWindow):
     def __init__(self, settings=None):
         super().__init__()
         self.settings = settings or Settings.load()
+        self.canon_session = False
         self.setWindowTitle("MySelfieAI · MySelfieBooth")
         self.setMinimumSize(900, 650)
         self.resize(1200, 800)
@@ -35,6 +43,9 @@ class BoothWindow(QMainWindow):
         self.manga = False
         self.session_prompt = self.settings.prompt
         self.print_state = "idle"
+        self.print_copies = self.settings.copies
+        self.copy_dialog = None
+        self.uncertain_reprints = set()
         self.page_name = "home"
         self.remaining = 0
         self.countdown_timer = QTimer(self)
@@ -45,47 +56,46 @@ class BoothWindow(QMainWindow):
         self.quit_timer = QTimer(self)
         self.quit_timer.setInterval(100)
         self.quit_timer.timeout.connect(self.finish_quit)
+        self.desktop_updates = DesktopUpdateController(self) if installed_app() is not None else None
 
-        root = QWidget()
+        root = StudioSurface()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
         layout.setContentsMargins(24, 16, 24, 14)
         layout.setSpacing(14)
         header = QHBoxLayout()
-        header.setSpacing(8)
+        header.setSpacing(10)
         mark = label("MS", "brandMark", True)
         mark.setFixedSize(42, 42)
         header.addWidget(mark)
         header.addWidget(label("MYSELFIEBOOTH", "brand"))
         header.addStretch()
         self.home_button = button("Accueil", self.go_home, True)
-        self.home_button.setMinimumHeight(44)
         self.gear = button("⚙", self.open_settings, True)
         self.gear.setAccessibleName("Paramètres")
-        self.gear.setFixedWidth(52)
-        self.gear.setMinimumHeight(44)
+        self.gear.setProperty("iconOnly", True)
         self.gear.setToolTip("Paramètres opérateur")
         self.window_button = button("Plein écran", self.toggle_fullscreen, True)
         self.window_button.setToolTip("Basculer entre fenêtre redimensionnable et plein écran (F11)")
         self.minimize_button = button("Réduire", self.showMinimized, True)
         self.minimize_button.setToolTip("Réduire dans la barre des tâches sans quitter")
-        for control in (self.window_button, self.minimize_button):
-            control.setMinimumHeight(44)
         self.quit_button = button("Quitter", self.request_quit, True)
-        self.quit_button.setMinimumHeight(44)
         for control in (self.home_button, self.gear, self.window_button, self.minimize_button):
             control.setObjectName("chromeButton")
         self.quit_button.setObjectName("quitButton")
-        header.addWidget(self.home_button)
-        header.addWidget(self.gear)
-        header.addWidget(self.window_button)
-        header.addWidget(self.minimize_button)
-        header.addWidget(self.quit_button)
+        for control in (self.home_button, self.gear, self.window_button, self.minimize_button, self.quit_button):
+            control.setProperty("headerAction", True)
+            control.setMinimumWidth(96)
+            header.addWidget(control)
+        self.gear.setFixedWidth(64)
         layout.addLayout(header)
         self.stack = QStackedWidget()
         layout.addWidget(self.stack, 1)
         self.pages = {}
         self.build_home()
+        self.gallery = GalleryPage(self.run_job)
+        self.gallery.reprint_requested.connect(self.choose_gallery_copies)
+        self.pages["gallery"] = self.stack.addWidget(self.gallery)
         self.build_choice()
         self.build_capture()
         self.build_processing()
@@ -94,8 +104,9 @@ class BoothWindow(QMainWindow):
         self.refresh_settings()
         self.show_page("home")
 
-    def page(self, name):
-        widget = QWidget()
+    def page(self, name, widget=None):
+        if widget is None:
+            widget = QWidget()
         layout = QVBoxLayout(widget)
         layout.setSpacing(14)
         layout.setContentsMargins(0, 10, 0, 8)
@@ -103,15 +114,28 @@ class BoothWindow(QMainWindow):
         return layout
 
     def build_home(self):
-        page = self.page("home")
-        page.addStretch()
         self.start_button = button("Commencer", self.begin)
         self.start_button.setObjectName("guestButton")
         self.start_button.setFixedSize(540, 150)
+        self.home_surface = HomeSurface(self.start_button)
+        page = self.page("home", self.home_surface)
+        page.setContentsMargins(0, 10, 0, 20)
+        self.gallery_button = button("Galerie", self.open_gallery, True)
+        self.gallery_button.setFixedSize(248, 64)
+        page.addSpacing(self.gallery_button.height() + page.spacing())
+        page.addStretch()
         page.addWidget(self.start_button, 0, Qt.AlignmentFlag.AlignHCenter)
-        self.home_notice = label("", "muted", True)
+        self.home_notice = label("", "homeNotice", True)
+        self.home_notice.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         page.addWidget(self.home_notice)
         page.addStretch()
+        page.addWidget(self.gallery_button, 0, Qt.AlignmentFlag.AlignHCenter)
+
+    def open_gallery(self):
+        if self.busy or self.quitting or self.page_name != "home":
+            return
+        self.show_page("gallery")
+        self.gallery.load(copy.deepcopy(self.settings))
 
     def build_choice(self):
         page = self.page("choice")
@@ -139,6 +163,10 @@ class BoothWindow(QMainWindow):
         page = self.page("capture")
         self.live = ImageView()
         page.addWidget(self.live, 1)
+        self.canon_status = label('', 'muted', True)
+        self.canon_status.setWordWrap(True)
+        self.canon_status.hide()
+        page.addWidget(self.canon_status)
         overlay = QVBoxLayout(self.live)
         self.count_label = label("", "countdown", True)
         self.count_label.hide()
@@ -187,29 +215,39 @@ class BoothWindow(QMainWindow):
         controls = QWidget()
         controls.setMinimumWidth(816)
         controls.setMaximumWidth(1080)
-        actions = QHBoxLayout(controls)
+        actions = self.result_actions = QGridLayout(controls)
         actions.setContentsMargins(0, 0, 0, 0)
         actions.setSpacing(18)
+        actions.setColumnStretch(0, 1)
+        actions.setColumnStretch(1, 1)
         self.retry_ai = button("Réessayer l’IA", lambda: self.process_existing(False))
         self.keep_photo = button("Garder l’original", lambda: self.process_existing(True), True)
-        self.print_button = button("Imprimer", self.submit_print)
-        self.restart_button = button("Recommencer", self.go_home, True)
+        self.print_button = button("Imprimer", self.choose_print_copies)
+        self.restart_button = button("Terminer", self.go_home, True)
         for control in [self.print_button, self.retry_ai, self.keep_photo, self.restart_button]:
             control.setObjectName("guestButton")
             control.setProperty("compact", True)
             control.setMinimumSize(260, 100)
-            actions.addWidget(control, 1)
+        self.print_button.setMinimumWidth(288)
+        actions.addWidget(self.print_button, 0, 0)
+        actions.addWidget(self.retry_ai, 0, 0)
+        actions.addWidget(self.keep_photo, 0, 1)
+        actions.addWidget(self.restart_button, 0, 1)
         for control in (self.retry_ai, self.keep_photo):
             control.hide()
         page.addWidget(controls, 0, Qt.AlignmentFlag.AlignHCenter)
 
     def show_page(self, name):
         self.page_name = name
+        self.centralWidget().set_home(name == "home")
         self.stack.setCurrentIndex(self.pages[name])
         self.gear.setEnabled(not self.busy and name not in {"capture", "processing"})
         self.home_button.setEnabled(not self.busy)
 
     def refresh_settings(self):
+        studio = self.centralWidget()
+        studio.set_home_image(self.settings.home_image)
+        self.home_surface.set_logo_visible(studio.home_image.isNull())
         key_available = (local_ready() if self.settings.ai_provider == "local" else
                          self.settings.ai_provider == "simulation" or bool(get_api_key(self.settings.ai_provider)))
         styles = self.settings.available_styles()
@@ -229,7 +267,7 @@ class BoothWindow(QMainWindow):
                 self.choice_grid.addWidget(control, index // 2, index % 2)
                 self.style_buttons.append(control)
             self._choice_styles = list(styles)
-            self.manga_button = self.style_buttons[0]
+            self.manga_button = next(iter(self.style_buttons), None)
         for control in self.style_buttons:
             control.setEnabled(key_available)
         self.choice_note.setText(
@@ -239,8 +277,8 @@ class BoothWindow(QMainWindow):
             "Photo envoyée à l’IA" if key_available else
             "Manga indisponible · styles IA : voir les paramètres"
         )
-        testing = self.settings.camera == "simulation" or self.settings.printer == PDF_PRINTER or (
-            self.settings.mode != "classique" and self.settings.ai_provider == "simulation")
+        testing = self.settings.camera == "simulation" or (
+            bool(styles) and self.settings.mode != "classique" and self.settings.ai_provider == "simulation")
         self.home_notice.setText("Mode test" if testing else "")
         self.home_notice.setVisible(testing)
 
@@ -250,7 +288,7 @@ class BoothWindow(QMainWindow):
         self.refresh_settings()  # Actualiser la disponibilité de la clé avant la session.
         self.session = None
         self.print_state = "idle"
-        if self.settings.mode == "classique":
+        if self.settings.mode == "classique" or not self.style_buttons:
             self.start_camera(False)
         else:
             self.classic_button.setVisible(self.settings.mode != "manga")
@@ -259,21 +297,40 @@ class BoothWindow(QMainWindow):
     def start_camera(self, manga, style=None):
         if self.busy or (self.camera_thread and self.camera_thread.isRunning()):
             return
+        prompt = self.settings.prompt
+        if manga:
+            styles = self.settings.available_styles()
+            if style is None:
+                style = next(iter(styles), None)
+            if style not in styles:
+                return
+            prompt = styles[style]
         if manga and self.settings.ai_provider == "local" and not local_ready():
-            QMessageBox.warning(self, "Moteur local absent", "Lancer windows/Installer_IA_locale.cmd avant de choisir le mode manga.")
+            message = ('IA locale indisponible sur Linux. Sélectionner OpenAI.' if platforms.is_linux() else
+                       'Lancer windows/Installer_IA_locale.cmd avant de choisir le mode manga.')
+            QMessageBox.warning(self, "Moteur local indisponible", message)
             return
         if manga and self.settings.ai_provider in {"openai", "gemini"} and not get_api_key(self.settings.ai_provider):
             QMessageBox.warning(self, "Manga indisponible", "Ajouter une clé API dans les paramètres. Le mode classique reste disponible.")
             return
         self.manga = manga
-        self.session_prompt = self.settings.available_styles().get(style, self.settings.prompt)
+        self.session_prompt = prompt
         self.shutter_button.setEnabled(False)
+        self.shutter_button.setToolTip("")
+        self.live.placeholder = ("Aperçu désactivé" if self.settings.camera == "canon"
+                                 and not self.settings.canon_live_view else "Ouverture de la caméra…")
         self.live.set_image(QImage())
+        self.canon_status.hide()
+        self.canon_session = False
         self.count_label.hide()
         self.show_page("capture")
         thread = CameraThread(copy.deepcopy(self.settings), self)
         self.camera_thread = thread
         thread.preview.connect(self.on_preview)
+        thread.ready.connect(self.camera_ready)
+        thread.reconnecting.connect(self.camera_reconnecting)
+        thread.canon_status.connect(self.show_canon_status)
+        thread.auto_simulation.connect(self.show_auto_simulation)
         thread.captured.connect(self.on_captured)
         thread.failed.connect(self.camera_failed)
         thread.finished.connect(lambda: self.camera_finished(thread))
@@ -282,8 +339,42 @@ class BoothWindow(QMainWindow):
     def on_preview(self, image):
         if self.page_name == "capture":
             self.live.set_image(image)
-            if not self.busy:
-                self.shutter_button.setEnabled(True)
+
+    def camera_ready(self):
+        if self.page_name == "capture" and not self.busy:
+            self.count_label.hide()
+            self.shutter_button.setToolTip('')
+            self.shutter_button.setEnabled(True)
+
+    def show_canon_status(self, model, preview_note, live_view):
+        if self.page_name != 'capture':
+            return
+        self.canon_session = True
+        self.canon_status.setText(f'{model} · {preview_note}')
+        self.canon_status.show()
+        if not live_view:
+            self.live.placeholder = 'Aperçu indisponible' if 'indisponible' in preview_note else preview_note
+            self.live.set_image(QImage())
+
+    def show_auto_simulation(self):
+        if self.page_name == 'capture':
+            self.canon_status.setText('Simulation · SDK Canon introuvable')
+            self.canon_status.show()
+
+    def camera_reconnecting(self, message):
+        if self.quitting or self.page_name != "capture":
+            return
+        self.countdown_timer.stop()
+        self.busy = False
+        self.shutter_button.setEnabled(False)
+        self.live.set_image(QImage())
+        self.canon_status.setText(message)
+        self.canon_status.show()
+        self.count_label.setText("Reconnexion Canon…")
+        restyle(self.count_label, "counting", False)
+        self.count_label.show()
+        self.shutter_button.setToolTip(message)
+        self.show_page("capture")
 
     def camera_finished(self, thread):
         if self.camera_thread is thread:
@@ -328,15 +419,14 @@ class BoothWindow(QMainWindow):
 
     def on_captured(self, photo_bytes):
         self.countdown_timer.stop()
+        settings = self.capture_settings()
         if self.quitting:
             # Si le déclenchement vient juste d'avoir eu lieu, conserver l'original
             # avant de fermer, sans démarrer de nouvel appel IA.
             self.busy = True
-            settings = copy.deepcopy(self.settings)
             self.run_job(lambda: create_session(photo_bytes, settings), self.on_processed, self.processing_failed)
             return
         self.start_processing()
-        settings = copy.deepcopy(self.settings)
         settings.prompt = self.session_prompt
         key = get_api_key(settings.ai_provider) if self.manga and settings.ai_provider in {"openai", "gemini"} else ""
 
@@ -345,6 +435,12 @@ class BoothWindow(QMainWindow):
             return finish_session(session, settings, manga=self.manga, key=key)
 
         self.run_job(work, self.on_processed, self.processing_failed)
+
+    def capture_settings(self):
+        settings = copy.deepcopy(self.settings)
+        if settings.camera == 'auto':
+            settings.camera = 'canon' if self.canon_session else 'simulation'
+        return settings
 
     def start_processing(self):
         self.return_timer.stop()
@@ -363,7 +459,7 @@ class BoothWindow(QMainWindow):
         if self.busy or not self.session:
             return
         self.start_processing()
-        settings = copy.deepcopy(self.settings)
+        settings = self.capture_settings()
         settings.prompt = self.session_prompt
         key = get_api_key(settings.ai_provider) if settings.ai_provider in {"openai", "gemini"} else ""
         session = self.session
@@ -373,8 +469,8 @@ class BoothWindow(QMainWindow):
     def run_job(self, function, success, failure):
         job = Job(function, self)
         self.jobs.append(job)
-        job.succeeded.connect(success)
-        job.failed.connect(failure)
+        job.succeeded.connect(success, Qt.ConnectionType.QueuedConnection)
+        job.failed.connect(failure, Qt.ConnectionType.QueuedConnection)
         job.finished.connect(lambda: self.release_job(job))
         job.start()
 
@@ -396,9 +492,19 @@ class BoothWindow(QMainWindow):
         self.retry_ai.setVisible(failed)
         self.keep_photo.setVisible(failed)
         self.print_button.setVisible(not failed)
+        self.print_copies = self.settings.copies
+        self.result_actions.removeWidget(self.restart_button)
+        if failed:
+            self.result_actions.addWidget(self.restart_button, 1, 0, 1, 2)
+        else:
+            self.result_actions.addWidget(self.restart_button, 0, 1)
         self.print_button.setEnabled(not failed)
-        self.print_button.setText("PDF de test" if self.settings.printer == PDF_PRINTER else "Imprimer")
-        self.result_image.set_image(session.original if failed else session.final)
+        self.print_button.setText("Imprimer")
+        if failed:
+            rotation = self.settings.canon_rotation if self.canon_session else self.settings.capture_rotation()
+            self.result_image.set_image(session.original, rotation)
+        else:
+            self.result_image.set_image(session.final)
         self.result_status.setText(session.ai_error if failed else (
             "Démo · sans IA" if session.simulated else ""))
         self.result_status.setVisible(bool(self.result_status.text()))
@@ -422,8 +528,29 @@ class BoothWindow(QMainWindow):
         self.show_page("home")
         QMessageBox.warning(self, "Traitement interrompu", message + "\nLes fichiers déjà enregistrés restent dans le dossier photos.")
 
+    def can_submit_print(self):
+        return (not self.quitting and not self.busy and self.copy_dialog is None
+                and self.page_name == "result" and self.session is not None and self.session.final is not None
+                and self.print_state in {"idle", "failed"})
+
+    def choose_print_copies(self):
+        if not self.can_submit_print():
+            return
+        was_returning = self.return_timer.isActive()
+        self.return_timer.stop()
+        dialog = self.copy_dialog = PrintCopiesDialog(self.print_copies, parent=self)
+        accepted = dialog.exec()
+        self.copy_dialog = None
+        copies = dialog.copies
+        dialog.deleteLater()
+        if accepted:
+            self.print_copies = copies
+            self.submit_print()
+        elif was_returning and self.page_name == "result":
+            self.arm_return()
+
     def submit_print(self):
-        if self.quitting or self.busy or not self.session or not self.session.final or self.print_state in {"submitting", "submitted"}:
+        if not self.can_submit_print():
             return
         if self.print_state == "failed":
             answer = QMessageBox.question(self, "Vérifier la file d’impression", "Le pilote peut avoir reçu le premier travail. Avez-vous vérifié la file avant de réessayer ?")
@@ -440,12 +567,14 @@ class BoothWindow(QMainWindow):
         self.result_status.show()
         restyle(self.result_status, "tone", "normal")
         settings = copy.deepcopy(self.settings)
+        settings.copies = self.print_copies
         session = self.session
 
         def work():
-            write_print_receipt(session, "submitting", settings.printer)
+            target = settings.printer or "DNP DS620 (automatique)"
+            write_print_receipt(session, "submitting", target)
             message = print_image(session.final, settings)
-            write_print_receipt(session, "submitted", settings.printer)
+            write_print_receipt(session, "submitted", target)
             return message
 
         self.run_job(work, self.print_succeeded, self.print_failed)
@@ -453,10 +582,10 @@ class BoothWindow(QMainWindow):
     def print_succeeded(self, message):
         self.print_state = "submitted"
         self.busy = False
-        self.result_status.setText("PDF créé" if self.settings.printer == PDF_PRINTER else "Envoyé à l’imprimante")
+        self.result_status.setText("Envoyé à l’imprimante")
         self.result_status.setToolTip(str(message))
         restyle(self.result_status, "tone", "normal")
-        self.print_button.setText("PDF créé" if self.settings.printer == PDF_PRINTER else "Travail envoyé")
+        self.print_button.setText("Travail envoyé")
         self.restart_button.setEnabled(True)
         self.show_page("result")
         self.arm_return()
@@ -472,6 +601,53 @@ class BoothWindow(QMainWindow):
         self.restart_button.setEnabled(True)
         self.show_page("result")
         # Pas de retour automatique : l'opérateur peut examiner l'incident.
+
+    def choose_gallery_copies(self):
+        if self.quitting or self.busy or self.copy_dialog is not None or self.page_name != "gallery":
+            return
+        photo = self.gallery.current_photo()
+        layout = self.gallery.selected_layout
+        if photo is None or photo.printable is None or layout is None:
+            return
+        dialog = self.copy_dialog = PrintCopiesDialog(self.settings.copies, parent=self, reprint_layout=layout)
+        accepted = dialog.exec()
+        self.copy_dialog = None
+        copies = dialog.copies
+        paper, orientation = dialog.reprint_settings()
+        dialog.deleteLater()
+        if not accepted or self.page_name != "gallery" or self.quitting:
+            return
+        path = photo.printable
+        if path in self.uncertain_reprints:
+            answer = QMessageBox.question(self, "Vérifier la file d’impression",
+                                          "Le pilote peut avoir reçu le travail précédent. "
+                                          "Avez-vous vérifié la file avant de réessayer ?")
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        settings = copy.deepcopy(self.settings)
+        settings.copies = copies
+        settings.paper_format, settings.orientation = paper, orientation
+        self.busy = True
+        self.gallery.set_printing(True)
+        self.gallery.set_status("Envoi en cours…")
+        self.show_page("gallery")
+        self.run_job(lambda: print_image(path, settings),
+                     lambda message: self.finish_reprint(path),
+                     lambda message: self.finish_reprint(path, error=message))
+
+    def finish_reprint(self, path, error=None):
+        self.busy = False
+        if error is not None:
+            self.uncertain_reprints.add(path)
+        else:
+            self.uncertain_reprints.discard(path)
+        if self.quitting:
+            return
+        self.gallery.set_printing(False)
+        self.gallery.set_status("Impression non confirmée. " + error if error is not None
+                                else "Envoyé à l’imprimante. Vérifie la sortie papier.",
+                                error=error is not None)
+        self.show_page("gallery")
 
     def arm_return(self):
         if not self.quitting:
@@ -495,7 +671,8 @@ class BoothWindow(QMainWindow):
         if self.busy or self.page_name in {"capture", "processing"}:
             return
         self.return_timer.stop()
-        dialog = SettingsDialog(self.settings, self)
+        check_updates = self.desktop_updates.check if self.desktop_updates else None
+        dialog = SettingsDialog(self.settings, self, check_updates=check_updates)
         accepted = dialog.exec()
         if accepted:
             self.settings = dialog.value
@@ -521,7 +698,7 @@ class BoothWindow(QMainWindow):
         self.return_timer.stop()
         self.countdown_timer.stop()
         message = "Voulez-vous quitter MySelfieAI ?"
-        if self.page_name == "processing" or self.print_state == "submitting":
+        if self.page_name == "processing" or self.print_state == "submitting" or (self.page_name == "gallery" and self.busy):
             message += "\nL’opération en cours se terminera et sera sauvegardée avant la fermeture."
         answer = QMessageBox.question(self, "Quitter le photobooth", message,
                                       QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -532,8 +709,12 @@ class BoothWindow(QMainWindow):
             if was_counting and self.page_name == "capture" and self.camera_thread and self.camera_thread.isRunning():
                 self.countdown_timer.start(1000)
             return
+        self.start_quit()
+
+    def start_quit(self):
         self.quitting = True
         self.return_timer.stop()
+        self.countdown_timer.stop()
         self.quit_button.setText("Fermeture…")
         self.centralWidget().setEnabled(False)
         if self.camera_thread:
@@ -571,10 +752,38 @@ def main():
     parser = argparse.ArgumentParser(description="MySelfieAI — photobooth Windows")
     parser.add_argument("--windowed", action="store_true", help="Démarrer en fenêtre (F11 bascule le plein écran)")
     parser.add_argument('--setup', action='store_true', help='Ouvrir la préparation du matériel')
+    parser.add_argument('--diagnostic', type=Path, help='Écrire un diagnostic matériel JSON et quitter')
+    parser.add_argument('--verify-installed-version', help=argparse.SUPPRESS)
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
     app.setApplicationName("MySelfieAI")
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("assets") / "MySelfieAI.ico")))
+    load_brand_fonts()
     app.setStyleSheet(STYLESHEET)
+    if args.verify_installed_version:
+        from . import __version__
+        if args.verify_installed_version != __version__:
+            sys.exit(1)
+        return
+    if args.diagnostic:
+        import json
+        import platform
+        from . import __version__
+        from .hardware_setup import discover
+        from .printing import printer_names
+        settings_warning = ''
+        try:
+            settings = Settings.load()
+        except (OSError, ValueError, TypeError):
+            settings = Settings()
+            settings_warning = 'Réglages illisibles. Diagnostic effectué avec les valeurs par défaut.'
+        report = discover(settings)
+        report.update(application=__version__, settings_warning=settings_warning,
+                      system=platform.platform(), python=platform.python_version(),
+                      architecture=platform.machine(), queues=printer_names(),
+                      canon_live_view=settings.canon_live_view, canon_wired_flash=settings.canon_wired_flash)
+        args.diagnostic.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+        return
     try:
         app_lock = acquire_app_lock()
     except RuntimeError as exc:
@@ -595,8 +804,14 @@ def main():
         settings = configure_on_start(settings, force=args.setup)
     window = BoothWindow(settings)
     window.show() if args.windowed else window.showFullScreen()
+    if os.environ.pop('MYSELFIEAI_UPDATE_RESULT', '') == 'failed' and platforms.is_linux():
+        QTimer.singleShot(0, lambda: QMessageBox.warning(window, 'Mise à jour interrompue',
+                                                        f'Consulter le journal {data_dir() / "mise-a-jour.log"}.'))
+    if window.desktop_updates is not None and not os.environ.pop('MYSELFIEAI_SKIP_UPDATE_ONCE', ''):
+        QTimer.singleShot(0, window.desktop_updates.check)
     # L’ancien .cmd peut avoir été déplacé par Git pendant sa propre exécution.
-    window.run_job(repair_update_shortcut, lambda _: None, lambda _: None)
+    if sys.platform == 'win32':
+        window.run_job(repair_update_shortcut, lambda _: None, lambda _: None)
     result = app.exec()
     app_lock.unlock()
     sys.exit(result)

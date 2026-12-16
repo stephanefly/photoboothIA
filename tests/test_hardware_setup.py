@@ -13,7 +13,13 @@ from PySide6.QtCore import QSizeF
 from PySide6.QtGui import QPageSize
 
 from myselfieai.config import Settings
+from myselfieai.canon import sdk_folder
 from myselfieai import hardware_setup as setup
+
+
+@pytest.fixture(autouse=True)
+def windows_adapter(monkeypatch):
+    monkeypatch.setattr("myselfieai.platforms.is_linux", lambda: False)
 
 
 def dll(bits=64, extra=b''):
@@ -76,6 +82,19 @@ def test_sdk_wrong_architecture_and_ambiguous_versions_fail(locations):
         setup.import_canon_sdk(folder)
 
 
+@pytest.mark.parametrize('frozen', [False, True])
+def test_standard_sdk_folder_wins_over_stale_setting(locations, monkeypatch, frozen):
+    monkeypatch.setattr(setup.sys, 'frozen', frozen, raising=False)
+    if frozen:
+        monkeypatch.setattr(setup.sys, 'executable', str(locations / 'install' / 'MySelfieAI.exe'))
+    folder = locations / ('install' if frozen else 'project') / 'sdk' / 'canon'
+    folder.mkdir(parents=True)
+    (folder / 'EDSDK.dll').write_bytes(dll(ctypes.sizeof(ctypes.c_void_p) * 8))
+    settings = Settings(canon_sdk_dir=str(locations / 'wrong'))
+    assert setup.find_sdk(settings) == str(folder)
+    assert sdk_folder(settings) == folder
+
+
 def test_detection_uses_windows_presence_and_preserves_duplicate_models(monkeypatch):
     monkeypatch.setattr(setup.sys, 'platform', 'win32')
     seen = []
@@ -92,31 +111,65 @@ def test_detection_uses_windows_presence_and_preserves_duplicate_models(monkeypa
     assert names == ['EOS 550D', 'EOS 550D'] and not warning and len(seen) == 1
 
 
+def test_usb_uses_pnputil_when_windows_cim_is_unavailable(monkeypatch):
+    monkeypatch.setattr(setup.sys, 'platform', 'win32')
+    replies = iter([
+        SimpleNamespace(returncode=1, stdout=''),
+        SimpleNamespace(returncode=0, stdout=(
+            'Identifiant : USB\\VID_04A9&PID_1234\\1\nDescription : Canon EOS 550D\n\n'
+            'Identifiant : USB\\VID_04A9&PID_9999\\2\nDescription : Canon PIXMA\n\n'
+            'Identifiant : USB\\VID_0000&PID_0002\\3\nDescription : Périphérique inconnu\n'
+        )),
+    ])
+    monkeypatch.setattr(setup.subprocess, 'run', lambda *args, **kwargs: next(replies))
+    names, note = setup.canon_usb_devices()
+    assert names == ['Canon EOS 550D'] and 'PnPUtil' in note
+
+
 def test_discovery_checks_driver_paper_and_local_needs_no_key(qt_app, locations, monkeypatch):
     monkeypatch.setattr(setup, 'find_sdk', lambda settings: 'SDK/Dll')
-    monkeypatch.setattr(setup, 'canon_usb_devices', lambda: (['Canon 550D'], ''))
+    monkeypatch.setattr(setup, 'detect_canon', lambda folder: ['Canon EOS 600D', 'Canon EOS R6'])
+    monkeypatch.setattr(setup, 'canon_usb_devices', lambda: pytest.fail('Pas de second scan quand EDSDK répond.'))
     monkeypatch.setattr(setup, 'local_ready', lambda: True)
     monkeypatch.setattr(setup, 'get_api_key', lambda *args: (_ for _ in ()).throw(AssertionError('Local sans clé')))
     paper = QPageSize(QSizeF(101.6, 152.4), QPageSize.Unit.Millimeter, '4x6', QPageSize.SizeMatchPolicy.ExactMatch)
-    printers = [SimpleNamespace(printerName=lambda: 'DP-DS620', description=lambda: 'DNP', supportedPageSizes=lambda: [paper]),
-                SimpleNamespace(printerName=lambda: 'DS620 incorrecte', description=lambda: 'DNP', supportedPageSizes=lambda: [])]
+    printers = [SimpleNamespace(printerName=lambda: 'DP-DS620', isNull=lambda: False, makeAndModel=lambda: 'DP-DS620',
+                                supportedPageSizes=lambda: [paper]),
+                SimpleNamespace(printerName=lambda: 'DS620 incorrecte', isNull=lambda: False, makeAndModel=lambda: 'DP-DS620',
+                                supportedPageSizes=lambda: [])]
+    monkeypatch.setattr('myselfieai.printing.queue_info', lambda name: SimpleNamespace(driver='DP-DS620'))
     monkeypatch.setattr('PySide6.QtPrintSupport.QPrinterInfo.availablePrinters', lambda: printers)
     report = setup.discover(Settings(ai_provider='local'))
     assert report['printers'] == ['DP-DS620'] and report['printer_errors'] == ['DS620 incorrecte']
-    assert report['cameras'] == ['Canon 550D'] and 'Local installé' in report['ai']
+    assert report['cameras'] == ['Canon EOS 600D', 'Canon EOS R6'] and report['camera_source'] == 'edsdk'
+    assert 'Local installé' in report['ai']
+
+
+def test_usb_presence_without_edsdk_recognition_does_not_replace_webcam(monkeypatch):
+    monkeypatch.setattr(setup, 'find_sdk', lambda settings: 'SDK/Dll')
+    monkeypatch.setattr(setup, 'detect_canon', lambda folder: [])
+    monkeypatch.setattr(setup, 'canon_usb_devices', lambda: (['Canon EOS R6'], ''))
+    settings = Settings(camera='webcam')
+    sdk, models, source, note = setup.discover_canon(settings)
+    assert (sdk, models, source) == ('SDK/Dll', ['Canon EOS R6'], 'usb')
+    assert 'Aucun boîtier reconnu' in note
+    updated = setup.apply_discovery(settings, {'sdk': sdk, 'cameras': models, 'camera_source': source})
+    assert updated.camera == 'webcam'
 
 
 def test_apply_preserves_all_existing_preferences_and_ambiguous_choices():
     settings = Settings(camera='webcam', ai_provider='local', copies=4, auto_print=True,
                         style_prompts={'Manga': 'personnalisé'}, output_dir='D:/mes photos')
     before = copy.deepcopy(settings)
-    value = setup.apply_discovery(settings, {'sdk': 'C:/sdk', 'cameras': ['Canon 550D'], 'printers': ['DP-DS620']})
+    value = setup.apply_discovery(settings, {'sdk': 'C:/sdk', 'cameras': ['Canon EOS 600D', 'Canon EOS R6'],
+                                             'camera_source': 'edsdk', 'printers': ['DP-DS620']})
     assert value.camera == 'canon' and value.printer == 'DP-DS620' and value.printer_profile == 'dnp_ds620'
     assert value.setup_completed and value.copies == 4 and value.auto_print
     assert value.ai_provider == 'local' and value.style_prompts == settings.style_prompts and value.output_dir == settings.output_dir
     assert settings == before
-    ambiguous = setup.apply_discovery(settings, {'sdk': 'C:/sdk', 'cameras': ['Canon', 'Canon'], 'printers': ['A', 'B']})
-    assert ambiguous.camera == 'webcam' and ambiguous.printer == settings.printer
+    ambiguous = setup.apply_discovery(settings, {'sdk': 'C:/sdk', 'cameras': ['Canon', 'Canon'],
+                                                 'camera_source': 'edsdk', 'printers': ['A', 'B']})
+    assert ambiguous.camera == 'canon' and ambiguous.printer == settings.printer
 
 
 def test_driver_download_is_verified_cached_and_rejects_changed_package(locations, monkeypatch):

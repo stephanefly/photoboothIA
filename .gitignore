@@ -17,6 +17,9 @@ config.yaml
 config.yml
 photos/
 assets/
+!/myselfieai/assets/
+/myselfieai/assets/*
+!/myselfieai/assets/MySelfieAI.ico
 exemples/sessions/
 tests_results.xml
 artifacts/
@@ -33,3 +36,4 @@ drivers/
 *.[dD][lL][lL]
 *.[eE][xX][eE]
 *.[mM][sS][iI]
+*.deb

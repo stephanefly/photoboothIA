@@ -1,0 +1,121 @@
+#!/usr/bin/python3 -I
+"""Installation privilégiée avec reprise du paquet Debian installé."""
+
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import stat
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+PACKAGE = 'myselfieai'
+
+
+def command(*args, capture=False, cwd=None):
+    result = subprocess.run(args, check=True, text=True, capture_output=capture, cwd=cwd)
+    return result.stdout.strip() if capture else None
+
+
+def deb_version(version):
+    if not re.fullmatch(r'\d{1,5}\.\d{1,5}\.\d{1,5}(?:rc\d{1,5})?', version):
+        raise ValueError('Numéro de version invalide.')
+    return version.replace('rc', '~rc')
+
+
+def installed_version():
+    status, _, version = command('/usr/bin/dpkg-query', '-W', '-f=${db:Status-Status} ${Version}',
+                                 PACKAGE, capture=True).partition(' ')
+    return version if status == 'installed' else ''
+
+
+def field(archive, name):
+    return command('/usr/bin/dpkg-deb', '-f', str(archive), name, capture=True)
+
+
+def install(archive, restoring=False):
+    options = ['--allow-downgrades'] if restoring else []
+    command('/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30', '-y', *options, 'install', str(archive))
+
+
+def verify_install(debian_version, display_version, caller):
+    if installed_version() != debian_version or not os.access('/usr/bin/myselfieai', os.X_OK):
+        raise RuntimeError('Vérification de la nouvelle installation échouée.')
+    user = pwd.getpwuid(caller).pw_name
+    subprocess.run(['/usr/sbin/runuser', '-u', user, '--', '/usr/bin/env', '-i',
+                    'PATH=/usr/bin:/bin', 'QT_QPA_PLATFORM=offscreen', '/usr/bin/myselfieai',
+                    '--verify-installed-version', display_version], check=True, timeout=30)
+
+
+def run(filename, digest, old_version, new_version, caller):
+    current, wanted = deb_version(old_version), deb_version(new_version)
+    if not re.fullmatch(r'[a-f0-9]{64}', digest) or installed_version() != current:
+        raise ValueError('Empreinte invalide ou version installée modifiée.')
+    command('/usr/bin/dpkg', '--compare-versions', wanted, 'gt', current)
+    if Path(filename).name != 'MySelfieAI-Linux-amd64.deb':
+        raise ValueError('Nom du paquet de mise à jour inattendu.')
+    with TemporaryDirectory(prefix='myselfieai-upgrade-', dir='/var/tmp') as folder:
+        root = Path(folder)
+        incoming = root / 'incoming.deb'
+        fd = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as source, incoming.open('xb') as copy:
+            state = os.fstat(source.fileno())
+            if not (stat.S_ISREG(state.st_mode) and state.st_uid == caller and 0 < state.st_size <= 512 * 1024**2):
+                raise ValueError('Fichier de mise à jour invalide.')
+            remaining = state.st_size
+            while remaining:
+                chunk = source.read(min(remaining, 256 * 1024))
+                if not chunk:
+                    raise ValueError('Le fichier de mise à jour a changé pendant sa lecture.')
+                copy.write(chunk)
+                remaining -= len(chunk)
+            if source.read(1):
+                raise ValueError('Le fichier de mise à jour a changé pendant sa lecture.')
+        with incoming.open('rb') as file:
+            if hashlib.file_digest(file, 'sha256').hexdigest() != digest:
+                raise ValueError('Intégrité du paquet invalide.')
+        if [field(incoming, key) for key in ('Package', 'Architecture', 'Version')] != [PACKAGE, 'amd64', wanted]:
+            raise ValueError('Le paquet ne correspond pas à cette installation Ubuntu.')
+        command('/usr/bin/dpkg-repack', PACKAGE, cwd=root)
+        backup, = root.glob('myselfieai_*.deb')
+        if field(backup, 'Version') != current:
+            raise RuntimeError('La sauvegarde du paquet installé est invalide.')
+        try:
+            install(incoming)
+            verify_install(wanted, new_version, caller)
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            try:
+                install(backup, restoring=True)
+                if installed_version() != current:
+                    raise RuntimeError('La version précédente ne répond pas après restauration.')
+            except Exception:
+                # Conserver le paquet de retour à une adresse locale en cas d'échec de dpkg.
+                recovery = Path('/var/lib/myselfieai-recovery')
+                recovery.mkdir(mode=0o700, exist_ok=True)
+                shutil.copyfile(backup, recovery / backup.name)
+                print(f'Paquet de restauration conservé dans {recovery}.', file=sys.stderr)
+                raise
+            raise
+
+
+if __name__ == '__main__':
+    try:
+        if os.geteuid() != 0 or int(os.environ.get('PKEXEC_UID', '0')) <= 0 or len(sys.argv) != 5:
+            raise ValueError('Démarrer la mise à jour depuis MySelfieAI.')
+        lock_fd = os.open('/run/lock/myselfieai-update.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(lock_fd, 'rb+') as lock:
+            state = os.fstat(lock.fileno())
+            if not stat.S_ISREG(state.st_mode) or state.st_uid != 0:
+                raise ValueError('Verrou système de mise à jour invalide.')
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as error:
+                raise RuntimeError('Une mise à jour MySelfieAI est déjà en cours.') from error
+            run(*sys.argv[1:], caller=int(os.environ['PKEXEC_UID']))
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)

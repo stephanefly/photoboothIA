@@ -36,7 +36,7 @@ def test_operator_can_transform_photo_without_capture_or_print(qt_app, tmp_path,
         calls.append(req)
         time.sleep(0.15)
         assert req.full_url.endswith("/images/edits")
-        assert list((tmp_path / "output").glob("*/original.jpg"))
+        assert list((tmp_path / "output").glob("*/Originals/*.jpg"))
         assert b"Single operator prompt" in req.data
         return response()
     monkeypatch.setattr("myselfieai.ai.request.urlopen", opener)
@@ -106,7 +106,7 @@ def test_settings_requires_openai_key_in_the_ai_panel(qt_app, monkeypatch):
 def test_settings_test_uses_current_field_key_and_prompt(qt_app, monkeypatch):
     opened = []
     class FakeTestDialog:
-        def __init__(self, settings, key, parent):
+        def __init__(self, settings, key, parent, *, style_name):
             opened.append((settings, key))
         def exec(self):
             return 0

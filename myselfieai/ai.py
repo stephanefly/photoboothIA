@@ -6,9 +6,17 @@ from io import BytesIO
 from urllib import error, request
 from uuid import uuid4
 
+from PIL import Image
+
 from .config import DEFAULT_OPENAI_MODEL, current_openai_model
 from .ai_errors import openai_http_error
 from .images import jpeg_bytes, open_photo, simulation_effect
+
+
+def ai_upload_jpeg(photo):
+    upload = photo.copy()
+    upload.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+    return jpeg_bytes(upload, quality=86, optimize=True)
 
 
 def openai_output_size(photo, model):
@@ -33,7 +41,7 @@ class OpenAIProvider:
     Documentation : https://developers.openai.com/api/reference/resources/images/methods/edit
     Multipart avec la photo source ; aucune génération texte seule ni réessai payant automatique.
     """
-    def __init__(self, key, model=DEFAULT_OPENAI_MODEL, quality="medium", opener=None):
+    def __init__(self, key, model=DEFAULT_OPENAI_MODEL, quality="medium", opener=None, *, size="auto"):
         key = key.strip()
         if not key:
             raise ValueError("Ajouter une clé API OpenAI dans les paramètres pour activer le manga.")
@@ -45,15 +53,15 @@ class OpenAIProvider:
             raise ValueError("Qualité OpenAI incorrecte.")
         model = current_openai_model(model)
         self.key, self.model, self.quality = key, model, quality
+        self.size = size
         self.opener = opener or request.urlopen
 
     def transform(self, photo, prompt):
-        upload = photo.copy()
-        upload.thumbnail((1600, 1600))
         fields = {
             "model": self.model, "prompt": prompt,
-            "quality": self.quality, "n": "1", "output_format": "png",
-            "size": openai_output_size(photo, self.model),
+            "quality": self.quality, "n": "1", "output_format": "jpeg",
+            "output_compression": "95",
+            "size": openai_output_size(photo, self.model) if self.size == "auto" else self.size,
         }
         boundary = "MySelfieAI_" + uuid4().hex
         parts = []
@@ -62,7 +70,7 @@ class OpenAIProvider:
             parts.append(header.encode("ascii") + value.encode("utf-8") + b"\r\n")
         header = (f'--{boundary}\r\nContent-Disposition: form-data; name="image[]"; '
                   'filename="photo.jpg"\r\nContent-Type: image/jpeg\r\n\r\n')
-        parts.append(header.encode("ascii") + jpeg_bytes(upload) + b"\r\n")
+        parts.append(header.encode("ascii") + ai_upload_jpeg(photo) + b"\r\n")
         parts.append(f"--{boundary}--\r\n".encode("ascii"))
         req = request.Request("https://api.openai.com/v1/images/edits", method="POST",
                               data=b"".join(parts), headers={
@@ -107,11 +115,10 @@ class GeminiProvider:
         self.opener = opener or request.urlopen
 
     def transform(self, photo, prompt):
-        upload = photo.copy()
-        upload.thumbnail((1600, 1600))
+        encoded_photo = base64.b64encode(ai_upload_jpeg(photo)).decode("ascii")
         payload = {
             "contents": [{"role": "user", "parts": [
-                {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg_bytes(upload)).decode("ascii")}},
+                {"inlineData": {"mimeType": "image/jpeg", "data": encoded_photo}},
                 {"text": prompt},
             ]}],
             "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
@@ -151,11 +158,11 @@ class GeminiProvider:
 def make_provider(settings, key=""):
     if settings.ai_provider == "local":
         from .local_ai import LocalMangaProvider
-        return LocalMangaProvider()
+        return LocalMangaProvider(resolution=settings.local_resolution, steps=settings.local_steps)
     if settings.ai_provider == "simulation":
         return SimulationProvider()
     if settings.ai_provider == "gemini":
         return GeminiProvider(key, settings.ai_model)
     if settings.ai_provider == "openai":
-        return OpenAIProvider(key, settings.openai_model, settings.openai_quality)
+        return OpenAIProvider(key, settings.openai_model, settings.openai_quality, size=settings.openai_size)
     raise ValueError("Connecteur IA inconnu.")

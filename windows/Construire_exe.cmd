@@ -11,7 +11,10 @@ if not exist ".venv\Scripts\python.exe" (
 )
 ".venv\Scripts\python.exe" -m pip install -r requirements-dev.txt
 if errorlevel 1 goto failed
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed --onedir --name MySelfieAI --collect-submodules keyring.backends --hidden-import keyring.backends.Windows main.py
+".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed --onedir --name MySelfieAI ^
+    --icon "myselfieai\assets\MySelfieAI.ico" --add-data "myselfieai\assets\MySelfieAI.ico;myselfieai/assets" ^
+    --add-data "myselfieai\brand;myselfieai/brand" ^
+    --collect-submodules keyring.backends --hidden-import keyring.backends.Windows main.py
 if errorlevel 1 goto failed
 xcopy /E /I /Y "local_manga" "dist\MySelfieAI\local_manga" /EXCLUDE:local_manga\build_exclude.txt >nul
 if errorlevel 1 goto failed
@@ -23,13 +26,14 @@ copy /Y "windows\Aide_materiel.cmd" "dist\MySelfieAI\windows\Aide_materiel.cmd" 
 if errorlevel 1 goto failed
 copy /Y "windows\Configurer.cmd" "dist\MySelfieAI\windows\Configurer.cmd" >nul
 if errorlevel 1 goto failed
+copy /Y "windows\Creer_raccourci_EXE.cmd" "dist\MySelfieAI\windows\Creer_raccourci_EXE.cmd" >nul
+if errorlevel 1 goto failed
 copy /Y "MATERIEL.md" "dist\MySelfieAI\MATERIEL.md" >nul
 if errorlevel 1 goto failed
 echo.
 echo Application construite : dist\MySelfieAI\MySelfieAI.exe
 echo Conserver tout le dossier dist\MySelfieAI, pas uniquement le fichier exe.
-set "MYSELFIEAI_PROJECT=%CD%"
-powershell -NoProfile -Command "$project=$env:MYSELFIEAI_PROJECT; $shell=New-Object -ComObject WScript.Shell; $shortcut=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'MySelfieAI.lnk')); $shortcut.TargetPath=Join-Path $project 'dist\MySelfieAI\MySelfieAI.exe'; $shortcut.WorkingDirectory=Join-Path $project 'dist\MySelfieAI'; $shortcut.Description='Photobooth MySelfieBooth'; $shortcut.Save()"
+call "dist\MySelfieAI\windows\Creer_raccourci_EXE.cmd"
 if errorlevel 1 goto failed
 pause
 exit /b 0
