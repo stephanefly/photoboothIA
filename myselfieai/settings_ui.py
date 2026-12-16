@@ -17,7 +17,7 @@ from .images import compose, demo_photo, load_print_frame, open_photo, rotate_ph
 from .ai_test_ui import AITestDialog
 from .frame_editor import FrameEditor
 from .local_ai import local_ready
-from .printing import DNP_DRIVER_URL, print_image, printer_diagnostic, printer_names
+from .printing import print_image, printer_diagnostic, printer_names
 from .canon import EXPOSURE, exposure_label
 from .camera import open_canon
 from . import platforms
@@ -231,8 +231,6 @@ class SettingsDialog(QDialog):
         output_form.addRow(button('Actualiser les imprimantes', self.refresh_printers, True))
         if platforms.is_linux():
             output_form.addRow(label('Configurer la file DNP DS620 dans CUPS avec un pilote Gutenprint adapté.', 'muted'))
-        else:
-            output_form.addRow(button('Pilote DNP DS620 — Windows 11', lambda: self.open_support(DNP_DRIVER_URL), True))
         self.printer_check_button = button('Vérifier le pilote et le papier', self.check_printer, True)
         output_form.addRow(self.printer_check_button)
         self.printer_status = label('', 'muted')

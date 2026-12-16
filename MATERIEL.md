@@ -119,9 +119,10 @@ Sources Canon consultées le 5 décembre 2026 :
 
 ## DNP DS620 (DP-DS620), USB
 
-1. Utiliser **Installer le pilote DS620** dans l’assistant de démarrage, ou installer
-   manuellement depuis https://dnpphoto.eu/fr/telechargements/ et le bouton **Pilote DNP DS620 —
-   Windows 11** dans Impression. Choisir le **pilote DS620 Windows 11**, respecter
+1. Utiliser **Installer le pilote DS620** dans l’assistant de démarrage, ou cliquer
+   sur **Site DNP** dans ce même assistant pour une installation manuelle.
+   Sur le [site de DNP](https://dnpphoto.eu/fr/telechargements/), choisir le
+   **pilote DS620 Windows 11** et respecter
    les instructions du fabricant et les éventuelles demandes administrateur.
    Aucun changement de firmware n'est nécessaire pour installer ce code.
 2. Brancher la DS620 avec son pilote et charger papier/ruban compatibles.
