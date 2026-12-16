@@ -115,8 +115,9 @@ abandonne le changement. Gemini et Simulation restent compatibles dans les ancie
 profils et les tests, sans apparaître dans ce sélecteur.
 
 Dans **Paramètres IA → Moteur**, **Transformer automatiquement après la prise**
-est coché par défaut. Décochez cette option pour afficher la photo originale
-avant de lancer la transformation. L’invité peut **Reprendre la photo** avec le
+est décoché par défaut. L’invité voit la photo originale avant de lancer
+la transformation. Cochez cette option pour lancer la transformation dès la
+prise de vue. En mode manuel, l’invité peut **Reprendre la photo** avec le
 même style ou **Valider et transformer** pour poursuivre vers le résultat et
 l’impression. Une photo reprise ou laissée sans validation n’est pas ajoutée
 à la galerie.
@@ -287,11 +288,13 @@ plus la clé de l’interface et reste exclu de Git et des archives source.
 1. Mettre à jour le logiciel, puis ouvrir **Paramètres → Paramètres IA**.
 2. Renseigner la clé OpenAI, le modèle et la qualité.
 3. Ouvrir **Manga** (ou un autre style), puis **Tester ce style sur une photo**.
-4. Choisir une photo JPG/PNG puis cliquer sur **Transformer en manga**.
+4. Choisir une photo JPG/PNG puis cliquer sur **Lancer la transformation**.
 
 L’essai utilise le véritable connecteur d’édition d’image, avec les paramètres et
 le prompt actuellement affiché dans les réglages. Le résultat apparaît à côté de
-l’original ; **Ouvrir les fichiers** donne accès aux images sauvegardées.
+l’original, sans cadre d’impression et aux mêmes dimensions en pixels, en tenant
+compte de l’orientation de la photo. **Ouvrir les fichiers** affiche le dossier
+de l’essai, sous **Essais IA** dans le dossier de l’événement.
 La photo n’est envoyée qu’au clic sur Transformer. Chaque clic accepté lance une
 génération API facturable ; aucun nouvel essai automatique ni aucune impression
 ne sont lancés, même si l’impression automatique est activée pour le parcours invité.
@@ -323,12 +326,13 @@ ni configuration de capture pour cette première génération.
    dans le dossier de l’événement. L’impression est une action séparée.
 
 Le raccourci lance une application de bureau Python/Qt, sans navigateur.
-En haut à droite, **Réduire** place l’application dans la barre des tâches sans
-l’arrêter. **Fenêtre** permet de quitter le plein écran et de redimensionner la
-fenêtre ; le bouton devient alors **Plein écran** pour revenir au mode tactile.
+En haut à droite, la maison ouvre l’**Accueil** et la roue dentée les
+**Paramètres**. La barre horizontale **Réduire** place l’application dans la
+barre des tâches sans l’arrêter. L’icône **Fenêtre** permet de basculer entre
+le plein écran et une fenêtre redimensionnable.
 Ces deux commandes restent disponibles pendant un traitement photo ou IA.
-**F11** bascule entre fenêtre et plein écran. Le bouton **Quitter**, en haut à droite,
-ferme l’application après confirmation. Si un traitement ou un envoi à l’imprimante
+**F11** fait aussi basculer l’affichage. La croix **Quitter** ferme l’application
+après confirmation. Si un traitement ou un envoi à l’imprimante
 est en cours, il se termine avant la fermeture ; aucune nouvelle impression automatique
 n’est lancée ensuite. Un compte à rebours peut être annulé pour quitter.
 **Alt+F4** fonctionne aussi lorsque aucune opération n’est en cours.

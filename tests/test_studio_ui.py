@@ -33,10 +33,15 @@ def test_compact_studio_keeps_touch_actions_visible(studio_app):
         window.show()
         studio_app.processEvents()
         assert window.size() == QSize(900, 650)
-        for control in (window.home_button, window.gear, window.window_button, window.minimize_button,
-                        window.quit_button):
+        controls = (window.home_button, window.gear, window.window_button, window.minimize_button, window.quit_button)
+        assert [control.accessibleName() for control in controls] == [
+            "Accueil", "Paramètres", "Plein écran", "Réduire", "Quitter",
+        ]
+        for control in controls:
             assert_inside(window, control)
             assert control.width() >= 64 and control.height() >= 64
+            assert not control.text() and control.toolTip()
+            assert not control.icon().isNull() and control.iconSize() == QSize(42, 42)
         assert_inside(window, window.start_button)
         assert_inside(window, window.gallery_button)
         assert window.start_button.width() >= 500 and window.start_button.height() >= 140

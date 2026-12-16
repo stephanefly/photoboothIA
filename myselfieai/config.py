@@ -224,7 +224,7 @@ class Settings:
     prompt: str = DEFAULT_PROMPT
     style_prompts: dict = field(default_factory=dict)
     disabled_styles: list[str] = field(default_factory=list)
-    auto_transform: bool = True
+    auto_transform: bool = False
     bundled_styles_version: int = 1
     mode: str = "choix"
     template: str = ""

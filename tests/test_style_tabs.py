@@ -118,7 +118,8 @@ def test_guest_style_reaches_transformation_and_manual_retry(qt_app, tmp_path, m
             return photo
 
     monkeypatch.setattr("myselfieai.workflow.make_provider", lambda *args: FakeProvider())
-    window = BoothWindow(Settings(output_dir=str(tmp_path), style_prompts={"Manga": "anime", "Années 80": "rétro"}))
+    window = BoothWindow(Settings(output_dir=str(tmp_path), auto_transform=True,
+                                  style_prompts={"Manga": "anime", "Années 80": "rétro"}))
     try:
         window.show()
         window.begin()

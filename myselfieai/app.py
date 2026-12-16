@@ -22,7 +22,7 @@ from .instance import acquire_app_lock
 from .printing import print_image
 from .settings_ui import SettingsDialog
 from .widgets import (ElapsedTimeLabel, HomeSurface, ImageView, Job, PrintCopiesDialog, STYLESHEET, StudioSurface, button,
-                      label, load_brand_fonts, panel, pil_qimage, restyle, show_diagnostic)
+                      header_button, header_icon, label, load_brand_fonts, panel, pil_qimage, restyle, show_diagnostic)
 from .workflow import create_session, finish_session, write_print_receipt
 from .windows_shortcuts import repair_update_shortcut
 from . import platforms
@@ -72,24 +72,16 @@ class BoothWindow(QMainWindow):
         header.addWidget(mark)
         header.addWidget(label("MYSELFIEBOOTH", "brand"))
         header.addStretch()
-        self.home_button = button("Accueil", self.go_home, True)
-        self.gear = button("⚙", self.open_settings, True)
-        self.gear.setAccessibleName("Paramètres")
-        self.gear.setProperty("iconOnly", True)
+        self.home_button = header_button("home", "Accueil", self.go_home)
+        self.gear = header_button("settings", "Paramètres", self.open_settings)
         self.gear.setToolTip("Paramètres opérateur")
-        self.window_button = button("Plein écran", self.toggle_fullscreen, True)
-        self.window_button.setToolTip("Basculer entre fenêtre redimensionnable et plein écran (F11)")
-        self.minimize_button = button("Réduire", self.showMinimized, True)
+        self.window_button = header_button("fullscreen", "Plein écran", self.toggle_fullscreen)
+        self.window_button.setToolTip("Plein écran (F11)")
+        self.minimize_button = header_button("minimize", "Réduire", self.showMinimized)
         self.minimize_button.setToolTip("Réduire dans la barre des tâches sans quitter")
-        self.quit_button = button("Quitter", self.request_quit, True)
-        for control in (self.home_button, self.gear, self.window_button, self.minimize_button):
-            control.setObjectName("chromeButton")
-        self.quit_button.setObjectName("quitButton")
+        self.quit_button = header_button("close", "Quitter", self.request_quit)
         for control in (self.home_button, self.gear, self.window_button, self.minimize_button, self.quit_button):
-            control.setProperty("headerAction", True)
-            control.setMinimumWidth(96)
             header.addWidget(control)
-        self.gear.setFixedWidth(64)
         layout.addLayout(header)
         self.stack = QStackedWidget()
         layout.addWidget(self.stack, 1)
@@ -754,7 +746,10 @@ class BoothWindow(QMainWindow):
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "window_button"):
-            self.window_button.setText("Fenêtre" if self.isFullScreen() else "Plein écran")
+            symbol, name = ("window", "Fenêtre") if self.isFullScreen() else ("fullscreen", "Plein écran")
+            self.window_button.setIcon(header_icon(symbol))
+            self.window_button.setAccessibleName(name)
+            self.window_button.setToolTip(f"{name} (F11)")
 
     def request_quit(self):
         if self.quitting:
@@ -781,7 +776,10 @@ class BoothWindow(QMainWindow):
         self.quitting = True
         self.return_timer.stop()
         self.countdown_timer.stop()
+        self.quit_button.setIcon(QIcon())
         self.quit_button.setText("Fermeture…")
+        self.quit_button.setAccessibleName("Fermeture en cours")
+        self.quit_button.setToolTip("Fermeture en cours")
         self.centralWidget().setEnabled(False)
         if self.camera_thread:
             self.camera_thread.stop()

@@ -174,7 +174,7 @@ class SettingsDialog(QDialog):
         self.auto_transform.setObjectName("autoTransform")
         self.auto_transform.setChecked(settings.auto_transform)
         self.auto_transform.setMinimumHeight(44)
-        self.auto_transform.setToolTip("Décochez pour afficher la photo originale et attendre la validation de l’invité.")
+        self.auto_transform.setToolTip("Cochez pour lancer la transformation sans demander de validation à l’invité.")
         ai_form.addRow(self.auto_transform)
         self.provider = self.combo([("OpenAI — API", "openai"), ("Local — sur ce PC", "local")], settings.ai_provider)
         if platforms.is_linux():

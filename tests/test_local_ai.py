@@ -141,8 +141,8 @@ def test_local_operator_backend_works_without_key(qt_app, fake_worker, tmp_path)
         wait_until(qt_app, lambda: dialog.job is None)
         assert not dialog.session.ai_error
         assert dialog.session.original.exists() and dialog.session.transformed.exists()
-        assert dialog.session.final.exists() and not dialog.after.image.isNull()
-        assert not dialog.session.final.with_suffix('.pdf').exists()
+        assert dialog.session.final is None and not dialog.after.image.isNull()
+        assert not dialog.session.transformed.with_suffix('.pdf').exists()
     finally:
         dialog.close()
         operator.close()
@@ -190,7 +190,7 @@ def test_local_style_test_checks_installation_without_reading_any_key(qt_app, mo
 
 def test_local_touch_flow_and_pdf_without_api_key(qt_app, fake_worker, tmp_path, monkeypatch, print_to_test_pdf):
     monkeypatch.setattr('myselfieai.app.local_ready', lambda: True)
-    settings = Settings(ai_provider='local', countdown=1, output_dir=str(tmp_path / 'output'),
+    settings = Settings(ai_provider='local', countdown=1, auto_transform=True, output_dir=str(tmp_path / 'output'),
                         style_prompts={'Manga': 'Premier style', 'Aquarelle': 'Portrait aquarelle, même pose.'})
     window = BoothWindow(settings)
     window.show()
@@ -219,7 +219,8 @@ def test_local_failure_never_auto_prints_or_retries(qt_app, fake_worker, tmp_pat
     monkeypatch.setattr('myselfieai.local_ai.subprocess.run', timeout)
     monkeypatch.setattr('myselfieai.app.local_ready', lambda: True)
     monkeypatch.setattr('myselfieai.app.print_image', lambda *args: printed.append(args))
-    window = BoothWindow(Settings(ai_provider='local', auto_print=True, output_dir=str(tmp_path / 'photos')))
+    window = BoothWindow(Settings(ai_provider='local', auto_print=True, auto_transform=True,
+                                  output_dir=str(tmp_path / 'photos')))
     try:
         window.begin()
         window.manga_button.click()

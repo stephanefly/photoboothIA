@@ -39,7 +39,7 @@ def test_elapsed_clock_refreshes_freezes_and_resets(qt_app, clock):
 
 @pytest.mark.parametrize('manga', [False, True])
 def test_capture_displays_elapsed_time_on_result(qt_app, tmp_path, clock, manga):
-    window = BoothWindow(Settings(output_dir=str(tmp_path)))
+    window = BoothWindow(Settings(output_dir=str(tmp_path), auto_transform=True))
     try:
         window.show()
         window.manga = manga
@@ -71,7 +71,7 @@ def test_failed_capture_and_manual_retry_have_separate_times(qt_app, tmp_path, m
             return image
 
     monkeypatch.setattr('myselfieai.workflow.make_provider', lambda *args: Provider())
-    window = BoothWindow(Settings(output_dir=str(tmp_path)))
+    window = BoothWindow(Settings(output_dir=str(tmp_path), auto_transform=True))
     try:
         window.show()
         window.manga = True
@@ -103,7 +103,7 @@ def test_operator_clock_freezes_at_result_and_clears_on_new_photo(qt_app, tmp_pa
         assert dialog.processing_clock.timer.isActive()
         clock[0] = 5.8
         wait_until(qt_app, lambda: dialog.job is None)
-        assert dialog.session.final.exists()
+        assert dialog.session.transformed.exists()
         assert dialog.processing_clock.text() == 'Traitement : 5,8 s'
         assert not dialog.processing_clock.timer.isActive()
         dialog.set_photo(photo)
