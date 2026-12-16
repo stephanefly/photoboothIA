@@ -28,8 +28,12 @@ class Session:
         return self.original.parents[1]
 
 
+def _session_name():
+    return datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid4().hex[:12]
+
+
 def create_session(photo_bytes, settings):
-    name = datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid4().hex[:12]
+    name = _session_name()
     event = settings.output_path()
     photo = open_photo(photo_bytes)
     original = event / config.ORIGINALS_FOLDER / f"{name}.jpg"
@@ -52,28 +56,52 @@ def create_session(photo_bytes, settings):
     return Session(directory, original)
 
 
+def run_style_test(path, settings, key):
+    source = Path(path)
+    photo_bytes = source.read_bytes()
+    photo = open_photo(photo_bytes)
+    directory = settings.output_path() / "Essais IA" / _session_name()
+    directory.mkdir(parents=True, exist_ok=False)
+    original = directory / ("original" + source.suffix.lower())
+    original.write_bytes(photo_bytes)
+    session = Session(directory, original)
+    _transform_photo(session, settings, photo, key, directory / "transformee.jpg")
+    return session
+
+
+def _transform_photo(session, settings, photo, key, target):
+    original_size = photo.size
+    try:
+        photo = make_provider(settings, key).transform(photo, settings.prompt)
+        photo = fit_without_crop(photo, original_size)
+        pending = target.with_suffix(".tmp")
+        try:
+            photo.save(pending, "JPEG", quality=92, optimize=True)
+            pending.replace(target)
+        finally:
+            pending.unlink(missing_ok=True)
+        session.transformed = target
+        session.simulated = settings.ai_provider == "simulation"
+    except Exception as exc:
+        session.ai_error = str(exc) or "La transformation IA a échoué."
+        session.ai_details = getattr(exc, "details", "")
+        if session.ai_details:
+            try:
+                (session.directory / "diagnostic_ia.txt").write_text(session.ai_details, encoding="utf-8")
+            except OSError:
+                logging.warning("Diagnostic IA non enregistré")
+        logging.warning("Transformation IA interrompue (%s)", type(exc).__name__)
+        return None
+    return photo
+
+
 def finish_session(session, settings, manga=False, key="", keep_original=False):
     photo = rotate_photo(open_photo(session.original), settings.capture_rotation())
-    original_size = photo.size
     session.ai_error = ""
     session.ai_details = ""
     if manga and not keep_original:
-        try:
-            photo = make_provider(settings, key).transform(photo, settings.prompt)
-            photo = fit_without_crop(photo, original_size)
-            transformed = session.directory / "manga.jpg"
-            photo.save(transformed, quality=92, optimize=True)
-            session.transformed = transformed
-            session.simulated = settings.ai_provider == "simulation"
-        except Exception as exc:
-            session.ai_error = str(exc)
-            session.ai_details = getattr(exc, "details", "")
-            if session.ai_details:
-                try:
-                    (session.directory / "diagnostic_ia.txt").write_text(session.ai_details, encoding="utf-8")
-                except OSError:
-                    logging.warning("Diagnostic IA non enregistré")
-            logging.warning("Transformation IA interrompue (%s)", type(exc).__name__)
+        photo = _transform_photo(session, settings, photo, key, session.directory / "manga.jpg")
+        if photo is None:
             return session
     final = compose(photo, settings)
     final.thumbnail(print_size(settings), Image.Resampling.LANCZOS)

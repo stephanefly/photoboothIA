@@ -141,8 +141,8 @@ def test_local_operator_backend_works_without_key(qt_app, fake_worker, tmp_path)
         wait_until(qt_app, lambda: dialog.job is None)
         assert not dialog.session.ai_error
         assert dialog.session.original.exists() and dialog.session.transformed.exists()
-        assert dialog.session.final.exists() and not dialog.after.image.isNull()
-        assert not dialog.session.final.with_suffix('.pdf').exists()
+        assert dialog.session.final is None and not dialog.after.image.isNull()
+        assert not dialog.session.transformed.with_suffix('.pdf').exists()
     finally:
         dialog.close()
         operator.close()

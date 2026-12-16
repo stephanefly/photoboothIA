@@ -103,7 +103,7 @@ def test_operator_clock_freezes_at_result_and_clears_on_new_photo(qt_app, tmp_pa
         assert dialog.processing_clock.timer.isActive()
         clock[0] = 5.8
         wait_until(qt_app, lambda: dialog.job is None)
-        assert dialog.session.final.exists()
+        assert dialog.session.transformed.exists()
         assert dialog.processing_clock.text() == 'Traitement : 5,8 s'
         assert not dialog.processing_clock.timer.isActive()
         dialog.set_photo(photo)

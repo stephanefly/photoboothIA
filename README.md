@@ -288,11 +288,13 @@ plus la clé de l’interface et reste exclu de Git et des archives source.
 1. Mettre à jour le logiciel, puis ouvrir **Paramètres → Paramètres IA**.
 2. Renseigner la clé OpenAI, le modèle et la qualité.
 3. Ouvrir **Manga** (ou un autre style), puis **Tester ce style sur une photo**.
-4. Choisir une photo JPG/PNG puis cliquer sur **Transformer en manga**.
+4. Choisir une photo JPG/PNG puis cliquer sur **Lancer la transformation**.
 
 L’essai utilise le véritable connecteur d’édition d’image, avec les paramètres et
 le prompt actuellement affiché dans les réglages. Le résultat apparaît à côté de
-l’original ; **Ouvrir les fichiers** donne accès aux images sauvegardées.
+l’original, sans cadre d’impression et aux mêmes dimensions en pixels, en tenant
+compte de l’orientation de la photo. **Ouvrir les fichiers** affiche le dossier
+de l’essai, sous **Essais IA** dans le dossier de l’événement.
 La photo n’est envoyée qu’au clic sur Transformer. Chaque clic accepté lance une
 génération API facturable ; aucun nouvel essai automatique ni aucune impression
 ne sont lancés, même si l’impression automatique est activée pour le parcours invité.

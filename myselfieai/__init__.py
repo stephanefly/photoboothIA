@@ -1,3 +1,3 @@
 """MySelfieAI — prototype de prise de vue Windows."""
 
-__version__ = "0.6.8"
+__version__ = "0.6.9"

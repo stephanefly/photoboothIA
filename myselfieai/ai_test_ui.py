@@ -5,9 +5,9 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QImage
 from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QMessageBox, QProgressBar, QVBoxLayout
 
-from .images import jpeg_bytes, open_photo
+from .images import open_photo
 from .widgets import ElapsedTimeLabel, ImageView, Job, button, label, pil_qimage, restyle, show_diagnostic
-from .workflow import create_session, finish_session
+from .workflow import run_style_test
 
 
 class AITestDialog(QDialog):
@@ -117,11 +117,7 @@ class AITestDialog(QDialog):
         for control in (self.choose_button, self.generate_button, self.close_button):
             control.setEnabled(False)
 
-        def work():
-            session = create_session(jpeg_bytes(open_photo(path)), settings)
-            return finish_session(session, settings, manga=True, key=self.key)
-
-        self.job = Job(work, self)
+        self.job = Job(lambda: run_style_test(path, settings, self.key), self)
         self.job.succeeded.connect(self.on_result)
         self.job.failed.connect(self.on_failure)
         self.job.finished.connect(self.finished_job)
@@ -136,8 +132,8 @@ class AITestDialog(QDialog):
             restyle(self.status, "tone", "error")
             self.status.setText("Échec IA — original conservé. " + session.ai_error)
             return
-        self.after.set_image(session.final)
-        self.status.setText("Transformation enregistrée. Aucune impression lancée.\n" + str(session.event_directory))
+        self.after.set_image(session.transformed)
+        self.status.setText("Transformation enregistrée. Aucune impression lancée.\n" + str(session.directory))
 
     def on_failure(self, message):
         self.processing_clock.stop()
@@ -158,7 +154,7 @@ class AITestDialog(QDialog):
 
     def open_files(self):
         if self.session:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.session.event_directory)))
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.session.directory)))
 
     def reject(self):
         if not self.job:
