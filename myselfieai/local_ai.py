@@ -7,8 +7,11 @@ import subprocess
 import sys
 import tempfile
 
+from PIL import Image
+
 from .images import open_photo
 from . import __version__
+from . import platforms
 
 
 class LocalMangaError(RuntimeError):
@@ -78,12 +81,18 @@ def local_paths():
 
 
 def local_ready():
+    if platforms.is_linux():
+        return False
     root, python, worker = local_paths()
     return (python.is_file() and worker.is_file()
             and (root / "local_manga" / "modele" / "installation_complete.txt").is_file())
 
 
 class LocalMangaProvider:
+    def __init__(self, *, resolution=512, steps=20):
+        self.resolution = resolution
+        self.steps = steps
+
     def transform(self, photo, prompt):
         try:
             return self._transform(photo, prompt)
@@ -95,6 +104,8 @@ class LocalMangaProvider:
                               {'error_type': type(error).__name__}) from None
 
     def _transform(self, photo, prompt):
+        if platforms.is_linux():
+            raise local_error('IA locale indisponible sur Linux. Choisir OpenAI.', 'installation')
         root, python, worker = local_paths()
         if not local_ready():
             raise local_error("Moteur local absent. Lancer windows/Installer_IA_locale.cmd.", 'installation')
@@ -103,10 +114,13 @@ class LocalMangaProvider:
             folder = Path(folder)
             source, output = folder / "source.png", folder / "manga.png"
             response = folder / "response.json"
-            photo.save(source, format="PNG")
+            working_photo = photo.copy()
+            working_photo.thumbnail((self.resolution, self.resolution), Image.Resampling.LANCZOS)
+            working_photo.save(source, format="PNG")
             payload = folder / "request.json"
             payload.write_text(json.dumps({"source": str(source), "output": str(output),
-                                           "response": str(response), "prompt": prompt},
+                                           "response": str(response), "prompt": prompt,
+                                           "resolution": self.resolution, "steps": self.steps},
                                           ensure_ascii=False), encoding="utf-8")
             environment = os.environ.copy()
             environment.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
@@ -143,9 +157,9 @@ class LocalMangaProvider:
                                   process.returncode, sensitive)
             try:
                 image = open_photo(output)
-                if image.size != photo.size:
+                if image.size != working_photo.size:
                     raise ValueError("Dimensions incohérentes")
-                return image
+                return image.resize(photo.size, Image.Resampling.LANCZOS)
             except Exception:
                 raise local_error("Le moteur local a renvoyé une image invalide.", 'response',
                                   returncode=process.returncode) from None

@@ -8,7 +8,7 @@ import pytest
 
 from myselfieai.ai import GeminiProvider
 from myselfieai.config import DEFAULT_PROMPT, LEGACY_PROMPT, Settings
-from myselfieai.images import compose, demo_photo, fit_without_crop, jpeg_bytes, validate_template
+from myselfieai.images import compose, demo_photo, fit_without_crop, frame_fingerprint, jpeg_bytes, validate_template
 from myselfieai.workflow import create_session, finish_session
 
 
@@ -64,9 +64,44 @@ def test_simulation_and_classic_sessions(tmp_path):
     finish_session(session, settings, manga=True)
     assert session.simulated and not session.ai_error
     assert session.original.exists() and session.transformed.exists() and session.final.exists()
-    assert Image.open(session.final).info["dpi"] == (300, 300)
+    assert session.transformed.name == "manga.jpg"
+    with Image.open(session.transformed) as artwork, Image.open(session.final) as final:
+        assert artwork.format == final.format == "JPEG"
+        assert artwork.size == final.size == demo_photo().size
+        assert final.info["dpi"] == (300, 300)
     finish_session(other, settings)
     assert other.final.exists() and other.transformed is None
+
+
+def test_large_jpeg_is_archived_byte_for_byte_and_only_print_is_reduced(tmp_path):
+    settings = Settings(output_dir=str(tmp_path))
+    source = Image.new("RGB", (3000, 2000), "blue")
+    exif = Image.Exif()
+    exif[271] = "Canon"
+    camera_file = BytesIO()
+    source.save(camera_file, "JPEG", exif=exif)
+    original = camera_file.getvalue()
+    session = finish_session(create_session(original, settings), settings)
+    assert session.original.read_bytes() == original
+    with Image.open(session.original) as archived, Image.open(session.final) as print_photo:
+        assert archived.size == (3000, 2000) and archived.getexif()[271] == "Canon"
+        assert print_photo.width <= 1772 and print_photo.height <= 1181
+        assert print_photo.width < archived.width
+        assert print_photo.width / print_photo.height == pytest.approx(1.5, abs=.002)
+        assert print_photo.info["dpi"] == (300, 300)
+    assert {path.name for path in session.event_directory.iterdir()} == {"Originals", "Prints"}
+
+
+def test_original_is_kept_when_print_folder_is_unavailable(tmp_path):
+    settings = Settings(output_dir=str(tmp_path))
+    blocked = settings.output_path() / "Prints"
+    blocked.parent.mkdir()
+    blocked.write_text("pas un dossier")
+    original = jpeg_bytes(demo_photo())
+    session = create_session(original, settings)
+    with pytest.raises(OSError):
+        finish_session(session, settings)
+    assert session.final is None and session.original.read_bytes() == original
 
 
 def test_missing_key_keeps_original_and_allows_fallback(tmp_path):
@@ -91,7 +126,10 @@ def test_gemini_request_and_response_contract():
         assert "test-only" not in req.full_url
         body = json.loads(req.data)
         assert body["generationConfig"]["responseModalities"] == ["TEXT", "IMAGE"]
-        assert body["contents"][0]["parts"][0]["inlineData"]["mimeType"] == "image/jpeg"
+        source = body["contents"][0]["parts"][0]["inlineData"]
+        assert source["mimeType"] == "image/jpeg"
+        with Image.open(BytesIO(base64.b64decode(source["data"]))) as upload:
+            assert upload.format == "JPEG" and upload.size == (1280, 853)
         assert body["contents"][0]["parts"][1]["text"] == "Manga."
         return BytesIO(json.dumps({"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": encoded}}]}}]}).encode())
     result = GeminiProvider("test-only", "gemini-2.5-flash-image", opener).transform(demo_photo(), "Manga.")
@@ -134,10 +172,65 @@ def test_frame_fits_whole_photo_without_cropping_edges(tmp_path):
     photo.paste("green", (250, 0, 300, 100))
     frame = tmp_path / "transparent.png"
     Image.new("RGBA", (1200, 1800), (0, 0, 0, 0)).save(frame)
-    result = compose(photo, Settings(template=str(frame), orientation="portrait"))
+    placement = {"zone": None, "fill": False}
+    result = compose(photo, Settings(template=str(frame), orientation="portrait",
+                                     frame_layouts={frame_fingerprint(frame): placement}))
     assert result.getpixel((10, result.height // 2)) == (255, 0, 0)
     assert result.getpixel((result.width - 10, result.height // 2)) == (0, 128, 0)
     assert result.getpixel((result.width // 2, 10)) == (255, 255, 255)
+
+
+@pytest.mark.parametrize("preview", [False, True])
+def test_new_frame_fills_opening_even_when_source_is_portrait(tmp_path, preview):
+    frame = tmp_path / "paysage.png"
+    overlay = Image.new("RGBA", (450, 300), "gold")
+    overlay.paste((0, 0, 0, 0), (25, 30, 425, 230))
+    overlay.save(frame)
+    photo = Image.new("RGB", (90, 160), "blue")
+    photo.paste("red", (0, 0, 90, 30))
+    photo.paste("red", (0, 130, 90, 160))
+    result = compose(photo, Settings(template=str(frame)), preview=preview)
+    middle = round(result.height * 130 / 300)
+    assert result.getpixel((round(result.width * 35 / 450), middle)) == (0, 0, 255)
+    assert result.getpixel((round(result.width * 415 / 450), middle)) == (0, 0, 255)
+    assert result.getpixel((result.width // 2, round(result.height * 40 / 300))) == (0, 0, 255)
+    assert result.getpixel((result.width // 2, round(result.height * 245 / 300))) == (255, 215, 0)
+
+
+def test_legacy_automatic_frame_defaults_fill_and_new_photo_entire_choice_sticks(tmp_path):
+    automatic, manual = "a" * 64, "b" * 64
+    layouts = {
+        automatic: {"zone": None, "fill": False},
+        manual: {"zone": [10, 10, 70, 60], "fill": False},
+    }
+    (tmp_path / "settings.json").write_text(json.dumps({"frame_layouts": layouts}), encoding="utf-8")
+    loaded = Settings.load(tmp_path)
+    assert loaded.frame_layouts[automatic]["fill"] is True
+    assert loaded.frame_layouts[manual] == layouts[manual]
+    loaded.frame_layouts[automatic]["fill"] = False
+    loaded.save(tmp_path)
+    assert Settings.load(tmp_path).frame_layouts == layouts
+
+
+def test_portrait_photo_centers_in_transparent_opening(tmp_path):
+    frame = tmp_path / "portrait.png"
+    overlay = Image.new("RGBA", (300, 450), "gold")
+    overlay.paste((0, 0, 0, 0), (60, 15, 240, 285))
+    overlay.save(frame)
+    photo = Image.new("RGB", (200, 300), "blue")
+    photo.paste("red", (0, 0, 200, 20))
+    photo.paste("green", (0, 280, 200, 300))
+    settings = Settings(template=str(frame), orientation="portrait")
+
+    for preview in (False, True):
+        rendered = compose(photo, settings, preview=preview)
+        center = rendered.width // 2
+        assert rendered.getpixel((center, round(rendered.height * 25 / 450))) == (255, 0, 0)
+        assert rendered.getpixel((center, round(rendered.height * 275 / 450))) == (0, 128, 0)
+        assert rendered.getpixel((center, round(rendered.height * 300 / 450))) == (255, 215, 0)
+    settings.photo_zone = [20, 20, 60, 60]
+    rendered = compose(photo, settings)
+    assert rendered.getpixel((rendered.width // 2, 100)) == (255, 255, 255)
 
 
 def test_restore_size_uses_margins_without_stretching_or_cutting():

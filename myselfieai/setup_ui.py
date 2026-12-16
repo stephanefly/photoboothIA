@@ -6,7 +6,8 @@ from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QMessageBox, QVBoxLayout
 
-from .canon import CanonCamera
+from .camera import open_canon
+from . import platforms
 from .hardware_setup import apply_discovery, discover, import_canon_sdk, install_dnp
 from .printing import DNP_DRIVER_URL
 from .widgets import Job, button, label
@@ -18,7 +19,7 @@ class QuickSetupDialog(QDialog):
         self.setWindowTitle('MySelfieAI — Installation rapide')
         self.resize(900, 690)
         self.setMinimumSize(780, 600)
-        self.setAcceptDrops(True)
+        self.setAcceptDrops(not platforms.is_linux())
         self.original = copy.deepcopy(settings)
         self.value = copy.deepcopy(settings)
         self.report = None
@@ -34,6 +35,7 @@ class QuickSetupDialog(QDialog):
         self.printer_status = label('DS620 : recherche en cours…', 'muted')
         self.ai_status = label('', 'muted')
         for control in (self.camera_status, self.sdk_status, self.printer_status, self.ai_status):
+            control.setWordWrap(True)
             layout.addWidget(control)
         sdk_actions = QHBoxLayout()
         self.sdk_zip = button('Importer le ZIP Canon', self.choose_sdk_zip, True)
@@ -42,7 +44,8 @@ class QuickSetupDialog(QDialog):
         for control in (self.sdk_zip, self.sdk_dir, self.sdk_site):
             sdk_actions.addWidget(control)
         layout.addLayout(sdk_actions)
-        layout.addWidget(label('Vous pouvez aussi déposer le ZIP Canon dans cette fenêtre.', 'muted'))
+        if not platforms.is_linux():
+            layout.addWidget(label('Vous pouvez aussi déposer le ZIP Canon dans cette fenêtre.', 'muted'))
         driver_actions = QHBoxLayout()
         self.driver_install = button('Installer le pilote DS620', lambda: self.install_driver(), True)
         self.driver_offline = button('Pilote déjà téléchargé', self.choose_driver, True)
@@ -58,6 +61,7 @@ class QuickSetupDialog(QDialog):
         tests.addWidget(self.camera_test)
         layout.addLayout(tests)
         self.status = label('Recherche…', 'muted')
+        self.status.setWordWrap(True)
         layout.addWidget(self.status)
         actions = QHBoxLayout()
         self.continue_button = button('Garder mes réglages', self.continue_existing, True)
@@ -69,6 +73,10 @@ class QuickSetupDialog(QDialog):
         self.controls = [self.sdk_zip, self.sdk_dir, self.sdk_site, self.driver_install,
                          self.driver_offline, self.driver_site, self.scan_button, self.camera_test,
                          self.continue_button, self.apply_button]
+        if platforms.is_linux():
+            for control in (self.sdk_zip, self.sdk_dir, self.sdk_site, self.driver_install, self.driver_offline,
+                            self.driver_site):
+                control.hide()
         for control in self.controls:
             control.setMinimumHeight(44)
         QTimer.singleShot(0, self.scan)
@@ -102,8 +110,8 @@ class QuickSetupDialog(QDialog):
                 return
             for control in self.controls:
                 control.setEnabled(True)
-            self.camera_test.setEnabled(bool(self.report and self.report.get('sdk')))
-            self.apply_button.setEnabled(bool(self.report and (self.report.get('sdk') or self.report.get('printers'))))
+            self.camera_test.setEnabled(self.camera_available())
+            self.apply_button.setEnabled(bool(self.report and (self.camera_available() or self.report.get('printers'))))
 
         job.finished.connect(finish)
         job.start()
@@ -111,23 +119,33 @@ class QuickSetupDialog(QDialog):
     def scan(self):
         if self.job:
             return
-        self.status.setText('Recherche du SDK, du Canon USB et du pilote…')
+        self.status.setText('Recherche du Canon USB et de la file d’impression…')
         self.run_task(lambda progress: discover(self.value), self.show_report)
 
     def show_report(self, report):
         self.report = report
-        count = len(report['cameras'])
-        camera = ('Canon : USB détecté · aperçu à tester' if count == 1 else
-                  'Plusieurs Canon : ne brancher qu’un 550D' if count > 1 else
-                  'Canon : détection Windows indisponible · tester l’aperçu' if report['camera_note'] else
-                  'Canon : allumer, brancher en USB, puis tester l’aperçu')
+        models = report['cameras']
+        source = report['camera_source']
+        if models and source in {'edsdk', 'gphoto2'}:
+            library = 'libgphoto2' if source == 'gphoto2' else 'EDSDK'
+            camera = f'{models[0]} · détecté par {library} · aperçu et capture à tester'
+            if len(models) > 1:
+                camera += '\nAutres boîtiers détectés : ' + ', '.join(models[1:])
+        elif models:
+            camera = 'Présence USB signalée par Windows : ' + ', '.join(models)
+        else:
+            camera = 'Canon : allumer le boîtier et le brancher en USB'
         self.camera_status.setText(camera)
-        self.sdk_status.setText('SDK Canon : trouvé automatiquement' if report['sdk'] else 'SDK Canon : importer le ZIP obtenu auprès de Canon')
+        if platforms.is_linux():
+            self.sdk_status.setText('Canon USB · libgphoto2')
+        else:
+            self.sdk_status.setText('SDK Canon : trouvé automatiquement' if report['sdk'] else 'SDK Canon : importer le ZIP obtenu auprès de Canon')
         printers = report['printers']
         self.printer_status.setText(
             'DS620 : ' + printers[0] + ' · papier à tester' if len(printers) == 1 else
             'Plusieurs DS620 : choisir la file dans Impression' if len(printers) > 1 else
             'DS620 : pilote sans papier 4 × 6 compatible' if report['printer_errors'] else
+            'DS620 : configurer la file CUPS/Gutenprint' if platforms.is_linux() else
             'DS620 : installer le pilote ou brancher l’imprimante')
         self.ai_status.setText(report['ai'])
         self.status.setText(self.action_message or report['camera_note'] or 'Aucune photo ni impression lancée pendant cette recherche.')
@@ -163,26 +181,31 @@ class QuickSetupDialog(QDialog):
             self.action_message = message
         self.run_task(lambda progress: install_dnp(path, progress), installed, rescan=True)
 
+    def camera_available(self):
+        return bool(self.report and (self.report.get('sdk') or self.report.get('camera_source') == 'gphoto2'))
+
     def test_camera(self):
-        if not self.report or not self.report.get('sdk'):
+        if not self.camera_available():
             return
         settings = copy.deepcopy(self.value)
         settings.canon_sdk_dir = self.report['sdk']
+        settings.canon_live_view = True
+        settings.canon_exposure = {}
         self.status.setText('Ouverture du live view Canon, sans déclencher…')
 
         def work(progress):
             import time
-            camera = CanonCamera(settings)
+            camera = open_canon(settings)
             try:
-                while camera.read() is None:
+                while camera.live_view and camera.read() is None:
                     time.sleep(0.06)
-                return camera.model_name
+                return camera.model_name, camera.live_view, camera.preview_note
             finally:
                 camera.close()
 
-        def tested(name):
-            self.report['cameras'] = [name]
-            self.camera_status.setText(name + ' : aperçu reçu · photo et flash à tester')
+        def tested(result):
+            name, preview, note = result
+            self.camera_status.setText(f'{name} · ' + ('aperçu reçu · photo et flash à tester' if preview else note))
             self.status.setText('Connexion testée sans prendre de photo.')
 
         self.run_task(work, tested)
@@ -194,7 +217,6 @@ class QuickSetupDialog(QDialog):
 
     def continue_existing(self):
         if not self.job:
-            # Ne pas appliquer les propositions matérielles au simple clic Continuer.
             self.value = copy.deepcopy(self.original)
             self.value.setup_completed = True
             self.accept()

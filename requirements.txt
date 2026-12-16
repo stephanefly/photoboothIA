@@ -1,4 +1,5 @@
-PySide6>=6.8,<7
+PySide6>=6.8,<7; sys_platform != 'linux'
+PySide6-Essentials>=6.8,<7; sys_platform == 'linux'
 Pillow>=11,<14
 opencv-python-headless>=4.10,<5
 keyring>=25,<26

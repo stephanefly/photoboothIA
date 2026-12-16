@@ -18,6 +18,7 @@ from test_app import wait_until
 
 
 def failure_worker(tmp_path, monkeypatch):
+    monkeypatch.setattr('myselfieai.platforms.is_linux', lambda: False)
     runner = tmp_path / 'runner.py'
     worker = Path(__file__).resolve().parents[1] / 'local_manga' / 'worker.py'
     runner.write_text('''import runpy, sys
@@ -26,7 +27,7 @@ stub = ModuleType('engine')
 class Engine:
     stage = 'generate'
     device_name = 'AMD Radeon RX 580'
-    def transform(self, source, output, prompt):
+    def transform(self, source, output, prompt, *, resolution, steps):
         raise RuntimeError('Cannot set version_counter for inference tensor ' + prompt + ' ' + source + ' sk-private-example')
 stub.MangaEngine = Engine
 stub.download_model = lambda: None

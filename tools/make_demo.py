@@ -26,6 +26,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     examples = root / "exemples"
     examples.mkdir(exist_ok=True)
+    os.environ["LOCALAPPDATA"] = str(examples / "sessions" / "app-data")
     frame = Image.new("RGBA", (1800, 1200), (0, 0, 0, 0))
     draw = ImageDraw.Draw(frame)
     draw.rectangle((0, 0, 1799, 1199), outline="#73e5ce", width=22)

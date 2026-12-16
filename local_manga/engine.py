@@ -12,12 +12,12 @@ NEGATIVE = ('blurry, distorted face, deformed, bad anatomy, extra eyes, '
             'extra limbs, text, watermark, low quality')
 
 
-def prepare_image(path):
+def prepare_image(path, resolution=512):
     """Respecte le cadrage : reduction et marges, sans decoupe du portrait."""
     from PIL import Image, ImageOps
     with Image.open(path) as source:
         image = ImageOps.exif_transpose(source).convert('RGB')
-    image.thumbnail((512, 512), Image.Resampling.LANCZOS)
+    image.thumbnail((resolution, resolution), Image.Resampling.LANCZOS)
     width = max(64, (image.width + 7) // 8 * 8)
     height = max(64, (image.height + 7) // 8 * 8)
     canvas = Image.new('RGB', (width, height), image.getpixel((0, 0)))
@@ -98,19 +98,21 @@ class MangaEngine:
         pipe.set_progress_bar_config(disable=True)
         self.pipe = pipe
 
-    def transform(self, source, destination, prompt, status=print):
+    def transform(self, source, destination, prompt, status=print, *, resolution=512, steps=20):
         import time
         import torch
         self.stage = 'load'
         self.load(status)
         from PIL import Image, ImageOps
         self.stage = 'prepare'
+        if type(resolution) is not int or resolution not in {256, 384, 512} or type(steps) is not int or not 8 <= steps <= 32:
+            raise ValueError('Resolution ou nombre de pas local incorrect.')
         with Image.open(source) as original:
             original_size = ImageOps.exif_transpose(original).size
-        image, content_size, offset = prepare_image(source)
+        image, content_size, offset = prepare_image(source, resolution)
         start = time.perf_counter()
         def progress(pipe, step, timestep, kwargs):
-            status('Transformation : etape ' + str(step + 1) + '/12')
+            status(f'Transformation : etape {step + 1}/{int(steps * 0.60)}')
             return kwargs
         # Le bruit est genere sur CPU : pas de generateur CUDA pour AMD.
         # DirectML 0.2.5 échoue avec inference_mode (issue Microsoft #602).
@@ -121,7 +123,7 @@ class MangaEngine:
             self.stage = 'generate'
             result = self.pipe(
                 prompt_embeds=positive, negative_prompt_embeds=negative, image=image,
-                strength=0.60, num_inference_steps=20, guidance_scale=7.0,
+                strength=0.60, num_inference_steps=steps, guidance_scale=7.0,
                 generator=torch.Generator(device='cpu').manual_seed(42),
                 callback_on_step_end=progress)
         if result.nsfw_content_detected and any(result.nsfw_content_detected):
