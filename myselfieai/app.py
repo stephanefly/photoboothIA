@@ -16,14 +16,14 @@ from .config import Settings, data_dir, get_api_key
 from .desktop_update_ui import DesktopUpdateController
 from .desktop_updates import installed_app
 from .gallery_ui import GalleryPage
-from .images import open_photo, rotate_photo
+from .images import open_photo, rotate_photo, template_photo_slots
 from .local_ai import local_ready
 from .instance import acquire_app_lock
 from .printing import print_image
 from .settings_ui import SettingsDialog
 from .widgets import (ElapsedTimeLabel, HomeSurface, ImageView, Job, PrintCopiesDialog, STYLESHEET, StudioSurface, button,
                       header_button, header_icon, label, load_brand_fonts, panel, pil_qimage, restyle, show_diagnostic)
-from .workflow import create_session, finish_session, write_print_receipt
+from .workflow import create_series, create_session, finish_session, write_print_receipt
 from .windows_shortcuts import repair_update_shortcut
 from . import platforms
 
@@ -42,6 +42,9 @@ class BoothWindow(QMainWindow):
         self.quitting = False
         self.session = None
         self.pending_photo = None
+        self.capture_total = 1
+        self.series_captures = []
+        self.next_capture_pending = False
         self.manga = False
         self.session_prompt = self.settings.prompt
         self.print_state = "idle"
@@ -328,6 +331,12 @@ class BoothWindow(QMainWindow):
             return
         self.manga = manga
         self.session_prompt = prompt
+        try:
+            self.capture_total = len(template_photo_slots(self.settings)) or 1
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Cadre d’impression", str(exc))
+            return
+        self.series_captures.clear()
         self.open_camera()
 
     def open_camera(self):
@@ -335,6 +344,8 @@ class BoothWindow(QMainWindow):
             return
         self.return_timer.stop()
         self.shutter_button.setEnabled(False)
+        self.shutter_button.setText(f"Prendre la photo {len(self.series_captures) + 1} / {self.capture_total}"
+                                    if self.capture_total > 1 else "Prendre la photo")
         self.shutter_button.setToolTip("")
         self.live.placeholder = ("Aperçu désactivé" if self.settings.camera == "canon"
                                  and not self.settings.canon_live_view else "Ouverture de la caméra…")
@@ -401,6 +412,14 @@ class BoothWindow(QMainWindow):
             self.retake_button.setEnabled(True)
         self.start_button.setEnabled(True)
         thread.deleteLater()
+        if self.next_capture_pending:
+            self.open_next_capture()
+
+    def open_next_capture(self):
+        self.next_capture_pending = False
+        self.busy = False
+        if not self.quitting:
+            self.open_camera()
 
     def camera_failed(self, message):
         if self.quitting:
@@ -440,18 +459,21 @@ class BoothWindow(QMainWindow):
 
     def on_captured(self, photo_bytes):
         self.countdown_timer.stop()
+        self.shutter_button.setEnabled(False)
         settings = self.capture_settings()
         if self.manga and not settings.auto_transform:
             if not self.quitting:
                 self.prepare_photo_review(photo_bytes, settings.capture_rotation())
             return
         if self.quitting:
+            if self.capture_total > 1:
+                return
             # Si le déclenchement vient juste d'avoir eu lieu, conserver l'original
             # avant de fermer, sans démarrer de nouvel appel IA.
             self.busy = True
             self.run_job(lambda: create_session(photo_bytes, settings), self.on_processed, self.processing_failed)
             return
-        self.process_capture(photo_bytes, settings)
+        self.accept_capture(photo_bytes, settings)
 
     def prepare_photo_review(self, photo_bytes, rotation):
         self.busy = True
@@ -474,22 +496,42 @@ class BoothWindow(QMainWindow):
         self.pending_photo = photo_bytes
         self.original_preview.set_image(image)
         self.retake_button.setEnabled(self.camera_thread is None)
+        more = len(self.series_captures) + 1 < self.capture_total
+        self.transform_button.setText("Valider et continuer" if more else "Valider et transformer")
         self.show_page("photo_review")
         self.arm_return()
 
     def validate_photo(self):
         if self.page_name != "photo_review" or self.busy or self.quitting or self.pending_photo is None:
             return
-        self.process_capture(self.pending_photo, self.capture_settings())
+        self.accept_capture(self.pending_photo, self.capture_settings())
 
-    def process_capture(self, photo_bytes, settings):
+    def accept_capture(self, photo_bytes, settings):
+        if self.capture_total == 1:
+            self.process_capture(photo_bytes, settings)
+            return
+        self.series_captures.append((photo_bytes, settings.capture_rotation()))
+        if len(self.series_captures) < self.capture_total:
+            self.busy = True
+            self.show_page("capture")
+            self.count_label.setText("Préparation de la photo suivante…")
+            self.count_label.show()
+            self.next_capture_pending = True
+            if self.camera_thread is None:
+                self.open_next_capture()
+            return
+        captures = tuple(self.series_captures)
+        self.series_captures.clear()
+        self.process_capture(photo_bytes, settings, captures=captures)
+
+    def process_capture(self, photo_bytes, settings, *, captures=()):
         self.start_processing()
         settings.prompt = self.session_prompt
         manga = self.manga
         key = get_api_key(settings.ai_provider) if manga and settings.ai_provider in {"openai", "gemini"} else ""
 
         def work():
-            session = create_session(photo_bytes, settings)
+            session = create_series(captures, settings) if captures else create_session(photo_bytes, settings)
             return finish_session(session, settings, manga=manga, key=key)
 
         self.run_job(work, self.on_processed, self.processing_failed)
@@ -559,7 +601,8 @@ class BoothWindow(QMainWindow):
         self.print_button.setEnabled(not failed)
         self.print_button.setText("Imprimer")
         if failed:
-            rotation = self.settings.canon_rotation if self.canon_session else self.settings.capture_rotation()
+            rotation = (session.capture_rotations[0] if session.capture_rotations else
+                        self.settings.canon_rotation if self.canon_session else self.settings.capture_rotation())
             self.result_image.set_image(session.original, rotation)
         else:
             self.result_image.set_image(session.final)
@@ -724,6 +767,8 @@ class BoothWindow(QMainWindow):
             self.start_button.setEnabled(False)
         self.show_page("home")
         self.session = None
+        self.series_captures.clear()
+        self.next_capture_pending = False
 
     def open_settings(self):
         if self.busy or self.page_name in {"capture", "photo_review", "processing"}:

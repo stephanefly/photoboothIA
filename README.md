@@ -409,6 +409,12 @@ dans cette ouverture. Si la scène est couchée dès l’aperçu Canon, sélecti
 **Paramètres → Caméra → Rotation du Canon**. La rotation s’applique à l’aperçu et au
 résultat. Le JPEG original reste disponible dans le dossier de session.
 
+Un cadre PNG avec plusieurs cases transparentes rectangulaires séparées
+déclenche une série de prises en placement automatique. La borne demande une
+photo par case, de gauche à droite et de haut en bas, puis produit un seul tirage.
+En mode IA, le style choisi s’applique à chaque prise. Si la validation est
+activée, l’invité peut reprendre la photo en cours avant de passer à la suivante.
+
 Dans **Paramètres → Templates → Régler la zone photo**, tracer le rectangle dans
 l’aperçu. Glisser le rectangle pour le déplacer et tirer un coin pour le redimensionner.
 Essayer le placement avec une photo locale. **Remplir avec recadrage** est activé

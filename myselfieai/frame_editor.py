@@ -4,7 +4,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QCheckBox, QDialog, QFileDialog, QHBoxLayout, QMessageBox, QVBoxLayout
 
-from .images import (compose_in_frame, demo_photo, frame_fingerprint, frame_photo_zone,
+from .images import (compose_in_frame, compose_photos_in_frame, demo_photo, frame_fingerprint, frame_photo_slots, frame_photo_zone,
                      frame_placement, load_print_frame, open_photo)
 from .widgets import ImageView, button, label, pil_qimage
 
@@ -17,6 +17,7 @@ class FrameCanvas(ImageView):
         self.zone = QRectF(*zone)
         self.drag_origin = None
         self.draw_new = False
+        self.automatic_slots = ()
 
     def page_point(self, position):
         page = self.image_rect()
@@ -44,6 +45,16 @@ class FrameCanvas(ImageView):
         if self.image.isNull():
             return
         painter = QPainter(self)
+        if self.automatic_slots:
+            page = self.image_rect()
+            painter.setPen(QPen(QColor("#e6bc6c"), 2))
+            for index, (x, y, width, height) in enumerate(self.automatic_slots, 1):
+                rect = QRectF(page.left() + x * page.width() / 100, page.top() + y * page.height() / 100,
+                              width * page.width() / 100, height * page.height() / 100)
+                painter.drawRect(rect)
+                painter.drawText(rect.adjusted(6, 4, 0, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+                                 str(index))
+            return
         rect = self.screen_zone()
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor("#071624"), 4))
@@ -113,6 +124,7 @@ class FrameEditor(QDialog):
         self.overlay = frame.resize(size, Image.Resampling.LANCZOS)
         self.fingerprint = frame_fingerprint(settings.template)
         self.automatic_zone = frame_photo_zone(frame)
+        self.automatic_slots = frame_photo_slots(frame)
         saved = frame_placement(settings, self.fingerprint)
         self.manual = saved["zone"] is not None
         self.photo = open_photo(settings.simulation_image) if settings.simulation_image else demo_photo()
@@ -126,9 +138,13 @@ class FrameEditor(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addWidget(label("Placement de la photo", "title"))
-        layout.addWidget(label("Glisse le rectangle pour le déplacer. Tire un coin pour le redimensionner.", "muted"))
+        message = (f"{len(self.automatic_slots)} cases détectées. Le placement automatique utilise une prise par case."
+                   if self.automatic_slots else
+                   "Glisse le rectangle pour le déplacer. Tire un coin pour le redimensionner.")
+        layout.addWidget(label(message, "muted"))
         tools = QHBoxLayout()
-        tools.addWidget(button("Tracer une zone", self.canvas.arm_drawing, True))
+        tools.addWidget(button("Tracer une seule zone" if self.automatic_slots else "Tracer une zone",
+                               self.canvas.arm_drawing, True))
         tools.addWidget(button("Photo d’essai…", self.choose_photo, True))
         tools.addStretch()
         layout.addLayout(tools)
@@ -159,7 +175,12 @@ class FrameEditor(QDialog):
         return {"zone": zone, "fill": self.fill.isChecked()}
 
     def render(self):
-        result = compose_in_frame(self.photo, self.overlay, self.canvas.zone.getRect(), self.fill.isChecked())
+        slots = () if self.manual else self.automatic_slots
+        self.canvas.automatic_slots = slots
+        if slots:
+            result = compose_photos_in_frame([self.photo] * len(slots), self.overlay, slots, self.fill.isChecked())
+        else:
+            result = compose_in_frame(self.photo, self.overlay, self.canvas.zone.getRect(), self.fill.isChecked())
         self.canvas.set_image(pil_qimage(result))
 
     def restore_automatic(self):

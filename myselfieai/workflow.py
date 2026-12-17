@@ -10,7 +10,7 @@ from PIL import Image
 
 from . import config
 from .ai import make_provider
-from .images import PRINT_LAYOUT_COMMENT, compose, fit_without_crop, open_photo, print_size, rotate_photo
+from .images import PRINT_LAYOUT_COMMENT, compose, compose_series, fit_without_crop, open_photo, print_size, rotate_photo
 
 
 @dataclass
@@ -22,6 +22,8 @@ class Session:
     ai_error: str = ""
     simulated: bool = False
     ai_details: str = ""
+    extra_originals: tuple[Path, ...] = ()
+    capture_rotations: tuple[int, ...] = ()
 
     @property
     def event_directory(self):
@@ -32,11 +34,8 @@ def _session_name():
     return datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid4().hex[:12]
 
 
-def create_session(photo_bytes, settings):
-    name = _session_name()
-    event = settings.output_path()
+def _write_original(original, photo_bytes):
     photo = open_photo(photo_bytes)
-    original = event / config.ORIGINALS_FOLDER / f"{name}.jpg"
     original.parent.mkdir(parents=True, exist_ok=True)
     pending = original.with_suffix(".tmp")
     try:
@@ -47,6 +46,13 @@ def create_session(photo_bytes, settings):
         pending.replace(original)
     finally:
         pending.unlink(missing_ok=True)
+
+
+def create_session(photo_bytes, settings):
+    name = _session_name()
+    event = settings.output_path()
+    original = event / config.ORIGINALS_FOLDER / f"{name}.jpg"
+    _write_original(original, photo_bytes)
     directory = config.data_dir() / "sessions" / name
     directory.mkdir(parents=True, exist_ok=False)
     try:
@@ -54,6 +60,19 @@ def create_session(photo_bytes, settings):
     except OSError:
         logging.warning("Le dossier Prints est indisponible. Original enregistré.")
     return Session(directory, original)
+
+
+def create_series(captures, settings):
+    session = create_session(captures[0][0], settings)
+    series_folder = session.original.with_suffix("")
+    originals = []
+    for index, (photo_bytes, _) in enumerate(captures[1:], 2):
+        original = series_folder / f"original-{index}.jpg"
+        _write_original(original, photo_bytes)
+        originals.append(original)
+    session.extra_originals = tuple(originals)
+    session.capture_rotations = tuple(rotation for _, rotation in captures)
+    return session
 
 
 def run_style_test(path, settings, key):
@@ -96,14 +115,26 @@ def _transform_photo(session, settings, photo, key, target):
 
 
 def finish_session(session, settings, manga=False, key="", keep_original=False):
-    photo = rotate_photo(open_photo(session.original), settings.capture_rotation())
     session.ai_error = ""
     session.ai_details = ""
-    if manga and not keep_original:
-        photo = _transform_photo(session, settings, photo, key, session.directory / "manga.jpg")
-        if photo is None:
-            return session
-    final = compose(photo, settings)
+    originals = (session.original, *session.extra_originals)
+    rotations = session.capture_rotations or (settings.capture_rotation(),)
+    photos = []
+    for index, (original, rotation) in enumerate(zip(originals, rotations, strict=True), 1):
+        photo = rotate_photo(open_photo(original), rotation)
+        if manga and not keep_original:
+            target = session.directory / (f"manga-{index}.jpg" if session.extra_originals else "manga.jpg")
+            if session.extra_originals and target.is_file():
+                photo = open_photo(target)
+            else:
+                photo = _transform_photo(session, settings, photo, key, target)
+                if photo is None:
+                    return session
+        if session.extra_originals:
+            maximum = max(print_size(settings))
+            photo.thumbnail((maximum, maximum), Image.Resampling.LANCZOS)
+        photos.append(photo)
+    final = compose_series(photos, settings) if session.extra_originals else compose(photos[0], settings)
     final.thumbnail(print_size(settings), Image.Resampling.LANCZOS)
     target = session.event_directory / config.PRINTS_FOLDER / session.original.name
     target.parent.mkdir(parents=True, exist_ok=True)
