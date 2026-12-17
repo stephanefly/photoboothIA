@@ -146,7 +146,7 @@ def test_ai_photo_review_allows_retake_and_waits_for_validation(qt_app, tmp_path
 
 
 @pytest.mark.parametrize("manga", [False, True])
-def test_template_captures_one_photo_per_case(qt_app, tmp_path, monkeypatch, manga):
+def test_template_chains_captures_and_replaces_one_photo(qt_app, tmp_path, monkeypatch, manga):
     from PIL import Image
     from myselfieai.camera import SimulationCamera
 
@@ -155,7 +155,7 @@ def test_template_captures_one_photo_per_case(qt_app, tmp_path, monkeypatch, man
     for left in (25, 225, 425):
         overlay.paste((0, 0, 0, 0), (left, 80, left + 150, 320))
     overlay.save(frame)
-    colors = iter(["black", "red", "lime", "blue"] if manga else ["red", "lime", "blue"])
+    colors = iter(["red", "black", "blue", "gold", "lime"])
     monkeypatch.setattr(SimulationCamera, "capture", lambda _: Image.new("RGB", (150, 240), next(colors)))
     prompts = []
     prints = []
@@ -167,26 +167,32 @@ def test_template_captures_one_photo_per_case(qt_app, tmp_path, monkeypatch, man
 
     monkeypatch.setattr("myselfieai.workflow.make_provider", lambda *_: Provider())
     monkeypatch.setattr("myselfieai.app.print_image", lambda path, _: prints.append(path) or "Envoyé")
-    window = BoothWindow(Settings(output_dir=str(tmp_path), template=str(frame), auto_print=True))
+    window = BoothWindow(Settings(output_dir=str(tmp_path), template=str(frame), auto_print=True,
+                                  auto_transform=True, countdown=1))
     try:
         window.start_camera(manga)
-        if manga:
-            wait_until(qt_app, lambda: window.shutter_button.isEnabled())
-            window.camera_thread.shutter.set()
-            wait_until(qt_app, lambda: window.page_name == "photo_review" and window.retake_button.isEnabled())
-            window.retake_button.click()
-        for index in range(1, 4):
-            wait_until(qt_app, lambda: window.shutter_button.isEnabled())
-            assert window.shutter_button.text() == f"Prendre la photo {index} / 3"
-            window.camera_thread.shutter.set()
-            if manga:
-                wait_until(qt_app, lambda: window.page_name == "photo_review")
-                assert not prompts and not prints
-                window.transform_button.click()
-                window.transform_button.click()
-            if index < 3:
-                wait_until(qt_app, lambda: len(window.series_captures) == index)
-                assert not prompts and not prints
+        wait_until(qt_app, lambda: window.shutter_button.isEnabled())
+        assert window.shutter_button.text() == "Prendre la photo 1 / 3"
+        window.shutter_button.click()
+        wait_until(qt_app, lambda: window.page_name == "series_review" and window.camera_thread is None)
+        first, middle, last = window.series_captures
+        assert [control.text() for control in window.series_retake_buttons] == [
+            "Reprendre la photo 1", "Reprendre la photo 2", "Reprendre la photo 3",
+        ]
+        assert not prompts and not prints
+        for _ in range(2):
+            window.series_retake_buttons[1].click()
+            assert window.page_name == "capture"
+            assert window.shutter_button.text() == "Prendre la photo 2 / 3"
+            wait_until(qt_app, lambda: window.page_name == "series_review" and window.camera_thread is None)
+            assert len(window.series_captures) == 3
+            assert window.series_captures[0] == first and window.series_captures[2] == last
+            assert window.series_captures[1] != middle
+            middle = window.series_captures[1]
+            assert not prompts and not prints
+        assert not list(tmp_path.rglob("*.jpg"))
+        window.series_validate_button.click()
+        window.series_validate_button.click()
         wait_until(qt_app, lambda: window.print_state == "submitted" and not window.jobs)
         assert len(window.session.extra_originals) == 2
         assert len(prompts) == (3 if manga else 0)

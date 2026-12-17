@@ -44,6 +44,7 @@ class BoothWindow(QMainWindow):
         self.pending_photo = None
         self.capture_total = 1
         self.series_captures = []
+        self.series_retake = None
         self.next_capture_pending = False
         self.manga = False
         self.session_prompt = self.settings.prompt
@@ -96,6 +97,7 @@ class BoothWindow(QMainWindow):
         self.build_choice()
         self.build_capture()
         self.build_photo_review()
+        self.build_series_review()
         self.build_processing()
         self.build_result()
         QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
@@ -189,6 +191,31 @@ class BoothWindow(QMainWindow):
             actions.addWidget(control, 1)
         page.addLayout(actions)
 
+    def build_series_review(self):
+        page = self.page("series_review")
+        page.addWidget(label("Vérifiez vos photos", "title", True))
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        cards = QWidget()
+        self.series_grid = QGridLayout(cards)
+        self.series_grid.setSpacing(14)
+        self.series_grid.setAlignment(Qt.AlignmentFlag.AlignTop)
+        scroll.setWidget(cards)
+        page.addWidget(scroll, 1)
+        self.series_retake_buttons = []
+        self.series_validate_button = button("Valider le tirage", self.validate_series)
+        self.series_validate_button.setObjectName("guestButton")
+        self.series_validate_button.setProperty("compact", True)
+        self.series_validate_button.setMinimumHeight(90)
+        page.addWidget(self.series_validate_button)
+
+    def clear_series_review(self):
+        while self.series_grid.count():
+            card = self.series_grid.takeAt(0).widget()
+            card.hide()
+            card.deleteLater()
+        self.series_retake_buttons.clear()
+
     def build_processing(self):
         page = self.page("processing")
         page.addStretch()
@@ -257,7 +284,7 @@ class BoothWindow(QMainWindow):
         self.page_name = name
         self.centralWidget().set_home(name == "home")
         self.stack.setCurrentIndex(self.pages[name])
-        self.gear.setEnabled(not self.busy and name not in {"capture", "photo_review", "processing"})
+        self.gear.setEnabled(not self.busy and name not in {"capture", "photo_review", "series_review", "processing"})
         self.home_button.setEnabled(not self.busy)
 
     def refresh_settings(self):
@@ -337,6 +364,7 @@ class BoothWindow(QMainWindow):
             QMessageBox.warning(self, "Cadre d’impression", str(exc))
             return
         self.series_captures.clear()
+        self.series_retake = None
         self.open_camera()
 
     def open_camera(self):
@@ -344,7 +372,8 @@ class BoothWindow(QMainWindow):
             return
         self.return_timer.stop()
         self.shutter_button.setEnabled(False)
-        self.shutter_button.setText(f"Prendre la photo {len(self.series_captures) + 1} / {self.capture_total}"
+        shot = self.series_retake if self.series_retake is not None else len(self.series_captures)
+        self.shutter_button.setText(f"Prendre la photo {shot + 1} / {self.capture_total}"
                                     if self.capture_total > 1 else "Prendre la photo")
         self.shutter_button.setToolTip("")
         self.live.placeholder = ("Aperçu désactivé" if self.settings.camera == "canon"
@@ -375,6 +404,8 @@ class BoothWindow(QMainWindow):
             self.count_label.hide()
             self.shutter_button.setToolTip('')
             self.shutter_button.setEnabled(True)
+            if self.series_captures:
+                self.start_countdown()
 
     def show_canon_status(self, model, preview_note, live_view):
         if self.page_name != 'capture':
@@ -410,10 +441,17 @@ class BoothWindow(QMainWindow):
         if self.camera_thread is thread:
             self.camera_thread = None
             self.retake_button.setEnabled(True)
+            for control in self.series_retake_buttons:
+                control.setEnabled(True)
         self.start_button.setEnabled(True)
         thread.deleteLater()
         if self.next_capture_pending:
             self.open_next_capture()
+        elif self.series_retake is not None and self.page_name == "capture" and not self.quitting:
+            self.series_retake = None
+            self.busy = False
+            self.show_page("series_review")
+            self.arm_return()
 
     def open_next_capture(self):
         self.next_capture_pending = False
@@ -461,26 +499,31 @@ class BoothWindow(QMainWindow):
         self.countdown_timer.stop()
         self.shutter_button.setEnabled(False)
         settings = self.capture_settings()
+        if self.capture_total > 1:
+            if not self.quitting:
+                self.accept_series_capture(photo_bytes, settings.capture_rotation())
+            return
         if self.manga and not settings.auto_transform:
             if not self.quitting:
                 self.prepare_photo_review(photo_bytes, settings.capture_rotation())
             return
         if self.quitting:
-            if self.capture_total > 1:
-                return
             # Si le déclenchement vient juste d'avoir eu lieu, conserver l'original
             # avant de fermer, sans démarrer de nouvel appel IA.
             self.busy = True
             self.run_job(lambda: create_session(photo_bytes, settings), self.on_processed, self.processing_failed)
             return
-        self.accept_capture(photo_bytes, settings)
+        self.process_capture(photo_bytes, settings)
 
-    def prepare_photo_review(self, photo_bytes, rotation):
+    def start_preview_preparation(self):
         self.busy = True
         self.processing_title.setText("Préparation de l’aperçu…")
         self.processing_note.hide()
         self.processing_clock.reset()
         self.show_page("processing")
+
+    def prepare_photo_review(self, photo_bytes, rotation):
+        self.start_preview_preparation()
 
         def preview():
             photo = rotate_photo(open_photo(photo_bytes), rotation)
@@ -496,21 +539,21 @@ class BoothWindow(QMainWindow):
         self.pending_photo = photo_bytes
         self.original_preview.set_image(image)
         self.retake_button.setEnabled(self.camera_thread is None)
-        more = len(self.series_captures) + 1 < self.capture_total
-        self.transform_button.setText("Valider et continuer" if more else "Valider et transformer")
         self.show_page("photo_review")
         self.arm_return()
 
     def validate_photo(self):
         if self.page_name != "photo_review" or self.busy or self.quitting or self.pending_photo is None:
             return
-        self.accept_capture(self.pending_photo, self.capture_settings())
+        self.process_capture(self.pending_photo, self.capture_settings())
 
-    def accept_capture(self, photo_bytes, settings):
-        if self.capture_total == 1:
-            self.process_capture(photo_bytes, settings)
-            return
-        self.series_captures.append((photo_bytes, settings.capture_rotation()))
+    def accept_series_capture(self, photo_bytes, rotation):
+        capture = (photo_bytes, rotation)
+        if self.series_retake is None:
+            self.series_captures.append(capture)
+        else:
+            self.series_captures[self.series_retake] = capture
+            self.series_retake = None
         if len(self.series_captures) < self.capture_total:
             self.busy = True
             self.show_page("capture")
@@ -520,9 +563,58 @@ class BoothWindow(QMainWindow):
             if self.camera_thread is None:
                 self.open_next_capture()
             return
+        self.prepare_series_review()
+
+    def prepare_series_review(self):
+        self.start_preview_preparation()
+        captures = tuple(self.series_captures)
+
+        def previews():
+            images = []
+            for photo_bytes, rotation in captures:
+                photo = rotate_photo(open_photo(photo_bytes), rotation)
+                photo.thumbnail((640, 640))
+                images.append(pil_qimage(photo))
+            return images
+
+        self.run_job(previews, self.show_series_review, self.processing_failed)
+
+    def show_series_review(self, images):
+        self.busy = False
+        if self.quitting:
+            return
+        self.clear_series_review()
+        columns = min(3, len(images))
+        for index, image in enumerate(images):
+            card, content = panel(compact=True)
+            preview = ImageView(framed=False)
+            preview.setMinimumHeight(240)
+            preview.set_image(image)
+            content.addWidget(preview, 1)
+            control = button(f"Reprendre la photo {index + 1}",
+                             lambda checked=False, index=index: self.retake_series_photo(index), True)
+            control.setMinimumHeight(64)
+            control.setEnabled(self.camera_thread is None)
+            content.addWidget(control)
+            self.series_retake_buttons.append(control)
+            self.series_grid.addWidget(card, index // columns, index % columns)
+        self.series_validate_button.setText("Valider et transformer" if self.manga else "Valider le tirage")
+        self.show_page("series_review")
+        self.arm_return()
+
+    def retake_series_photo(self, index):
+        if self.page_name != "series_review" or self.busy or self.quitting or self.camera_thread is not None:
+            return
+        self.series_retake = index
+        self.open_camera()
+
+    def validate_series(self):
+        if self.page_name != "series_review" or self.busy or self.quitting:
+            return
         captures = tuple(self.series_captures)
         self.series_captures.clear()
-        self.process_capture(photo_bytes, settings, captures=captures)
+        self.clear_series_review()
+        self.process_capture(captures[0][0], self.capture_settings(), captures=captures)
 
     def process_capture(self, photo_bytes, settings, *, captures=()):
         self.start_processing()
@@ -626,7 +718,7 @@ class BoothWindow(QMainWindow):
         self.busy = False
         if self.quitting:
             return
-        self.show_page("home")
+        self.go_home()
         QMessageBox.warning(self, "Traitement interrompu", message + "\nLes fichiers déjà enregistrés restent dans le dossier photos.")
 
     def can_submit_print(self):
@@ -768,10 +860,12 @@ class BoothWindow(QMainWindow):
         self.show_page("home")
         self.session = None
         self.series_captures.clear()
+        self.series_retake = None
         self.next_capture_pending = False
+        self.clear_series_review()
 
     def open_settings(self):
-        if self.busy or self.page_name in {"capture", "photo_review", "processing"}:
+        if self.busy or self.page_name in {"capture", "photo_review", "series_review", "processing"}:
             return
         self.return_timer.stop()
         check_updates = self.desktop_updates.check if self.desktop_updates else None
@@ -810,7 +904,7 @@ class BoothWindow(QMainWindow):
                                       QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                       QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
-            if was_returning and self.page_name in {"photo_review", "result"} and not self.busy:
+            if was_returning and self.page_name in {"photo_review", "series_review", "result"} and not self.busy:
                 self.arm_return()
             if was_counting and self.page_name == "capture" and self.camera_thread and self.camera_thread.isRunning():
                 self.countdown_timer.start(1000)
