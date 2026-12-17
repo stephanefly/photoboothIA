@@ -122,9 +122,11 @@ même style ou **Valider et transformer** pour poursuivre vers le résultat et
 l’impression. Une photo reprise ou laissée sans validation n’est pas ajoutée
 à la galerie.
 
-MySelfieAI livre **Manga**, **GTA 6** et **Voguebooth** dans **Styles fixes**.
+MySelfieAI livre **Manga**, **GTA 6**, **Voguebooth** et **Bal royal — Bridgerton** dans **Styles fixes**.
 Leurs noms et prompts sont en lecture seule. Chaque style fixe peut être testé
 depuis son sous-onglet.
+Pour **Bal royal — Bridgerton**, utilise une prise horizontale et un cadre
+d’impression paysage 15 × 10 cm pour conserver l’orientation du rendu.
 
 Dans **Styles personnels**, **+ Ajouter un groupe** crée un nouveau groupe sur
 cette borne. Dans le groupe choisi, **+ Ajouter un style** crée un style dont

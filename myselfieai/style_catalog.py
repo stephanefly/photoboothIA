@@ -50,7 +50,18 @@ FIXED_STYLE_PROMPTS = MappingProxyType(
                    'impeccable, comme si la photographie originale avait été réalisée avec une '
                    'vitre parfaitement propre et un éclairage professionnel de studio de luxe.\n'
                    '\n'
-                   'Retourner uniquement la photographie finale.'}
+                   'Retourner uniquement la photographie finale.',
+     'Bal royal — Bridgerton': """Transforme cette photo en portrait de bal royal, dans une ambiance romantique et luxueuse inspirée de Bridgerton.
+
+Produis une photo en paysage horizontal, au ratio 3:2, pour un tirage 15 × 10 cm. Conserve le cadrage d’origine des personnes. Si la source est verticale, prolonge le décor sur les côtés sans étirer ni couper les personnes.
+
+Conserve exactement les mêmes personnes, leurs visages, expressions, carnations, âges, coiffures et morphologies. Garde leur position et leur posture. Pour une photo de groupe, préserve la place de chacun et garde tous les visages dégagés. Conserve les lunettes d’origine.
+
+Remplace les vêtements modernes par des tenues de bal du début du XIXᵉ siècle, adaptées à chaque personne. Robes taille empire en soie, broderies fines, perles et gants élégants, ou redingotes ajustées, gilets brodés et cravates en soie. Utilise des tons ivoire, bleu poudré, rose ancien et vert sauge, avec quelques touches dorées.
+
+Installe la scène dans une grande salle de bal de château, avec des arches gothiques, des lustres à bougies, de grands bouquets et un sol en pierre claire. Crée une lumière chaude et douce sur les visages, avec un fond légèrement flou.
+
+Rendu photographique réaliste, élégant et lumineux. Visages nets, peau naturelle et détails fins sur les tissus. N’ajoute ni personne, ni texte, ni logo. N’altère pas les mains ni les traits du visage."""}
 )
 
 DEFAULT_STYLE_GROUP = "Mes styles"
@@ -62,6 +73,7 @@ _FIXED_STYLE_NAMES = {
     "gtavi": "GTA 6",
     "vogueboot": "Voguebooth",
     "voguebooth": "Voguebooth",
+    "balroyal—bridgerton": "Bal royal — Bridgerton",
 }
 
 

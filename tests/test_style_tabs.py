@@ -179,7 +179,9 @@ def test_style_activation_is_saved_and_filters_guest_choices(qt_app, tmp_path, m
     window = BoothWindow(loaded)
     reopened = SettingsDialog(loaded)
     try:
-        assert [control.accessibleName() for control in window.style_buttons] == ["Manga", "Voguebooth"]
+        assert [control.accessibleName() for control in window.style_buttons] == [
+            "Manga", "Voguebooth", "Bal royal — Bridgerton",
+        ]
         window.start_camera(True, "GTA 6")
         assert window.camera_thread is None
 
@@ -213,7 +215,7 @@ def test_disabling_all_styles_falls_back_to_classic(qt_app, monkeypatch, mode):
 def test_fixed_styles_show_exact_names_and_read_only_prompts(qt_app):
     dialog = SettingsDialog(Settings())
     try:
-        assert dialog.fixed_style_tabs.count() == 3
+        assert dialog.fixed_style_tabs.count() == 4
         for index, (name, prompt) in enumerate(FIXED_STYLE_PROMPTS.items()):
             page = dialog.fixed_style_tabs.widget(index)
             field = page.findChild(QLineEdit)
@@ -315,5 +317,7 @@ def test_upgrade_adds_missing_styles_and_preserves_custom_prompts(tmp_path):
     assert settings.disabled_styles == ["GTA 6", "Manga (personnalisé)", "GTA 6 (personnalisé)"]
     settings.save(tmp_path)
     reloaded = Settings.load(tmp_path)
-    assert list(reloaded.available_styles()) == ["Manga", "Voguebooth", "Maison Vista"]
+    assert list(reloaded.available_styles()) == [
+        "Manga", "Voguebooth", "Bal royal — Bridgerton", "Maison Vista",
+    ]
     assert reloaded.style_prompts == settings.style_prompts
