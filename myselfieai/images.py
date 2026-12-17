@@ -45,6 +45,33 @@ def frame_photo_zone(frame):
             100 * width / frame.width, 100 * height / frame.height)
 
 
+def frame_photo_slots(frame):
+    from cv2 import connectedComponentsWithStats
+    from numpy import asarray
+
+    mask = frame.getchannel("A").point(lambda value: int(value <= 16))
+    _, _, stats, _ = connectedComponentsWithStats(asarray(mask), connectivity=4)
+    boxes = []
+    for x, y, width, height, area in stats[1:].tolist():
+        if area < frame.width * frame.height * 0.01:
+            continue
+        if area < 0.98 * width * height:
+            return ()
+        boxes.append((x, y, width, height))
+    if len(boxes) < 2:
+        return ()
+    ordered = []
+    boxes.sort(key=lambda box: box[1])
+    while boxes:
+        top = boxes[0][1]
+        row = [box for box in boxes if box[1] - top <= frame.height * 0.02]
+        ordered.extend(sorted(row, key=lambda box: box[0]))
+        del boxes[:len(row)]
+    return tuple((100 * x / frame.width, 100 * y / frame.height,
+                  100 * width / frame.width, 100 * height / frame.height)
+                 for x, y, width, height in ordered)
+
+
 def frame_fingerprint(path):
     with open(path, "rb") as png:
         return file_digest(png, "sha256").hexdigest()
@@ -74,18 +101,34 @@ def frame_placement(settings, fingerprint):
     return {"zone": zone, "fill": True}
 
 
+def template_photo_slots(settings):
+    if not settings.template:
+        return ()
+    frame, _ = load_print_frame(settings)
+    return automatic_photo_slots(frame, settings)
+
+
+def automatic_photo_slots(frame, settings):
+    fingerprint = frame_fingerprint(settings.template) if settings.frame_layouts else None
+    return () if frame_placement(settings, fingerprint)["zone"] is not None else frame_photo_slots(frame)
+
+
 def compose_in_frame(photo, overlay, zone, fill):
+    return compose_photos_in_frame([photo], overlay, [zone], fill)
+
+
+def compose_photos_in_frame(photos, overlay, zones, fill):
     size = overlay.size
-    x, y, w, h = zone
-    left, top = round(x * size[0] / 100), round(y * size[1] / 100)
-    right, bottom = round((x + w) * size[0] / 100), round((y + h) * size[1] / 100)
-    width, height = max(1, right - left), max(1, bottom - top)
     page = Image.new("RGBA", size, "white")
-    if fill:
-        fitted = ImageOps.fit(photo.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS)
-    else:
-        fitted = fit_without_crop(photo, (width, height))
-    page.paste(fitted, (left, top))
+    for photo, (x, y, w, h) in zip(photos, zones, strict=True):
+        left, top = round(x * size[0] / 100), round(y * size[1] / 100)
+        right, bottom = round((x + w) * size[0] / 100), round((y + h) * size[1] / 100)
+        width, height = max(1, right - left), max(1, bottom - top)
+        if fill:
+            fitted = ImageOps.fit(photo.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS)
+        else:
+            fitted = fit_without_crop(photo, (width, height))
+        page.paste(fitted, (left, top))
     page.alpha_composite(overlay)
     return page.convert("RGB")
 
@@ -100,8 +143,22 @@ def compose(photo, settings, preview=False):
     frame, size = load_print_frame(settings, preview=preview)
     fingerprint = frame_fingerprint(settings.template) if settings.frame_layouts else None
     placement = frame_placement(settings, fingerprint)
+    if preview and placement["zone"] is None and (slots := frame_photo_slots(frame)):
+        return compose_photos_in_frame([photo] * len(slots), frame.resize(size, Image.Resampling.LANCZOS),
+                                       slots, placement["fill"])
     zone = placement["zone"] or frame_photo_zone(frame)
     return compose_in_frame(photo, frame.resize(size, Image.Resampling.LANCZOS), zone, placement["fill"])
+
+
+def compose_series(photos, settings):
+    settings.validate()
+    frame, size = load_print_frame(settings)
+    slots = automatic_photo_slots(frame, settings)
+    if len(slots) != len(photos):
+        raise ValueError("Le nombre de cases du cadre ne correspond plus aux photos de la série.")
+    fingerprint = frame_fingerprint(settings.template) if settings.frame_layouts else None
+    fill = frame_placement(settings, fingerprint)["fill"]
+    return compose_photos_in_frame(photos, frame.resize(size, Image.Resampling.LANCZOS), slots, fill)
 
 
 def demo_photo():
