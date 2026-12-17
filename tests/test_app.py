@@ -47,9 +47,28 @@ def test_fast_second_tap_on_style_does_not_start_camera(qt_app, tmp_path, monkey
     QTest.mouseClick(style, Qt.MouseButton.LeftButton)
     assert selections == []
 
-    wait_until(qt_app, lambda: window.choice_guard.elapsed() >= max(500, qt_app.doubleClickInterval()))
+    wait_until(qt_app, lambda: window.page_tap_guard.elapsed() >= max(500, qt_app.doubleClickInterval()))
     QTest.mouseClick(style, Qt.MouseButton.LeftButton)
     assert selections == [style.accessibleName()]
+    window.close()
+
+
+def test_fast_second_tap_on_home_does_not_restart_session(qt_app, tmp_path):
+    settings = Settings(output_dir=str(tmp_path))
+    window = BoothWindow(settings)
+    session = create_session(jpeg_bytes(demo_photo()), settings)
+    window.on_processed(finish_session(session, settings))
+    window.show()
+
+    QTest.mouseClick(window.restart_button, Qt.MouseButton.LeftButton)
+    assert window.page_name == "home"
+    QTest.mouseDClick(window.start_button, Qt.MouseButton.LeftButton)
+    QTest.mouseClick(window.start_button, Qt.MouseButton.LeftButton)
+    assert window.page_name == "home"
+
+    wait_until(qt_app, lambda: window.page_tap_guard.elapsed() >= max(500, qt_app.doubleClickInterval()))
+    QTest.mouseClick(window.start_button, Qt.MouseButton.LeftButton)
+    assert window.page_name == "choice"
     window.close()
 
 
