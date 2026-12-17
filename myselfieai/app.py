@@ -55,7 +55,7 @@ class BoothWindow(QMainWindow):
         self.uncertain_reprints = set()
         self.page_name = "home"
         self.remaining = 0
-        self.page_tap_guard = QElapsedTimer()
+        self.choice_guard = QElapsedTimer()
         self.countdown_timer = QTimer(self)
         self.countdown_timer.timeout.connect(self.tick_countdown)
         self.return_timer = QTimer(self)
@@ -119,13 +119,11 @@ class BoothWindow(QMainWindow):
         self.start_button = button("Commencer", self.begin)
         self.start_button.setObjectName("guestButton")
         self.start_button.setFixedSize(540, 150)
-        self.start_button.installEventFilter(self)
         self.home_surface = HomeSurface(self.start_button)
         page = self.page("home", self.home_surface)
         page.setContentsMargins(0, 10, 0, 20)
         self.gallery_button = button("Galerie", self.open_gallery, True)
         self.gallery_button.setFixedSize(248, 64)
-        self.gallery_button.installEventFilter(self)
         page.addSpacing(self.gallery_button.height() + page.spacing())
         page.addStretch()
         page.addWidget(self.start_button, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -283,8 +281,6 @@ class BoothWindow(QMainWindow):
         page.addWidget(controls, 0, Qt.AlignmentFlag.AlignHCenter)
 
     def show_page(self, name):
-        if name != self.page_name and name in {"home", "choice"}:
-            self.page_tap_guard.start()
         if self.page_name == "photo_review" and name != "photo_review":
             self.pending_photo = None
             self.original_preview.set_image(QImage())
@@ -334,10 +330,10 @@ class BoothWindow(QMainWindow):
         self.home_notice.setVisible(testing)
 
     def eventFilter(self, watched, event):
-        if (event.type() in {
+        if (self.page_name == "choice" and event.type() in {
                 QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick, QEvent.Type.TouchBegin}
-                and self.page_tap_guard.isValid()
-                and self.page_tap_guard.elapsed() < max(500, QApplication.doubleClickInterval())):
+                and self.choice_guard.isValid()
+                and self.choice_guard.elapsed() < max(500, QApplication.doubleClickInterval())):
             # Le deuxième appui peut arriver sur un bouton de l’écran qui vient de s’ouvrir.
             return True
         return super().eventFilter(watched, event)
@@ -353,6 +349,7 @@ class BoothWindow(QMainWindow):
         else:
             self.classic_button.setVisible(self.settings.mode != "manga")
             self.show_page("choice")
+            self.choice_guard.start()
 
     def start_camera(self, manga, style=None):
         if self.busy or self.quitting or self.camera_thread is not None:
