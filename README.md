@@ -410,10 +410,12 @@ dans cette ouverture. Si la scène est couchée dès l’aperçu Canon, sélecti
 résultat. Le JPEG original reste disponible dans le dossier de session.
 
 Un cadre PNG avec plusieurs cases transparentes rectangulaires séparées
-déclenche une série de prises en placement automatique. La borne demande une
-photo par case, de gauche à droite et de haut en bas, puis produit un seul tirage.
-En mode IA, le style choisi s’applique à chaque prise. Si la validation est
-activée, l’invité peut reprendre la photo en cours avant de passer à la suivante.
+déclenche une série de prises en placement automatique. Après le premier appui,
+la borne enchaîne les comptes à rebours et prend une photo par case, de gauche à
+droite et de haut en bas. La série s’affiche ensuite en entier. L’invité peut
+reprendre chaque photo séparément, autant de fois que souhaité, puis valider
+le tirage. En mode IA, la validation de la série applique le style choisi à
+chaque prise avant de produire le tirage.
 
 Dans **Paramètres → Templates → Régler la zone photo**, tracer le rectangle dans
 l’aperçu. Glisser le rectangle pour le déplacer et tirer un coin pour le redimensionner.
