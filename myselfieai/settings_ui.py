@@ -242,6 +242,8 @@ class SettingsDialog(QDialog):
         self.copies = self.spin(settings.copies, MIN_PRINT_COPIES, MAX_PRINT_COPIES)
         self.auto = QCheckBox("Imprimer automatiquement le résultat final")
         self.auto.setChecked(settings.auto_print)
+        self.print_original_with_ai = QCheckBox("Imprimer aussi l’original avec le résultat IA")
+        self.print_original_with_ai.setChecked(settings.print_original_with_ai)
         output_form.addRow("DNP DS620", self.printer)
         output_form.addRow(button('Actualiser les imprimantes', self.refresh_printers, True))
         if platforms.is_linux():
@@ -254,6 +256,7 @@ class SettingsDialog(QDialog):
         output_form.addRow("Orientation", self.orientation)
         output_form.addRow("Copies par défaut", self.copies)
         output_form.addRow(self.auto)
+        output_form.addRow(self.print_original_with_ai)
         output_form.addRow(label("Pour les bandes avec coupe 2 pouces, sélectionner la file DS620 dédiée.", "muted"))
         self.test_button = button("Tester l’impression", self.test_print, True)
         output_form.addRow(self.test_button)
@@ -661,6 +664,7 @@ class SettingsDialog(QDialog):
         value.printer = self.printer.currentData()
         value.printer_profile = "dnp_ds620"
         value.copies, value.auto_print = self.copies.value(), self.auto.isChecked()
+        value.print_original_with_ai = self.print_original_with_ai.isChecked()
         value.validate()
         return value
 

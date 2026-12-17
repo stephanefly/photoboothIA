@@ -1,6 +1,6 @@
 import time
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
 import pytest
@@ -34,11 +34,34 @@ def interact_with_print_dialog(window, interaction):
     window.print_button.click()
 
 
-@pytest.mark.parametrize("manga, auto_transform", [(False, True), (True, True), (False, False)])
-def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga, auto_transform, print_to_test_pdf):
+def test_fast_second_tap_on_style_does_not_start_camera(qt_app, tmp_path, monkeypatch):
+    window = BoothWindow(Settings(output_dir=str(tmp_path)))
+    selections = []
+    monkeypatch.setattr(window, "start_camera", lambda manga, style: selections.append(style))
+    window.show()
+    QTest.mouseClick(window.start_button, Qt.MouseButton.LeftButton)
+    assert window.page_name == "choice"
+
+    style = window.manga_button
+    QTest.mouseDClick(style, Qt.MouseButton.LeftButton)
+    QTest.mouseClick(style, Qt.MouseButton.LeftButton)
+    assert selections == []
+
+    wait_until(qt_app, lambda: window.choice_guard.elapsed() >= max(500, qt_app.doubleClickInterval()))
+    QTest.mouseClick(style, Qt.MouseButton.LeftButton)
+    assert selections == [style.accessibleName()]
+    window.close()
+
+
+@pytest.mark.parametrize("manga, auto_transform, print_original", [
+    (False, True, False), (True, True, False), (False, False, True), (True, True, True),
+])
+def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga, auto_transform, print_original,
+                                           print_to_test_pdf):
     from pypdf import PdfReader
 
-    settings = Settings(output_dir=str(tmp_path), countdown=1, copies=2, auto_transform=auto_transform)
+    settings = Settings(output_dir=str(tmp_path), countdown=1, copies=2, auto_transform=auto_transform,
+                        print_original_with_ai=print_original)
     window = BoothWindow(settings)
     window.show()
     window.start_button.click()
@@ -68,6 +91,13 @@ def test_full_touch_flow_simulation_and_pdf(qt_app, tmp_path, manga, auto_transf
     window.print_button.click()  # Double appui tactile : un seul travail.
     wait_until(qt_app, lambda: window.print_state == "submitted")
     assert len(PdfReader(pdf).pages) == 3
+    if manga and print_original:
+        original_print = window.session.original_print
+        assert original_print is not None
+        assert len(PdfReader(original_print.with_suffix(".pdf")).pages) == 3
+        assert open_photo(original_print).tobytes() != open_photo(window.session.final).tobytes()
+    else:
+        assert window.session.original_print is None
     assert not window.print_button.isEnabled()
     assert window.copy_dialog is None
     assert settings.copies == 2
@@ -356,6 +386,31 @@ def test_print_failure_keeps_file_and_does_not_auto_retry(qt_app, tmp_path, monk
     interact_with_print_dialog(window, confirm_two)
     wait_until(qt_app, lambda: window.print_state == "submitted" and not window.jobs)
     assert calls == [1, 2]
+    window.close()
+
+
+def test_second_print_failure_retries_only_original(qt_app, tmp_path, monkeypatch):
+    calls = []
+
+    def print_or_fail(path, settings):
+        calls.append((path, settings.copies))
+        if len(calls) == 2:
+            raise RuntimeError("Imprimante hors ligne")
+        return "Envoyé"
+
+    monkeypatch.setattr("myselfieai.app.print_image", print_or_fail)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    settings = Settings(output_dir=str(tmp_path), auto_print=True, print_original_with_ai=True, copies=2)
+    window = BoothWindow(settings)
+    session = create_session(jpeg_bytes(demo_photo()), settings)
+    window.on_processed(finish_session(session, settings, manga=True))
+    wait_until(qt_app, lambda: window.print_state == "failed" and not window.jobs)
+    assert session.original_print.is_file()
+    assert window.print_button.text() == "Réessayer l’original"
+
+    window.print_button.click()
+    wait_until(qt_app, lambda: window.print_state == "submitted" and not window.jobs)
+    assert calls == [(session.final, 2), (session.original_print, 2), (session.original_print, 2)]
     window.close()
 
 
