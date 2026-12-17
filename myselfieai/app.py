@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import sys
 
-from PySide6.QtCore import QEvent, QTimer, Qt
+from PySide6.QtCore import QElapsedTimer, QEvent, QTimer, Qt
 from PySide6.QtGui import QIcon, QImage, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QMainWindow,
                               QMessageBox, QProgressBar, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
@@ -50,10 +50,12 @@ class BoothWindow(QMainWindow):
         self.session_prompt = self.settings.prompt
         self.print_state = "idle"
         self.print_copies = self.settings.copies
+        self.pending_prints = []
         self.copy_dialog = None
         self.uncertain_reprints = set()
         self.page_name = "home"
         self.remaining = 0
+        self.choice_guard = QElapsedTimer()
         self.countdown_timer = QTimer(self)
         self.countdown_timer.timeout.connect(self.tick_countdown)
         self.return_timer = QTimer(self)
@@ -151,6 +153,7 @@ class BoothWindow(QMainWindow):
         self.classic_button = button("Classique", lambda: self.start_camera(False), True)
         self.classic_button.setObjectName("guestButton")
         self.classic_button.setMinimumSize(320, 220)
+        self.classic_button.installEventFilter(self)
         self.choice_grid.addWidget(self.classic_button, 0, 0)
         self.style_buttons = []
         self._choice_styles = None
@@ -303,6 +306,7 @@ class BoothWindow(QMainWindow):
                 control = button(name, lambda checked=False, name=name: self.start_camera(True, name))
                 control.setObjectName("guestButton")
                 control.setMinimumSize(320, 220)
+                control.installEventFilter(self)
                 control.setToolTip(name)
                 control.setAccessibleName(name)
                 control.ensurePolished()
@@ -325,8 +329,17 @@ class BoothWindow(QMainWindow):
         self.home_notice.setText("Mode test" if testing else "")
         self.home_notice.setVisible(testing)
 
+    def eventFilter(self, watched, event):
+        if (self.page_name == "choice" and event.type() in {
+                QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick, QEvent.Type.TouchBegin}
+                and self.choice_guard.isValid()
+                and self.choice_guard.elapsed() < max(500, QApplication.doubleClickInterval())):
+            # Le deuxième appui peut arriver sur un bouton de l’écran qui vient de s’ouvrir.
+            return True
+        return super().eventFilter(watched, event)
+
     def begin(self):
-        if self.busy or self.quitting or self.camera_thread is not None:
+        if self.page_name != "home" or self.busy or self.quitting or self.camera_thread is not None:
             return
         self.refresh_settings()  # Actualiser la disponibilité de la clé avant la session.
         self.session = None
@@ -336,6 +349,7 @@ class BoothWindow(QMainWindow):
         else:
             self.classic_button.setVisible(self.settings.mode != "manga")
             self.show_page("choice")
+            self.choice_guard.start()
 
     def start_camera(self, manga, style=None):
         if self.busy or self.quitting or self.camera_thread is not None:
@@ -691,7 +705,12 @@ class BoothWindow(QMainWindow):
         else:
             self.result_actions.addWidget(self.restart_button, 0, 1)
         self.print_button.setEnabled(not failed)
-        self.print_button.setText("Imprimer")
+        self.pending_prints = []
+        if not failed:
+            self.pending_prints.append(session.final)
+            if session.original_print is not None:
+                self.pending_prints.append(session.original_print)
+        self.print_button.setText("Imprimer les deux" if session.original_print else "Imprimer")
         if failed:
             rotation = (session.capture_rotations[0] if session.capture_rotations else
                         self.settings.canon_rotation if self.canon_session else self.settings.capture_rotation())
@@ -723,11 +742,14 @@ class BoothWindow(QMainWindow):
 
     def can_submit_print(self):
         return (not self.quitting and not self.busy and self.copy_dialog is None
-                and self.page_name == "result" and self.session is not None and self.session.final is not None
+                and self.page_name == "result" and bool(self.pending_prints)
                 and self.print_state in {"idle", "failed"})
 
     def choose_print_copies(self):
         if not self.can_submit_print():
+            return
+        if self.session.original_print == self.pending_prints[0]:
+            self.submit_print()
             return
         was_returning = self.return_timer.isActive()
         self.return_timer.stop()
@@ -746,7 +768,7 @@ class BoothWindow(QMainWindow):
         if not self.can_submit_print():
             return
         if self.print_state == "failed":
-            answer = QMessageBox.question(self, "Vérifier la file d’impression", "Le pilote peut avoir reçu le premier travail. Avez-vous vérifié la file avant de réessayer ?")
+            answer = QMessageBox.question(self, "Vérifier la file d’impression", "Le pilote peut avoir reçu le dernier tirage. Avez-vous vérifié la file avant de réessayer ?")
             if answer != QMessageBox.StandardButton.Yes:
                 return
         self.print_state = "submitting"
@@ -762,13 +784,21 @@ class BoothWindow(QMainWindow):
         settings = copy.deepcopy(self.settings)
         settings.copies = self.print_copies
         session = self.session
+        pending_prints = self.pending_prints
 
         def work():
             target = settings.printer or "DNP DS620 (automatique)"
             write_print_receipt(session, "submitting", target)
-            message = print_image(session.final, settings)
-            write_print_receipt(session, "submitted", target)
-            return message
+            messages = []
+            # Seul le worker modifie la file pendant l’envoi. Une reprise saute les tirages déjà envoyés.
+            while pending_prints:
+                messages.append(str(print_image(pending_prints[0], settings)))
+                pending_prints.pop(0)
+            try:
+                write_print_receipt(session, "submitted", target)
+            except OSError:
+                logging.warning("Confirmation d’impression non enregistrée.")
+            return "\n".join(messages)
 
         self.run_job(work, self.print_succeeded, self.print_failed)
 
@@ -790,7 +820,8 @@ class BoothWindow(QMainWindow):
         self.result_status.show()
         restyle(self.result_status, "tone", "error")
         self.print_button.setEnabled(True)
-        self.print_button.setText("Réimprimer")
+        original_pending = self.pending_prints == [self.session.original_print]
+        self.print_button.setText("Réessayer l’original" if original_pending else "Réimprimer")
         self.restart_button.setEnabled(True)
         self.show_page("result")
         # Pas de retour automatique : l'opérateur peut examiner l'incident.

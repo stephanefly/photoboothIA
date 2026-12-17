@@ -24,6 +24,7 @@ class Session:
     ai_details: str = ""
     extra_originals: tuple[Path, ...] = ()
     capture_rotations: tuple[int, ...] = ()
+    original_print: Path | None = None
 
     @property
     def event_directory(self):
@@ -120,9 +121,19 @@ def finish_session(session, settings, manga=False, key="", keep_original=False):
     originals = (session.original, *session.extra_originals)
     rotations = session.capture_rotations or (settings.capture_rotation(),)
     photos = []
+    original_photos = []
+    transform = manga and not keep_original
+    print_original = transform and settings.print_original_with_ai
+    session.original_print = None
+    maximum = max(print_size(settings))
     for index, (original, rotation) in enumerate(zip(originals, rotations, strict=True), 1):
         photo = rotate_photo(open_photo(original), rotation)
-        if manga and not keep_original:
+        if print_original:
+            original_photo = photo.copy()
+            if session.extra_originals:
+                original_photo.thumbnail((maximum, maximum), Image.Resampling.LANCZOS)
+            original_photos.append(original_photo)
+        if transform:
             target = session.directory / (f"manga-{index}.jpg" if session.extra_originals else "manga.jpg")
             if session.extra_originals and target.is_file():
                 photo = open_photo(target)
@@ -131,12 +142,21 @@ def finish_session(session, settings, manga=False, key="", keep_original=False):
                 if photo is None:
                     return session
         if session.extra_originals:
-            maximum = max(print_size(settings))
             photo.thumbnail((maximum, maximum), Image.Resampling.LANCZOS)
         photos.append(photo)
-    final = compose_series(photos, settings) if session.extra_originals else compose(photos[0], settings)
-    final.thumbnail(print_size(settings), Image.Resampling.LANCZOS)
+    if original_photos:
+        original_print = session.directory / config.PRINTS_FOLDER / f"{session.original.stem}-original.jpg"
+        save_print(original_photos, settings, original_print)
+        session.original_print = original_print
     target = session.event_directory / config.PRINTS_FOLDER / session.original.name
+    save_print(photos, settings, target)
+    session.final = target
+    return session
+
+
+def save_print(photos, settings, target):
+    final = compose_series(photos, settings) if len(photos) > 1 else compose(photos[0], settings)
+    final.thumbnail(print_size(settings), Image.Resampling.LANCZOS)
     target.parent.mkdir(parents=True, exist_ok=True)
     pending = target.with_suffix(".tmp")
     try:
@@ -146,8 +166,6 @@ def finish_session(session, settings, manga=False, key="", keep_original=False):
         pending.replace(target)
     finally:
         pending.unlink(missing_ok=True)
-    session.final = target
-    return session
 
 
 def write_print_receipt(session, status, target):

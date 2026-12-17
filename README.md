@@ -492,7 +492,10 @@ Installer le pilote Windows du modèle DNP, puis choisir l’imprimante et le pa
 10 × 15 cm / 4 × 6 pouces dans ses préférences. Cliquer **Actualiser les imprimantes**
 si elle vient d’être installée. Sur l’écran du résultat, **Imprimer** ouvre le
 choix de 1 à 5 copies. Confirmer pour envoyer le tirage. **Copies par défaut**
-initialise le choix et fixe la quantité en impression automatique. **Tester l’impression**
+initialise le choix et fixe la quantité en impression automatique.
+Cocher **Imprimer aussi l’original avec le résultat IA** pour envoyer deux tirages séparés,
+avec le même cadre et le même nombre de copies pour chaque version.
+**Tester l’impression**
 utilise une illustration de test ; avec une imprimante réelle, cela consomme du papier.
 
 L’application compose un JPEG à 300 dpi et transmet le travail au pilote via Qt/Windows.

@@ -232,6 +232,7 @@ class Settings:
     printer_profile: str = "dnp_ds620"
     copies: int = MIN_PRINT_COPIES
     auto_print: bool = False
+    print_original_with_ai: bool = False
     output_dir: str = ""
     home_image: str = ""
     events: dict[str, EventSettings] = field(default_factory=dict)
